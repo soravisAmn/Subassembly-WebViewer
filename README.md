@@ -21,6 +21,8 @@ Double-click `run-viewer.bat`, then open http://localhost:5050. Run all tests wi
 | [docs/viewer.md](docs/viewer.md) | Import, editing code, hung code, assemblies, surface line, API simulator |
 | [docs/projects.md](docs/projects.md) | Project folders, Open / Save / New / Pack, app settings, tabs, old files, missing files, scenarios (round 8) |
 | [docs/display.md](docs/display.md) | Web display (round 10): style by code (`.style.json`), per-object override, Style palette, dimensions, slope labels, notes, cross-item dimensions, point names, View › Show, Civil 3D preview |
+| [docs/ai-chat.md](docs/ai-chat.md) | In-app AI chat (round 11): Chat palette, the user's own Claude Code, status, limits, what it may touch |
+| [docs/security.md](docs/security.md) | Local server security (round 11): Host / Origin check, `X-SA-Token` on `/api`, stale tab after a restart |
 | [docs/connect-claude.md](docs/connect-claude.md) | Connect Claude (MCP): setup, tools, what the AI cannot do |
 | [docs/build.md](docs/build.md) | Build for Civil 3D: build engine, output folder, endpoints (round 7) |
 | [docs/testing.md](docs/testing.md) | Test commands and what each suite covers |

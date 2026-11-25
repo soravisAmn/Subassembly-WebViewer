@@ -1,0 +1,61 @@
+# AI chat (round 11)
+
+A **Chat** palette inside the app. The user types; the server starts the user's **own, unmodified Claude Code** (already installed and signed in by the user) in headless mode; Claude Code uses the app's existing MCP tools (`sa_*`, [connect-claude.md](connect-claude.md)), so every edit still arrives as a **proposal** in the AI palette. The app never sees or stores a Claude credential.
+Design and the check of Anthropic's rules: [prompts/prompt-11-design.md](prompts/prompt-11-design.md).
+
+> Round 11 done (M0-M4): status, send, stream, Stop, activity lines, proposal chips, session resume + fallback, process cleanup, history file, New chat / Clear / delete, Pack option, read-only tab.
+
+## Using it
+
+- **AI › Chat** (ribbon) or View › Palettes › Chat. The palette sits on the right, tabbed with Properties.
+- The status line: *Ready: uses your Claude Code (plan: …)*, *not found* (link to install), or *not signed in* (open a terminal, type `claude`, follow its sign-in, press **Refresh**). Sign-in always happens in Claude Code itself, never in this app.
+- **Enter** sends, **Shift+Enter** = new line. While Claude answers, the button is **Stop** (kills Claude Code's whole process tree).
+- **New chat** starts a new Claude Code session; the earlier messages stay above a "New chat" divider (one history per project). **Clear** deletes the whole history of the project (asks first). **⋯ › Delete message** on any message or divider removes just that one.
+- One line per tool call in plain English: "⚙ Reading the drawing (item body)", "⚙ Writing a proposal (item body, 4 changes)" (`chat.tool.<name>` in `js/i18n.js`; an unknown tool shows its name).
+- A **proposal chip** under the answer for each proposal Claude made (`Proposal AI3 · 4 ops · waiting for you`). Click = the AI palette opens and that card flashes; accept / reject there as before. The chip follows the proposal: accepted / rejected / cancelled, or *expired* when the page no longer has it (proposals are not saved, round 6).
+- The conversation continues by Claude Code's own session (`--resume`). If that session is gone (another PC, Claude Code cleaned it up), the chat starts a new session once, with the last 6 messages as plain context, and shows a short note.
+- One conversation per tab and project: opening another project in the tab shows that project's chat.
+
+## History file
+
+- `{project}.chat.json` beside the project file (or the relative path in the project key `chatFile`, `*.chat.json`, inside the project folder; the page does not write that key). Not inside the `.assembly.json` (size).
+  `{ "version": 1, "sessionId": "…", "messages": [ { "id": "m1", "role": "user|assistant|note", "text": "…", "t": "2026-11-26T09:12:00Z", "proposals": ["AI3"] } ] }`
+- Written (atomic) after each finished answer, and after New chat / Clear / delete. Read when the tab gets its project. A missing or broken file = an empty chat; it is never listed in "ไฟล์หาย".
+- Saved: the messages and the proposal ids. Not saved: tool lines, errors, op counts. Proposals are not saved (round 6), so an old chip shows **expired**.
+- The session id is saved, so the next message after a reload continues the same Claude Code session (the fallback above covers a session that is gone).
+- **Read-only tab** (project open in another tab): you can chat; the history is read but never written; a note says so once. A tab with no project (scratch): memory only, with a note.
+- **Save as** copies the history to `{new name}.chat.json` (the old file stays).
+- **Pack** leaves it out; the dialog shows "Include AI chat history (`{name}.chat.json`)" when the file exists (the chat may hold private notes).
+- Endpoints: `GET /api/ai/history` → `{ history, readOnly, file }`; `POST /api/ai/history { history }` (refused for read-only / no project; bad content refused, the file unchanged). Code: `SA.Web/Ai/ChatHistory.cs`, `ProjectFile.ChatPath`.
+- Claude answers in the language you write in (the chat's system prompt replaces the sa-studio server's "answer in Thai" note, which stays for Claude Desktop).
+- Chat use counts against the user's own Claude plan limits (header tooltip). If `ANTHROPIC_API_KEY` is set in the environment, a one-line notice says Claude Code may bill the API account instead; the app does not change the environment.
+- All text of the palette is English through `t()` (`js/i18n.js`).
+
+## What Claude may touch
+
+Only the `sa-studio` MCP tools and the two tools that read its resources (`sa://guide`, `sa://edit_logic`). Bash, file read / write / edit, web and every other built-in tool are off (`--tools`), anything else is denied without a prompt (`--permission-mode dontAsk`). Checked on this PC (M0, M2): asked to create a file, Claude said it cannot and no file appeared.
+
+## How it runs (server)
+
+| Part | Where |
+|---|---|
+| Provider interface (`IAiProvider`, `AiEvent`, `AiStatus`), stream-json parser (`ClaudeStream`), `Features` flag | `SA.Web/Ai/AiCore.cs` |
+| `ClaudeCodeProvider`: find claude, status, the command line, one process per message, timeout, kill | `SA.Web/Ai/ClaudeCodeProvider.cs` |
+| `/api/ai/status`, `POST /api/ai/chat` (Server-Sent Events), `POST /api/ai/stop`; limits (`AiChats`) | `SA.Web/Ai/AiApi.cs` |
+| Page: `ChatCore` (Markdown, SSE, reducer, context, activity text) + `Chat` palette (chips, retry, project change) | `SA.Web/wwwroot/js/chat.js` |
+| Kill-on-close job for Claude Code processes | `SA.Web/Ai/KillOnCloseJob.cs` |
+
+- **Finding claude:** machine setting `claudePath` (`%LOCALAPPDATA%\SA-Studio\settings.json`, for an unusual install) → `claude.exe` / `claude.cmd` on `PATH` → `%USERPROFILE%\.local\bin\claude.exe` (native installer) → `%APPDATA%\npm\claude.cmd`.
+- **Status:** `claude --version` and `claude auth status --json` (only `loggedIn` and `subscriptionType` are kept), cached 60 s; Refresh re-checks.
+- **Command line** (one place, `ClaudeCodeProvider.Args`):
+  `claude -p --output-format stream-json --verbose --include-partial-messages --tools "ListMcpResourcesTool,ReadMcpResourceTool" --strict-mcp-config --mcp-config <chat-work>\mcp-<port>.json --allowedTools "mcp__sa-studio__*" ListMcpResourcesTool ReadMcpResourceTool --permission-mode dontAsk --setting-sources "" --disable-slash-commands --append-system-prompt-file <temp file> [--resume <session>]`; the message goes on **stdin** (UTF-8). Not used: `--bare` (it ignores the subscription login), `--safe-mode` (it drops our MCP server).
+- **Working folder:** always `%LOCALAPPDATA%\SA-Studio\chat-work\` (empty but for `mcp-<port>.json`): no `CLAUDE.md` or settings of a repo or project are loaded, and `--resume` finds its sessions (Claude Code keeps them per folder). Never the project folder.
+- **System prompt** (`SystemPrompt`): inside SA Drawing Studio, `sa_*` tools only, pass `project=<project file>` of the user's tab, every edit is a proposal, no files / commands, answer in the user's language, short.
+- **Limits:** 1 running answer per tab (`X-SA-Project` handle), 3 in total; 10-minute timeout; messages up to 20 KB.
+- **Process cleanup:** Stop and the timeout kill the whole tree. Closing or reloading the tab breaks the stream (and `/api/project/close` raises `ProjectRegistry.Closed`), which stops its answer. Every Claude Code process is in a Windows **Job Object** with kill-on-close (`SA.Web/Ai/KillOnCloseJob.cs`), so the tree also ends when the server ends in any way, a crash included.
+- **Proposal events:** the parser reads the results of `sa_apply` / `sa_new` / `sa_scenarios` ("Proposal AI3 on body: 4 ops so far", written by `js/mcp.js`) and sends a `proposal` event when an id is new or its op count changed. No new MCP tool.
+- **Failed resume:** `resume-failed` (stderr "No conversation found") → the page sends the message again with no session and `context` = last 6 finished messages; `AiRequest.Prompt()` puts them before the message as plain text (each clipped to 1500 characters).
+- **Errors** (English, with Claude Code's own words kept): not found, not signed in, usage limit, stale session (`resume-failed`), timeout, stopped, non-zero exit (last stderr lines), unsupported version.
+- **`Features:Ai`** in `appsettings.json` (default `true`): `false` = no `/api/ai` endpoints (round 12 web edition); the palette then says chat is off.
+
+Tests: `SA.Tests/AiTests.cs` (fake `claude`), `SA.Tests/ChatHistoryTests.cs`, `SA.Tests/js/chat.test.js` ([testing.md](testing.md)).

@@ -20,10 +20,11 @@ const ctx = o => Object.assign({}, base, o);
 const ribbonIds = () => Commands.RIBBON.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
 
 console.log("registry");
-test("every command has id, label, Thai tip and run()", () => {
+test("every command has id, label, Thai tip (English via t() when en: true, round 11) and run()", () => {
   for (const c of Commands.LIST){
     ok(c.id && c.label, `missing id / label: ${JSON.stringify(c.id)}`);
-    ok(typeof c.tip === "string" && /[฀-๿]/.test(c.tip), `${c.id}: tip must be a Thai line`);
+    if (c.en) ok(typeof c.tip === "string" && c.tip.length > 10 && !/[฀-๿]/.test(c.tip), `${c.id}: en tip must be an English line from t()`);
+    else ok(typeof c.tip === "string" && /[฀-๿]/.test(c.tip), `${c.id}: tip must be a Thai line`);
     ok(typeof c.run === "function", `${c.id}: no run()`);
   }
 });

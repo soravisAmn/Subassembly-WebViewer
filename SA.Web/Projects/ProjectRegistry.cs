@@ -99,9 +99,14 @@ public sealed class ProjectRegistry
         }
     }
 
+    // Round 11: the chat stops a running answer of a tab that closes (pagehide → /api/project/close)
+    public event Action<string>? Closed;
+
     public void Close(string? handle)
     {
-        if (!string.IsNullOrEmpty(handle)) _byHandle.TryRemove(handle, out _);
+        if (string.IsNullOrEmpty(handle)) return;
+        _byHandle.TryRemove(handle, out _);
+        Closed?.Invoke(handle);
     }
 
     public void Focused(string? handle)

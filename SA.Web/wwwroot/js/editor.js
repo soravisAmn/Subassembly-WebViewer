@@ -376,6 +376,7 @@ $("problem").addEventListener("click", e => {
 addEventListener("beforeunload", e => {
   if (!ed.open || !ed.ready || !ed.dirty || ed.conflict) return;
   if (ed.kind === "folder")
-    navigator.sendBeacon("/api/save", new Blob([JSON.stringify({ file: ed.name, source: E.get(), baseMtime: ed.base })], { type: "application/json" }));
+    fetch("/api/save", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: ed.name, source: E.get(), baseMtime: ed.base }) }).catch(() => {});   // keepalive fetch: a beacon cannot send the token
   else { e.preventDefault(); e.returnValue = ""; }
 });

@@ -8,6 +8,8 @@
 //   keyRun = what the key does when it differs from the button (draw tools: key starts the tool, button toggles it).
 "use strict";
 const Commands = (() => {
+  // round 11: new commands have English tips through t() (js/i18n.js; loaded before this file, required in node tests); en: true marks them
+  const tr = typeof t === "function" ? t : require("./i18n.js").t;
   const NEED_EDIT = "เข้า Edit ก่อน (คลิกขวาที่ subassembly → Edit)";
   // Draw tab icons: the Drawer SVGs (viewBox 0 0 28 22, classes styled in css/app.css) — drawn for these tools, Tabler has nothing as clear
   const TOOL_SVG = {
@@ -162,9 +164,11 @@ const Commands = (() => {
     // ---------- AI ----------
     { id: "ai.open", label: "Proposals", icon: "sparkles", tip: "เปิดแท็บ AI: ข้อเสนอจาก Claude (รับ / ปฏิเสธ)",
       run: () => { aiFocus(); renderDock(); renderAi(); } },
+    { id: "ai.chat", label: "Chat", icon: "message-chatbot", en: true, tip: tr("cmd.ai.chat"),
+      run: () => Chat.focus() },
     // View › Palettes: one toggle per palette (js/dock.js) + Reset layout
     ...[["tree", "Workspace"], ["scenarios", "Scenarios"], ["props", "Properties"], ["style", "Style"], ["code", "Code"], ["msg", "Messages"], ["log", "Log"],
-        ["pts", "Points"], ["logic", "Logic"], ["ai", "AI"]].map(([p, label]) => ({ id: "pal." + p, label, tip: `เปิด / ปิด palette ${label}`,
+        ["pts", "Points"], ["logic", "Logic"], ["ai", "AI"], ["chat", "Chat"]].map(([p, label]) => ({ id: "pal." + p, label, tip: `เปิด / ปิด palette ${label}`,
       active: c => (c.pals || []).includes(p),
       run: () => Dock.toggle(p) })),
     { id: "pal.reset", label: "Reset layout", icon: "restore", tip: "palette ทั้งหมดกลับตำแหน่งเริ่มต้น (ตำแหน่งที่จัดไว้ในเครื่องนี้หายไป)",
@@ -250,7 +254,7 @@ const Commands = (() => {
       { title: "VE", items: [["view.ve1", "s"], ["view.ve2", "s"], ["view.ve5", "s"]] },
       { title: "Scenario", items: [{ widget: "scenario" }] },
       { title: "Palettes", items: [["pal.tree", "s"], ["pal.scenarios", "s"], ["pal.props", "s"], ["pal.style", "s"], ["pal.code", "s"], ["pal.msg", "s"], ["pal.log", "s"],
-                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.reset", "s"]] }] },
+                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.reset", "s"]] }] },
     { id: "annotate", label: "Annotate", panels: [
       { title: "Note", items: ["annot.note", ["annot.noteL", "s"]] },
       { title: "Dimension", items: ["annot.dimH", ["annot.dimV", "s"], ["annot.dimA", "s"]] },
@@ -261,6 +265,7 @@ const Commands = (() => {
       { title: "Code", items: ["code.edit", ["code.generated", "s"]] },
       { title: "Scenarios", items: [["sc.export", "s"], ["sc.import", "s"]] }] },
     { id: "ai", label: "AI", panels: [
+      { title: "Chat", items: ["ai.chat"] },
       { title: "Proposals", items: ["ai.open"] },
       { title: "Claude", items: ["ai.connect", { widget: "aistatus" }] }] },
     // contextual (Edit only, teal, as in Civil 3D); every one ends with the Finish panel (FINISH)

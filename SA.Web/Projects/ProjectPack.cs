@@ -12,7 +12,8 @@ using System.Text.Json.Nodes;
 
 namespace SA.Projects;
 
-public record PackReq(JsonObject? Content, string? Out, bool IncludeBuild = false, bool DryRun = false);
+// IncludeChat (round 11 M4): the AI chat history file goes in only when ticked (default off: it may be private)
+public record PackReq(JsonObject? Content, string? Out, bool IncludeBuild = false, bool DryRun = false, bool IncludeChat = false);
 public record PackOutside(string File, string PackedAs);
 
 public class PackResult
@@ -25,6 +26,7 @@ public class PackResult
     public List<PackOutside> Outside { get; set; } = new();
     public List<string> Missing { get; set; } = new();
     public int Drafts { get; set; }
+    public bool ChatLeftOut { get; set; }   // there is a chat history file and it was not included (the dialog shows the tick box)
     public long Bytes { get; set; }
 }
 
@@ -120,6 +122,9 @@ public static class ProjectPack
         }
         AddDir("lib");
         if (req.IncludeBuild) AddDir("build");
+        if (req.IncludeChat && ProjectFile.ChatPath(content, dir, name) is var chat && File.Exists(chat))
+            Add(ProjectPaths.ToRelative(dir, chat)!, chat);
+        else if (!req.IncludeChat) r.ChatLeftOut = File.Exists(ProjectFile.ChatPath(content, dir, name));
 
         var projName = name + ProjectFile.Ext;
         r.Entries = new[] { projName }.Concat(files.Select(f => f.Zip)).ToList();

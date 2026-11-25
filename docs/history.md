@@ -1,4 +1,4 @@
-# Project history (rounds 3 to 9)
+# Project history (rounds 3 to 11)
 
 Condensed from the old `CLAUDE.md`. Prompts and design docs of each round are in `docs/prompts/`. Rounds 1, 2, 3 and 3b were finished in commit `ha`. Feature details are in the topic docs (see `README.md`).
 
@@ -120,6 +120,15 @@ Answers: all as proposed (fixed screen line weights, 11 px screen-constant text,
 - M2: Annotate tab, dimensions h / v / aligned with the automatic parameter label, slope labels (`js/display.js`, `js/annot.js`), Logic ops, cascades, View › Show › Annotations.
 - M3: notes (leader, `{expression}`), cross-item dimensions in the project file (`projEdit`), point names, Side Left / branch ghosts, MCP proposals with annotations.
 - M4: `docs/display.md` completed, `tests-civil3d/round10-checklist.md` (display data must not change what Civil 3D draws).
+
+## Round 11: in-app AI chat + API token (`prompt-11.md`, `prompt-11-design.md`)
+
+M0 checked Anthropic's rules (legal-and-compliance page): an end user may sign in to the unmodified Claude Code with their own plan, also when another program runs it; distributing it in a product needs the Commercial Terms (before round 15). Answers: all as proposed. Found on the way: `--safe-mode` drops our MCP server and `--bare` ignores the plan login (neither used); the user's `"agent"` setting leaked into the child (fixed with `--setting-sources ""`); the sa-studio MCP note "answer in Thai" made Claude answer English questions in Thai (the chat's system prompt overrides it).
+
+- M1: Host / Origin check on every request, `X-SA-Token` on every `/api/*` (meta in `index.html`), `api()` in `core.js`, stale tab = "reload" ([security.md](security.md)).
+- M2: provider interface, `ClaudeCodeProvider` (headless, stream-json, only `sa_*` tools), `/api/ai/*` (SSE), `Features:Ai`, `js/i18n.js` `t()`, Chat palette + `ai.chat`, fake `claude` for tests.
+- M3: proposal chips, plain activity lines, stale-session fallback (last 6 messages), kill on tab close and Job Object kill-on-close.
+- M4: `{name}.chat.json` history, New chat / Clear / delete message, Pack option, read-only tab, Save as copy ([ai-chat.md](ai-chat.md)).
 
 ## Long-term plan notes
 

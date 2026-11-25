@@ -11,7 +11,7 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 ├ tab row    Home  View  Annotate  Output  AI  │ Draw  Modify  Logic   (contextual, Edit only, teal) ┤
 ├ ribbon     panels of the active tab … [Finish: Save (.cs) | ออกจาก Edit] ┤
 ├ edit bar   "✎ กำลังแก้ X …" (only in Edit) ┤
-├ palettes   Workspace / Scenarios │ workspace (centre) │ Properties / Style / Code ; Messages · Log · Points · Logic · AI under the workspace ┤
+├ palettes   Workspace / Scenarios │ workspace (centre) │ Properties / Style / Chat / Code ; Messages · Log · Points · Logic · AI under the workspace ┤
 └ status bar ┘
 ```
 
@@ -23,12 +23,12 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 | **View** | Navigate (Fit `F`, Zoom selection `Z`) · Mode (Design / Civil 3D preview) · Show (Style, Annotations, Aux, Codes, Point names, Grid; Style = style by code on / off, Annotations = notes / dimensions / slope labels on / off, Point names = P1, P2 … outside Edit too (off by default); Civil 3D preview hides style / annotations / codes / point names and keeps the values; see [display.md](display.md)) · VE 1 / 2 / 5 · Scenario dropdown (same as clicking in Scenarios) · Palettes (one toggle per palette + Reset layout) |
 | **Annotate** (always visible, round 10) | Note (Note, Note with leader) · Dimension (Horizontal, Vertical, Aligned; two points in different items = cross-item dimension in the project file) · Slope (Slope label) · Style (Style palette, สร้าง style จากสีที่เห็นตอนนี้, Open style file…). Works outside Edit; no single-letter keys. See [display.md](display.md) |
 | **Output** | Build · Code (Edit code `Ctrl+E`, View generated code) · Scenarios (Export, Import) |
-| **AI** | Proposals (opens the AI palette, count badge) · Claude (เชื่อม Claude = the steps of [connect-claude.md](connect-claude.md), connection status) |
+| **AI** | Chat (round 11: opens the Chat palette, [ai-chat.md](ai-chat.md)) · Proposals (opens the AI palette, count badge) · Claude (เชื่อม Claude = the steps of [connect-claude.md](connect-claude.md), connection status) |
 | **Draw** (Edit) | Draw (Point `P`, Link `L`, Shape `S`, Polygon, Regular Polygon, Arc) · Surface (Slope to Surface, Follow Surface, Extend to Surface, Clipped Surface Link, Daylight Cut/Fill) · Construct (Intersect `I`, Offset `O`, Fillet, Array, Auxiliary `X`) |
 | **Modify** (Edit) | Move `M`, Copy `C`, Rotate `R`, Delete |
 | **Logic** (Edit) | Parameters (table in Properties), Variables (node in the Workspace tree), Conditions (Logic palette), Draw into branch `B`, ถ้าตัด / ถม (= Daylight Cut/Fill) |
 | **Finish** (right end of Draw / Modify / Logic) | Save (.cs) `Ctrl+S`, ออกจาก Edit |
-| Palettes | **Workspace** (tree) and **Scenarios** on the left · **Properties** on the right with **Style** as a tab behind it (round 10, [display.md](display.md)), **Code** opens as a tab next to it with `Ctrl+E` · **Messages / Log / Points / Logic / AI** as one tab group under the workspace (dark like the drawing; each says which subassembly it shows; counts on the tabs) |
+| Palettes | **Workspace** (tree) and **Scenarios** on the left · **Properties** on the right with **Style** and **Chat** as tabs behind it (round 10, [display.md](display.md); round 11, [ai-chat.md](ai-chat.md)), **Code** opens as a tab next to it with `Ctrl+E` · **Messages / Log / Points / Logic / AI** as one tab group under the workspace (dark like the drawing; each says which subassembly it shows; counts on the tabs) |
 | Workspace (centre) | Cross-section (dark CAD-style background); no tab, cannot be closed or floated; palettes dock beside it, never on it |
 | Status bar | Mouse coordinates, Grid, Grid snap (F9), Ortho (F8), preset slopes, OSNAP (F3) + `▾` type menu, Aux, ดูแบบ Civil 3D, codes, VE, Fit, Claude status, server status |
 

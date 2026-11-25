@@ -13,6 +13,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SA.Drawing;
+using SA.Ai;
 
 [assembly: System.Reflection.Metadata.MetadataUpdateHandler(typeof(HotReloadTracker))]
 
@@ -51,6 +52,7 @@ SA.Projects.ProjectHttp.MapProjectApi(app, startFolder);
 // the project of the tab that sent the request (null = handle unknown: the page re-opens its project)
 SA.Projects.ProjectContext? Proj(HttpContext h) => projects.Get(SA.Projects.ProjectHttp.HandleOf(h));
 
+SA.Security.ApiGuard.UseSaApiGuard(app);   // round 11: Host / Origin on every request + X-SA-Token on /api/* (serves index.html with the token)
 SA.Mcp.McpSetup.UseSaMcpGuard(app);
 SA.Mcp.McpSetup.MapSaMcp(app);
 app.UseDefaultFiles();
@@ -391,6 +393,20 @@ app.MapPost("/api/build/settings", (SA.Build.MachineSettings s, SA.Build.BuildEn
     SA.Build.MachineSettings.Update(eng.MachineDir, m => { m.CopyTo = s.CopyTo; m.CopyToOn = s.CopyToOn; });
     return Results.Ok(new { ok = true });
 });
+
+// Round 11: in-app AI chat (docs/ai-chat.md). Features:Ai (default on) switches every /api/ai endpoint.
+{
+    var eng = app.Services.GetRequiredService<SA.Build.BuildEngine>();
+    var claude = new SA.Ai.ClaudeCodeProvider(eng.MachineDir, () => SA.Build.MachineSettings.Load(eng.MachineDir).ClaudePath);
+    var chats = new SA.Ai.AiChats();
+    projects.Closed += h => chats.Stop(h);   // tab closed: its running answer stops (the broken stream stops it too)
+    app.MapChatHistory(SA.Ai.Features.From(app.Configuration), h => Proj(h));   // round 11 M4: {project}.chat.json
+    app.MapAiApi(SA.Ai.Features.From(app.Configuration), claude, chats, h =>
+    {
+        var p = Proj(h);
+        return (SA.Projects.ProjectHttp.HandleOf(h) ?? "", p?.ProjectFile, p?.ProjectFile == null ? null : p.Name);
+    });
+}
 
 app.Run();
 

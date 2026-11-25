@@ -105,15 +105,31 @@ const persist = () => { tabStore.set("sa3.state", state); store.set("sa3.state",
 // Proj.opening = a project is being opened / re-attached: other requests wait for it.
 // A 409 { projectLost } (server restarted) re-attaches the same project by path and retries once.
 const rawFetch = window.fetch.bind(window);
+// Round 11: every /api/ request carries the page token (X-SA-Token, from <meta name="sa-token"> that the server puts
+// into index.html). api() is the only place that adds it; window.fetch below and Proj.post call it, so no code sends
+// a raw request to /api. A 403 { tokenStale } = the server restarted (new token): the tab must be reloaded.
+const SA_TOKEN = (document.querySelector('meta[name="sa-token"]') || {}).content || "";
+let apiStale = false;
+async function api(url, opt){
+  const o = Object.assign({}, opt), h = new Headers((opt && opt.headers) || {});
+  h.set("X-SA-Token", SA_TOKEN);
+  o.headers = h;
+  const r = await rawFetch(url, o);
+  if (r.status === 403 && !apiStale){
+    const j = await r.clone().json().catch(() => ({}));
+    if (j.tokenStale){ apiStale = true; setStatus("off", t("api.stale")); }
+  }
+  return r;
+}
 const Proj = {
   handle: null, readOnly: false, opening: null, settings: null,
   notify(){},                                   // mcp.js: tells the page socket which project this tab holds
   async post(url, body){
-    const r = await rawFetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(this.handle ? { "X-SA-Project": this.handle } : {}) },
+    const r = await api(url, { method: "POST", headers: { "Content-Type": "application/json", ...(this.handle ? { "X-SA-Project": this.handle } : {}) },
                                     body: JSON.stringify(body || {}) }).catch(() => null);
     return r ? r.json().catch(() => ({ ok: false, message: "server ตอบผิดรูปแบบ" })) : { ok: false, message: NO_SERVER };
   },
-  use(r){ this.handle = r.handle; this.readOnly = !!r.readOnly; WS().readOnly = this.readOnly; this.notify(); },
+  use(r){ this.handle = r.handle; this.readOnly = !!r.readOnly; WS().readOnly = this.readOnly; this.notify(); if (typeof Chat !== "undefined" && Chat) Chat.sync(); },
   // same project again (server restart / tab reload): the workspace stays as it is
   attach(){
     if (!this.opening) this.opening = (async () => {
@@ -128,14 +144,15 @@ const Proj = {
 };
 const PROJECT_ROUTES = /^\/api\/(project\/(open|new|scratch)|settings|fs\/)/;
 window.fetch = async (url, opt) => {
-  if (typeof url !== "string" || !url.startsWith("/api/") || PROJECT_ROUTES.test(url)) return rawFetch(url, opt);
+  if (typeof url !== "string" || !url.startsWith("/api/")) return rawFetch(url, opt);
+  if (PROJECT_ROUTES.test(url)) return api(url, opt);
   // wait only while the tab has no handle yet (the opening itself reads specs once it has one)
   if (Proj.opening && !Proj.handle) await Proj.opening.catch(() => {});
   const go = () => {
     const o = Object.assign({}, opt), h = new Headers((opt && opt.headers) || {});
     if (Proj.handle) h.set("X-SA-Project", Proj.handle);
     o.headers = h;
-    return rawFetch(url, o);
+    return api(url, o);
   };
   let r = await go();
   if (r.status === 409){
@@ -145,7 +162,7 @@ window.fetch = async (url, opt) => {
   return r;
 };
 window.addEventListener("pagehide", () => {
-  if (Proj.handle) rawFetch("/api/project/close", { method: "POST", headers: { "X-SA-Project": Proj.handle }, keepalive: true }).catch(() => {});
+  if (Proj.handle) api("/api/project/close", { method: "POST", headers: { "X-SA-Project": Proj.handle }, keepalive: true }).catch(() => {});
 });
 function typingInProps(){
   const a = document.activeElement;
@@ -266,6 +283,7 @@ function evtPos(e){ const r = svg.getBoundingClientRect(); return { px: e.client
 
 // ---------------- สถานะ server ----------------
 function setStatus(kind, txt){
+  if (apiStale){ kind = "off"; txt = t("api.stale"); }   // the reload notice stays until the page is reloaded
   $("srv-dot").className = "dot" + (kind === "off" ? " off" : kind === "busy" ? " busy" : "");
   $("srv-txt").textContent = txt;
   $("srv").title = txt;

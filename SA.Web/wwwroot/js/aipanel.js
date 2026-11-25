@@ -99,6 +99,7 @@ function renderProposal(it, p, baseR, grp){
 
 // ---------- AI tab ----------
 function renderAi(){
+  if (typeof Chat !== "undefined" && Chat) Chat.chips();   // round 11: chip status in the Chat palette
   const pend = Proposals.pending();
   $("n-ai").textContent = pend.length ? String(pend.length) : "";
   const st = $("ai-status");
@@ -115,6 +116,7 @@ function renderAi(){
   }
   for (const p of pend){
     const it = aiItemOf(p), card = div("ai-card", "", box);
+    card.dataset.pid = p.id;                   // round 11: the chat's proposal chip scrolls to this card
     const head = div("ai-head", "", card);
     head.textContent = `${p.id} · ${itemLabel(it)}${p.isNew ? " (ตัวใหม่)" : ""} · ${Proposals.opCount(p)} ขั้น`;
     if (p.summary){ const s = div("ai-sum", "", card); s.textContent = p.summary; }

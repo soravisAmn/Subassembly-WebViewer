@@ -90,6 +90,7 @@
 <div class="pal cad" data-pal="log"><div class="dock-of"></div><pre id="log" class="log"></pre></div>
 <div class="pal cad" data-pal="pts"><div class="dock-of"></div><table><thead><tr><th>#</th><th>Codes</th><th class="n">Offset</th><th class="n">Elev</th></tr></thead><tbody id="pt-table"></tbody></table></div>
 <div class="pal cad" data-pal="logic"><div class="dock-of"></div><div id="logic-pane" class="lg-tab"></div></div>
+<div class="pal" data-pal="chat"><div id="chat-pane" class="chat-pane"></div></div>
 <div class="pal cad" data-pal="ai"><div class="dock-of"></div><div id="ai-pane" class="ai-tab"></div></div>
 <!-- palette tab labels (badges keep their ids) -->
 <span class="pal-tab" data-tab="tree">Workspace</span>
@@ -101,6 +102,7 @@
 <span class="pal-tab" data-tab="log">Log <span class="badge" id="n-log"></span></span>
 <span class="pal-tab" data-tab="pts">Points <span class="badge" id="n-pts"></span></span>
 <span class="pal-tab" data-tab="logic" title="เงื่อนไข / กิ่ง ของส่วนที่วาด (ค่าตอนนี้ + scenario ที่ทดสอบแต่ละกิ่ง)">Logic <span class="badge" id="n-logic"></span></span>
+<span class="pal-tab" data-tab="chat">Chat</span>
 <span class="pal-tab" data-tab="ai" title="ข้อเสนอจาก Claude (รับ / ปฏิเสธ)">AI <span class="badge" id="n-ai"></span></span>
 </div>
 
@@ -135,6 +137,7 @@
 <script src="lib/dockview/dockview-core.min.js"></script>
 <script src="js/view.js"></script>
 <script src="js/style.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
 <script src="js/expr.js"></script>
 <script src="js/spec.js"></script>
@@ -161,6 +164,7 @@
 <script src="js/project.js"></script>
 <script src="js/scenarios.js"></script>
 <script src="js/aipanel.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/mcp.js"></script>
 <script src="js/dock.js"></script>
 <script src="js/ribbon.js"></script>

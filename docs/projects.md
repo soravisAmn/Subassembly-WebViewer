@@ -59,6 +59,10 @@ On open, every referenced file that is missing is listed: what happens without i
 
 The project's **style file** (`styleFile`, round 10) is listed too when it is missing ("Style … ใช้สีอัตโนมัติจนกว่าจะหาไฟล์เจอ"): the project opens with automatic colours, and "หาไฟล์ใหม่…" points the project at another `*.style.json`.
 
+## AI chat history (round 11)
+
+`{name}.chat.json` beside the project file keeps the Chat palette's conversation ([ai-chat.md](ai-chat.md)). Optional; a missing file is never "ไฟล์หาย". Save as copies it to the new name. A read-only second tab never writes it.
+
 ## Pack project
 
 One zip to take the project elsewhere (like eTransmit):
@@ -66,6 +70,7 @@ One zip to take the project elsewhere (like eTransmit):
 - the project file (scenarios and drafts included), every referenced `.cs` (+ a `.png` with the same name beside it), `lib\`, and `build\` only when ticked (off by default);
 - files referenced from **outside** the project folder are copied into `ext\` and their paths are rewritten **in the zip only** (yellow in the dialog); the open project is not changed; missing files are listed in red and skipped;
 - the style file: inside the folder it keeps its path; outside (e.g. a shared template) it is copied to `ext\` and `styleFile` is rewritten in the zip only; with no `styleFile` key, a `{name}.style.json` beside the project file goes in too;
+- the AI chat history `{name}.chat.json` (round 11, [ai-chat.md](ai-chat.md)) is left out unless "Include AI chat history" is ticked (the box shows only when the file exists);
 - unsaved drawings (●): "Save (.cs) ทั้งหมดก่อน", or pack them as drafts;
 - default name `name_yyyy-mm-dd.zip`, saved where you choose (web file dialog). Inside the zip everything is under `name\`.
 - The web does not open a zip: unzip, then Open project.

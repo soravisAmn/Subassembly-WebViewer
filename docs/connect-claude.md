@@ -4,6 +4,8 @@ Claude drives the open web page through MCP, using your existing Claude plan (no
 
 Claude never changes your subassembly directly: every edit is a proposal you accept or reject in the web.
 
+> **Easiest (round 11): AI › Chat inside the app.** It starts your own Claude Code for you with only these tools, no setup ([ai-chat.md](ai-chat.md)). The steps below are for using Claude Code or Claude Desktop outside the app. Since round 11 the app's `/api` needs a page token ([security.md](security.md)); `/mcp` does not, so these steps are unchanged.
+
 ## Claude Code
 
 1. Start the viewer with `run-viewer.bat` and open http://localhost:5050.

@@ -16,6 +16,8 @@ public class MachineSettings
     public List<string> Recent { get; set; } = new();
     public bool ReopenLast { get; set; } = true;
     public string? StartFolder { get; set; }
+    // Round 11: full path of claude.exe / claude.cmd when it is not found by itself (docs/ai-chat.md); null = look for it
+    public string? ClaudePath { get; set; }
 
     public const int MaxRecent = 10;
 

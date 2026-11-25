@@ -153,6 +153,17 @@ public static class ProjectFile
     // Absolute path of the style file the project points at (null = no key / not a relative path)
     public static string? StylePath(JsonObject c, string dir) => Str(c["styleFile"]) is { } sf ? ProjectPaths.Entry(dir, sf) : null;
 
+    // Round 11 M4: AI chat history (docs/ai-chat.md). Key "chatFile" (relative, inside the project folder, *.chat.json) when
+    // present and valid; else {project}.chat.json beside the project file. A missing file = empty chat, never "missing".
+    public const string ChatExt = ".chat.json";
+    public static string ChatPath(JsonObject? c, string dir, string name)
+    {
+        if (c != null && Str(c["chatFile"]) is { } cf && !Path.IsPathRooted(cf) && !cf.Contains(':') && cf.EndsWith(ChatExt, StringComparison.OrdinalIgnoreCase)
+            && ProjectPaths.Entry(dir, cf) is { } full && ProjectPaths.IsInside(dir, full))
+            return full;
+        return Path.Combine(dir, name + ChatExt);
+    }
+
     static bool SameJson(string text, JsonNode node)
     {
         try { return JsonNode.DeepEquals(JsonNode.Parse(text), node); } catch (JsonException) { return false; }
@@ -167,6 +178,11 @@ public static class ProjectFile
         {
             if (Str(c["styleFile"]) is not { } sf || Path.IsPathRooted(sf) || sf.Contains(':') || !sf.EndsWith(StyleExt, StringComparison.OrdinalIgnoreCase))
                 return "styleFile ต้องเป็น path แบบ relative ของไฟล์ *.style.json";
+        }
+        if (c.ContainsKey("chatFile") && c["chatFile"] != null)
+        {
+            if (Str(c["chatFile"]) is not { } cf || Path.IsPathRooted(cf) || cf.Contains(':') || !cf.EndsWith(ChatExt, StringComparison.OrdinalIgnoreCase))
+                return "chatFile must be a relative path of a *.chat.json file";
         }
         foreach (var it in Items(c))
         {

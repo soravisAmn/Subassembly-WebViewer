@@ -20,6 +20,9 @@ string Codes(SubassemblyResult r, int link) => string.Join(",", r.Links[link].Co
 
 PolylineGround Ground(double flip, params (double X, double Y)[] pts) => new PolylineGround(pts, flip);
 
+// dotnet run --project SA.Tests -- --only ai   runs only the round 11 AI chat tests (quick check while working on them)
+if (args is ["--only", "ai"]) { AiTests.Run(Test); ChatHistoryTests.Run(Test); Console.WriteLine($"\n{passed} ผ่าน, {failed} ไม่ผ่าน"); return failed == 0 ? 0 : 1; }
+
 // Top = 3, Bottom = 5, Depth = 2 -> P1 (0,0) P2 (3,0) P3 (4,-2) P4 (-1,-2), slope ด้านข้าง = -2
 var std = new TrapezoidParams();
 
@@ -113,6 +116,9 @@ SiteTests.Run(Test);
 ExprTests.Run(Test);
 RockPitchingTests.Run(Test);
 McpTests.Run(Test);
+SecurityTests.Run(Test);
+AiTests.Run(Test);
+ChatHistoryTests.Run(Test);
 ShapeChainTests.Run(Test);
 BuildTests.Run(Test);
 ProjectTests.Run(Test);

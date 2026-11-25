@@ -85,7 +85,7 @@ function projContentV3(){
 const projHashNow = () => ProjectV3.hash(JSON.stringify(projContentV3()));
 const projDirty = () => !WS().savedHash || WS().savedHash !== projHashNow();
 const projBaseName = () => (WS().name || "").replace(/\.assembly\.json$/i, "");
-const getJson = url => rawFetch(url).then(r => r.json()).catch(() => null);
+const getJson = url => api(url).then(r => r.json()).catch(() => null);
 
 // title + header: project name, folder, * = changes not saved to the project file, read-only badge
 function renderProjName(){
@@ -154,6 +154,7 @@ async function toScratch(clear){
 }
 function setProjectPath(r){
   WS().path = r.path; WS().dir = r.dir; WS().name = ProjectV3.baseName(r.path);
+  if (typeof Chat !== "undefined" && Chat) Chat.sync();   // round 11: the chat reads this project's history
 }
 
 // ---------- open ----------
@@ -288,7 +289,7 @@ function openSettings(){
     note.classList.add("muted");
     div("btns", null, b).append(
       btn("บันทึก", async () => {
-        const r = await rawFetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ copyTo: cPath.value.trim(), copyToOn: cOn.checked, c3dInstall: c3d.value.trim(), reopenLast: reopen.checked,
                                  startFolder: start.value.trim(), clearRecent: clear }) }).then(x => x.json()).catch(() => ({ ok: false, message: NO_SERVER }));
         if (!r.ok){ alert(r.message); return; }
@@ -472,11 +473,11 @@ function missingStyleRow(b, m, list){
 // ---------- Pack project (M4) ----------
 // zip of the project file + referenced .cs (+ .png) + lib\ (+ build\ when ticked); outside files are copied in with
 // rewritten paths in the zip only. Unsaved drawings: Save (.cs) first, or pack them as drafts (they are in the project file).
-async function openPack(includeBuild){
+async function openPack(includeBuild, includeChat){
   if (!WS().path){ alert("Save project ก่อน (ไฟล์ ▾ → Save project) — Pack ใช้ไฟล์โปรเจกต์"); return; }
   const post = body => fetch("/api/project/pack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then(x => x.json()).catch(() => ({ ok: false, message: NO_SERVER }));
-  const dry = await post({ content: projContentV3(), dryRun: true, includeBuild: !!includeBuild });
+  const dry = await post({ content: projContentV3(), dryRun: true, includeBuild: !!includeBuild, includeChat: !!includeChat });
   if (!dry.ok){ alert(dry.message); return; }
   const unsaved = allItems().filter(it => it.spec && (it.file ? drawingDirty(it) : true));
   openDialog("Pack project — " + projBaseName(), b => {
@@ -492,21 +493,29 @@ async function openPack(includeBuild){
     for (const m of dry.missing) div("pk-miss", `<span class="mono">${esc(m)}</span><small>หาไม่เจอ — ไม่อยู่ใน zip</small>`, list);
     const bRow = div("row wide-row", "<label>รวม build\\ (DLL, .atc — สร้างใหม่ได้ ไม่จำเป็นต้องส่งต่อ)</label>", b);
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!includeBuild;
-    cb.onchange = () => openPack(cb.checked);
+    cb.onchange = () => openPack(cb.checked, includeChat);
     bRow.appendChild(cb);
+    // round 11 M4: the AI chat history is left out unless ticked (English text through t())
+    if (dry.chatLeftOut || includeChat){
+      const cRow = div("row wide-row", `<label>${esc(t("pack.includeChat", { file: projBaseName() + ".chat.json" }))}</label>`, b);
+      cRow.title = t("pack.includeChatTip");
+      const cc = document.createElement("input"); cc.type = "checkbox"; cc.checked = !!includeChat;
+      cc.onchange = () => openPack(includeBuild, cc.checked);
+      cRow.appendChild(cc);
+    }
     if (unsaved.length){
       const w = div("hint pk-warn", `มี ${unsaved.length} ตัวที่ส่วนที่วาดยังไม่ได้ Save (.cs) (●): ${esc(unsaved.map(itemLabel).join(", "))} — Pack พร้อม draft (อยู่ในไฟล์โปรเจกต์ เปิดแล้ววาดต่อได้) หรือ Save (.cs) ก่อน`, b);
       w.appendChild(btn("Save (.cs) ทั้งหมดก่อน", async () => {
         closeDialog();
         for (const it of unsaved) if (canSaveDrawing(it)) await saveDrawing(it);
-        openPack(includeBuild);
+        openPack(includeBuild, includeChat);
       }));
     }
     div("btns", null, b).append(btn("Pack…", async () => {
       const start = WS().dir.replace(/[\\/][^\\/]+$/, "");
       const out = await fileDialog({ title: "บันทึก zip", mode: "save", exts: [".zip"], name: dry.defaultName.replace(/\.zip$/i, ""), start, nameLabel: "ชื่อไฟล์ zip" });
-      if (!out){ openPack(includeBuild); return; }
-      const r = await post({ content: projContentV3(), out, includeBuild: !!includeBuild });
+      if (!out){ openPack(includeBuild, includeChat); return; }
+      const r = await post({ content: projContentV3(), out, includeBuild: !!includeBuild, includeChat: !!includeChat });
       if (!r.ok){ alert(r.message); return; }
       setStatus("ok", `Pack แล้ว: ${r.zip} (${(r.bytes / 1024).toFixed(0)} KB, ${r.entries.length} ไฟล์${r.drafts ? `, draft ${r.drafts} ตัว` : ""})`);
       alert(`Pack แล้ว\n${r.zip}\n\n${r.entries.length} ไฟล์${r.outside.length ? ` · copy ไฟล์นอกโฟลเดอร์เข้ามา ${r.outside.length} ไฟล์` : ""}${r.missing.length ? ` · ไม่มีไฟล์ที่หาย ${r.missing.length} ไฟล์` : ""}`);

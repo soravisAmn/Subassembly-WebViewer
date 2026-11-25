@@ -124,6 +124,8 @@ public static class ProjectHttp
         var err = ProjectFile.Validate(req.Content);
         if (err != null) return new { ok = false, message = err };
         var path = ctx.ProjectFile;
+        // round 11 M4: Save as takes the AI chat history along (copied, the old one stays); computed before the paths change
+        var oldChat = ctx.ProjectFile != null ? ProjectFile.ChatPath(req.Content, ctx.ProjectDir, ctx.Name) : null;
         if (!string.IsNullOrWhiteSpace(req.Path))
         {
             if (!IsProjectPath(req.Path)) return new { ok = false, message = "ต้องเป็น path เต็มของไฟล์ *.assembly.json" };
@@ -142,6 +144,9 @@ public static class ProjectHttp
             FileUtil.WriteText(path, ProjectFile.Serialize(req.Content));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"บันทึก {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
+        if (oldChat != null && File.Exists(oldChat) && ProjectFile.ChatPath(req.Content, ctx.ProjectDir, ctx.Name) is var newChat
+            && !string.Equals(oldChat, newChat, StringComparison.OrdinalIgnoreCase) && !File.Exists(newChat))
+            try { File.Copy(oldChat, newChat); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         ctx.Referenced = ProjectFile.Referenced(req.Content, ctx.ProjectDir);
         MachineSettings.Update(machineDir, s => s.AddRecent(path));
         return new { ok = true, path, dir = ctx.ProjectDir, name = ctx.Name, content = req.Content };

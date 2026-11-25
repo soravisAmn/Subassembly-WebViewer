@@ -39,7 +39,7 @@ Docs index: `README.md`. Topic docs are in `docs/`.
 | `CLAUDE.md`, `README.md`, `docs/`, prompts, design docs, commit messages | English (the user's Thai answers are recorded in English) |
 | New or edited code comments | English. Do not bulk-translate existing Thai comments |
 | MCP tool descriptions and results | English |
-| Web UI text, web messages, the `?` shortcut table | Thai stays (button / tool names are English) |
+| Web UI text, web messages, the `?` shortcut table | Old text: Thai stays (button / tool names are English). **New UI text goes through `t()` (`js/i18n.js`) in English**; the old Thai text is migrated in round 14 |
 | Chat reports to the user | Thai, short |
 
 ## Token rules
@@ -56,23 +56,26 @@ Docs index: `README.md`. Topic docs are in `docs/`.
 
 ## Status
 
-- Last finished: round 10 (web display: style by code `.style.json` + `js/style.js`, Style palette, per-object overrides, Annotate tab with dimensions / slope labels / notes, cross-item dims in the project file, View › Show groups, Civil 3D preview hides them all), M0-M4. Docs: `docs/display.md`. Prompt + design: `docs/prompts/prompt-10*.md`. History: `docs/history.md`.
+- Last finished: round 11 (in-app AI chat with the user's own Claude Code: Chat palette, `/api/ai/*`, proposal chips, `{name}.chat.json` history; API token + Host / Origin check on every `/api`), M0-M4. Docs: `docs/ai-chat.md`, `docs/security.md`. Prompt + design: `docs/prompts/prompt-11*.md`. History: `docs/history.md`. Before round 10: `docs/display.md`.
 - The user's projects are in `D:\test_cad\SA-Projects\` (SR03, rock-pitching-compare); none left at the repo root.
-- Round 8 Civil 3D checklist passed. Round 10 Civil 3D checklist (`tests-civil3d/round10-checklist.md`: a `.cs` with display data builds and draws the same) not run yet. Next: round 11 (icon generator).
+- Round 8 Civil 3D checklist passed. Round 10 Civil 3D checklist (`tests-civil3d/round10-checklist.md`: a `.cs` with display data builds and draws the same) not run yet. Next: round 12 (core / host split + `edition` flags; `Features:Ai` already switches the chat). Before distributing (round 15): accept Anthropic's Commercial Terms (design doc 11 §1).
 - Project skills: `sa-spec-change`, `sa-civil3d-parity`, `sa-add-command` (in `.claude/skills/`). Generic agents `reviewer`, `test-runner` are user-level.
 - Civil 3D results of each round (round 6 shape link order, round 7 `.atc` DLL path): `docs/civil3d-testing.md`.
 - Not yet tested in real Civil 3D: the demo files listed in `docs/history.md`.
 
 ## Plan
 
-Decided ideas: `docs/ideas/IDEA#1.md` (Thai). Read only the item for the current round, not the whole file. UI wireframes: Design canvas "SA Drawing Studio — UI wireframe" on claude.ai (the user shares screenshots).
+Decided ideas: `docs/ideas/IDEA#1.md` (features, Thai) and **`docs/ideas/IDEA#2.md` (master plan: two products, round order, distribution; read it first)**. Read only the item for the current round. UI wireframes: Design canvas "SA Drawing Studio — UI wireframe" on claude.ai (the user shares screenshots).
 
-| Round (7-10 done: `docs/history.md`) | Work (IDEA#1 item) |
+| Round (7-10 done: `docs/history.md`) | Work |
 |---|---|
-| 11 | Icon generator (5) |
-| 12 | Browser palette: folder roots, thumbnails, copy into `lib\` (2) |
-| 13 | In-app AI chat (6) |
+| 11 | In-app AI chat (user's Claude Code, proposals, history, API token / Origin check, English text via `t()`) |
+| 12 | Split core / host + `edition` flags (web / desktop); web unchanged |
+| 13 | **Subassembly Drawer** desktop shell (.NET + WebView2, separate folder) |
+| 14 | Translate the whole UI (string table, English default) |
+| 15 | Installer, update, signing, distribution |
+| 16 / 17 | Browser palette (IDEA#1 item 2) / Icon generator (item 5) |
 
-Any time: `.pkt` experiment, app settings page. Later: public web; keep **core** (spec, evaluator, CodeGenerator, shim, pages) separate from **host** (localhost, local files, local compile). Postponed: drawing from a CAD screenshot via MCP. SAC-style flowchart: `docs/prompts/prompt-flowchart-later.md`.
+Any time: `.pkt` experiment, app settings page. Later: public web (IDEA#2 section 5); keep **core** (spec, evaluator, CodeGenerator, shim, pages) separate from **host** (localhost, local files, local compile). Postponed: drawing from a CAD screenshot via MCP. SAC-style flowchart: `docs/prompts/prompt-flowchart-later.md`.
 
 Full roadmap: Trello board "SA Drawing Studio".

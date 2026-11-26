@@ -12,7 +12,7 @@ description: Use when real Civil 3D behaves differently from the SA Drawing Stud
 
 ## A difference found in Civil 3D: fix order
 1. **Shim first**: change `SA.Civil3DShim` (`Civil.cs`, `AutoCAD.cs`, `SimWorld.cs`, `ShapeWalk.cs`, …) so the simulator behaves like Civil 3D. Add a test that fails before the fix, so the web shows the same problem.
-2. **Generator next**: fix `SA.Web/Drawing/CodeGenerator.cs` so the generated code works under the stricter rule. The test passes.
+2. **Generator next**: fix `SA.Engine/Drawing/CodeGenerator.cs` so the generated code works under the stricter rule. The test passes.
 3. Write down what Civil 3D did and why in `docs/civil3d-testing.md` (round section) and, if it changes generated code, `docs/code-generation.md`.
 
 Worked example (round 6 M5): shapes filled as crossed triangles. Civil 3D walks the links of `Shapes.Add` in array order. The shim walks them the same way (`ShapeWalk.cs`), the generator emits a `ChainLinks` helper that hands the links over as one closed chain, and `SA.Tests/ShapeChainTests.cs` covers it. A second run showed that `Link.Points` returns new wrappers in the real API: `ChainLinks` compares positions, and the shim returns new wrappers too. Details: `docs/civil3d-testing.md` "Round 6".

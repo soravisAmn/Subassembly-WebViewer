@@ -84,7 +84,7 @@ Decisions: Claude Code first, Desktop via a stdio bridge (Desktop's custom conne
 Decisions: all as proposed; same-named DLL in another folder = an OK / Cancel box like a file-replace prompt; two `.atc` files like the stock catalogs (Catalog → Category); icons fitted into 256 px, declared 64 × 64; Copy-to only for the newest ticked year.
 
 - M0: stock `.atc` read (BasicLane in the Road Catalog, literal-text tools in the SAC / XAML catalogs), design doc.
-- M1: build engine `SA.Web/Build/` (Civil 3D / TFM / SDK detection, generated `.csproj`, `dotnet build`, error summary, locked DLL, `build-manifest.json`, machine build history), `/api/build*`.
+- M1: build engine `SA.Engine/Build/` (Civil 3D / TFM / SDK detection, generated `.csproj`, `dotnet build`, error summary, locked DLL, `build-manifest.json`, machine build history), `/api/build*`.
 - M2: Build dialog `js/build.js`, server-side pre-build checks (`BuildEngine.Check`, also MCP `sa_build_check`), namespace / class rename (Logic API `setClassName` + Roslyn rename outside SA-DRAWING), Copy-to machine setting.
 - M3: parameter description / options (Logic API `setParamInfo`, Parameter card), `.atc` with stable GUIDs (`AtcWriter`), icons drawn on the server (`IconRenderer`), locked expected `.atc`.
 - M4: `report.md` (also shown in the dialog), Copy-to after build, source package zip with `build.bat` (tested by building the unpacked zip).
@@ -95,7 +95,7 @@ Decisions: all as proposed; same-named DLL in another folder = an OK / Cancel bo
 Answers: 1-7 as proposed; 8 changed to one project per browser tab (handle in every request, MCP lists tabs, second tab read-only); 9: edits while a scenario is active are temporary (`*`, "อัปเดต", ask on switch). Root files: SR03 and rock-pitching-compare moved to `D:\test_cad\SA-Projects\`, `test2.cs` deleted, `build-c3d.bat` builds the snapshot `tests-civil3d/round6/`.
 
 - M0: confirmed the scenario bug (a scenario was a whole-workspace snapshot, applying it reverted the drawing); several codes per object was not a bug.
-- M1: server `SA.Web/Projects/` (paths, v1 / v2 → v3 with drafts, per-tab registry, fs list, open / new / save / relink, settings); every file endpoint, Build and MCP follow the tab's project.
+- M1: server `SA.Engine/Projects/` + `SA.Web/Projects/ProjectApi.cs` (paths, v1 / v2 → v3 with drafts, per-tab registry, fs list, open / new / save / relink, settings); every file endpoint, Build and MCP follow the tab's project.
 - M2: page `js/project.js` + `fetch` wrapper in `core.js`: web file dialog, Open / Save / Save as / New / Recent, "ตั้งค่า…" (Copy-to moved there), title `*`, read-only tab, migration questions, "ไฟล์หาย" + relink; workspace per tab (sessionStorage).
 - M3: scenarios in the project file (`js/scenarios.js`): ground / differing values / mode only, Default, pending edits, export / import, old-scenario import dialog; the old snapshot code removed.
 - M4: Pack project (zip, outside files into `ext\`), `.atc` palette (`<DLL>_palette.atc`), user files moved, CLAUDE.md rules.
@@ -136,7 +136,7 @@ M0 found in the round-11 session files that an image returned by an MCP tool rea
 
 - M1: `js/attach.js`: tray, 📎 / paste / drop, type by content, resize (1568 → 1280 → 1024, PNG stays PNG), thumbnails, large view.
 - M2: MCP tool `sa_attachment` (page memory; text in 40 000-character parts), metadata block on stdin, system prompt rules, `Forward` image type. Real check: a 1.4 MB image reached the model.
-- M3: `{name}.chat-files\` (`SA.Web/Ai/ChatFiles.cs`), `/api/ai/attachment`, reload fallback, prune on Clear / delete, Save as, Pack, 50 MB guard.
+- M3: `{name}.chat-files\` (`SA.Engine/Ai/ChatFiles.cs`), `/api/ai/attachment`, reload fallback, prune on Clear / delete, Save as, Pack, 50 MB guard.
 - M4: docs.
 
 ## Long-term plan notes

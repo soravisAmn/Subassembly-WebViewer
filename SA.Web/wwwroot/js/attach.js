@@ -215,7 +215,7 @@ const ChatAttach = typeof window === "undefined" ? null : (() => {
   }
   const get = id => store.get(id) || null;
 
-  // ---- M3: {name}.chat-files\ (SA.Web/Ai/ChatFiles.cs) ----
+  // ---- M3: {name}.chat-files\ (SA.Engine/Ai/ChatFiles.cs) ----
   // after a reload: the copy on disk; null = not there (the chip says "not available", sa_attachment answers "No attachment")
   function ensure(id){
     if (store.has(id)) return Promise.resolve(store.get(id));

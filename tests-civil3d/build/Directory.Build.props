@@ -1,0 +1,3 @@
+<Project>
+  <!-- Stops the repo-root Directory.Build.props: the real Civil 3D test DLL (SaRound6.dll) keeps its own settings. -->
+</Project>

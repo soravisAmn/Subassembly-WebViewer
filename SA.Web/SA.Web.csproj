@@ -7,23 +7,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Round 12: the engine (spec, generator, compiler / runner, Build, project files) is SA.Engine; Roslyn comes with it
+       (including its LocalRoslynDir switch). -->
   <ItemGroup>
-    <ProjectReference Include="..\SA.Civil3DShim\SA.Civil3DShim.csproj" />
+    <ProjectReference Include="..\SA.Engine\SA.Engine.csproj" />
   </ItemGroup>
 
-  <!-- Roslyn: ใช้คอมไพล์ไฟล์ .cs ของ subassembly ตอนรัน (ดาวน์โหลดจาก NuGet อัตโนมัติตอน build ครั้งแรก) -->
-  <ItemGroup Condition="'$(LocalRoslynDir)' == ''">
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
     <EmbeddedResource Include="Mcp\*.md" LogicalName="%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(LocalRoslynDir)' != ''">
-    <Reference Include="Microsoft.CodeAnalysis">
-      <HintPath>$(LocalRoslynDir)/Microsoft.CodeAnalysis.dll</HintPath>
-    </Reference>
-    <Reference Include="Microsoft.CodeAnalysis.CSharp">
-      <HintPath>$(LocalRoslynDir)/Microsoft.CodeAnalysis.CSharp.dll</HintPath>
-    </Reference>
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Round 12: the core of SA Drawing Studio without ASP.NET: drawing spec + code generator, compile / run of
+       subassembly .cs files (Roslyn + SA.Civil3DShim), Build (DLL / .atc), project files. Hosts use it through SA.Web
+       (SA.Server from M2). Namespaces are unchanged (SA.Drawing, SA.Build, SA.Projects, ...). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SA.Civil3DShim\SA.Civil3DShim.csproj" />
+  </ItemGroup>
+
+  <!-- Roslyn compiles subassembly .cs files at run time (NuGet package on first build).
+       Offline machine: dotnet build -p:LocalRoslynDir=<folder with the two Roslyn DLLs> -->
+  <ItemGroup Condition="'$(LocalRoslynDir)' == ''">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(LocalRoslynDir)' != ''">
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>$(LocalRoslynDir)/Microsoft.CodeAnalysis.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp">
+      <HintPath>$(LocalRoslynDir)/Microsoft.CodeAnalysis.CSharp.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

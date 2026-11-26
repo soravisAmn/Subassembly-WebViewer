@@ -15,13 +15,13 @@ The spec is the meaning of a drawing (definitions, expressions, codes), never co
 
 ## 2. Spec shape — `SA.Web/wwwroot/js/spec.js`
 - Field names and defaults; `Spec.normalize(spec, dropped)` must load **old specs** (missing field = default, renamed field converted, dropped data reported). Readers use helpers such as `Spec.isAux`, not raw flags.
-- Mirror the field in C#: `SA.Web/Drawing/DrawingSpec.cs` (expressions are stored as text) and, for expressions, `SpecExpr.cs`.
+- Mirror the field in C#: `SA.Engine/Drawing/DrawingSpec.cs` (expressions are stored as text) and, for expressions, `SpecExpr.cs`.
 
 ## 3. UI
 - The UI only calls the Logic API (rule in `CLAUDE.md`): Properties, tables, tree, dialogs. Thai labels; button / tool names English.
 - A new command or button: follow the `sa-add-command` skill.
 
-## 4. Generator — `SA.Web/Drawing/CodeGenerator.cs`
+## 4. Generator — `SA.Engine/Drawing/CodeGenerator.cs`
 - Emit C# for the new data inside the `SA-DRAWING` block only; use only Civil 3D API that exists (`link-API-Reference.txt`; see `sa-civil3d-parity`). Check both Side = Right and Left (Left is mirrored by the generated code).
 
 ## 5. Simulator and JS / C# agreement

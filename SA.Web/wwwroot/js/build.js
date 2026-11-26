@@ -1,5 +1,5 @@
 // Build dialog (round 7 M2): one DLL for Civil 3D from the .cs files of the open project.
-//   "ไฟล์ ▾ → Build…" or the Build button on the menu bar. The server does the work (SA.Web/Build, docs/build.md):
+//   "ไฟล์ ▾ → Build…" or the Build button on the menu bar. The server does the work (SA.Engine/Build, docs/build.md):
 //   /api/build/versions · /api/build/check (pre-build checks on the saved files) · /api/build · /api/build/settings (Copy-to)
 //   Namespace / class of a web file: Logic API setClassName + Save (.cs) with rename (asks first). Hand-written: read-only.
 "use strict";

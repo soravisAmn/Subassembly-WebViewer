@@ -1,4 +1,4 @@
-// Round 11b M3: chat attachment files {chat}.chat-files\ (SA.Web/Ai/ChatFiles.cs), their endpoints, history pruning,
+// Round 11b M3: chat attachment files {chat}.chat-files\ (SA.Engine/Ai/ChatFiles.cs), their endpoints, history pruning,
 // Save as and Pack. Temp folders and the synthetic fixtures in SA.Tests/fixtures/chat only; never the user's projects.
 
 using System.Text;

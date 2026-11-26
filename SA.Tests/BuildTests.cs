@@ -1,4 +1,4 @@
-// Round 7 M1: build engine (SA.Web/Build). Everything runs in a temp folder with copies of the locked round 6 fixtures:
+// Round 7 M1: build engine (SA.Engine/Build). Everything runs in a temp folder with copies of the locked round 6 fixtures:
 // never the user's root files. The real dotnet build runs only when Civil 3D is installed on this machine.
 
 using System.Xml.Linq;

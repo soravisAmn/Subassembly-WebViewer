@@ -1,4 +1,4 @@
-// ทดสอบตัวสร้างโค้ดของ SA Drawing Studio (SA.Web/Drawing)
+// ทดสอบตัวสร้างโค้ดของ SA Drawing Studio (SA.Engine/Drawing)
 //   1) ผลจากตัวคำนวณ JS ของเว็บ (node SA.Tests/js/eval-cli.js) ต้องตรงกับผลรันโค้ด C# ที่สร้าง กับตัวจำลอง
 //      กรณีทดสอบอยู่ใน SA.Tests/js/drawing-cases.json (เพิ่มกรณีได้ที่นั่น)
 //   2) แทนที่ช่วง SA-DRAWING ซ้ำได้ผลเดิม และส่วนนอกช่วงไม่เปลี่ยน

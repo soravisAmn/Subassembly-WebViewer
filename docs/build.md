@@ -44,7 +44,7 @@ Scenarios per class, as `sa_check`: grounds `high`, `low`, `mid`, `rising`, `fal
 
 A read-only tool that runs `Check` on the server, so it works without the page. Arguments: `project` (default: the only project in the folder), `dllName`, `years` (default: every version that can be built). It never builds: the user presses Build. Messages stay in Thai, as in the dialog.
 
-## Engine (`SA.Web/Build/`)
+## Engine (`SA.Engine/Build/`)
 
 | File | Does |
 |---|---|

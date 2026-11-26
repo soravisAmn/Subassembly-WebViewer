@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <!-- Round 12: the host the user runs (run-viewer.bat, http://localhost:5050). Everything else is in SA.Server
+       (endpoints, MCP, AI, UI files) and SA.Engine. Settings: appsettings.json, port: Properties/launchSettings.json. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <RollForward>Major</RollForward>
@@ -7,15 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
-  <!-- Round 12: the engine (spec, generator, compiler / runner, Build, project files) is SA.Engine; Roslyn comes with it
-       (including its LocalRoslynDir switch). -->
   <ItemGroup>
-    <ProjectReference Include="..\SA.Engine\SA.Engine.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
-    <EmbeddedResource Include="Mcp\*.md" LogicalName="%(Filename)%(Extension)" />
+    <ProjectReference Include="..\SA.Server\SA.Server.csproj" />
   </ItemGroup>
 
 </Project>

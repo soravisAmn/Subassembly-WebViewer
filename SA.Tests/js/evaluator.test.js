@@ -1,8 +1,8 @@
-// ทดสอบตัวคำนวณนิพจน์และ DrawingSpec ฝั่ง JS (SA.Web/wwwroot/js/expr.js, spec.js)
+// ทดสอบตัวคำนวณนิพจน์และ DrawingSpec ฝั่ง JS (SA.Server/wwwroot/js/expr.js, spec.js)
 // รัน: node SA.Tests/js/evaluator.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\nthis.Expr = Expr; this.Spec = Spec;", ctx);
 const { Expr, Spec } = ctx;

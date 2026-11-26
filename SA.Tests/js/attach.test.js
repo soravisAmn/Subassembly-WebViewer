@@ -1,12 +1,12 @@
-// Round 11b M1: pure rules of chat attachments (AttachCore in SA.Web/wwwroot/js/attach.js) and the attachment parts of
+// Round 11b M1: pure rules of chat attachments (AttachCore in SA.Server/wwwroot/js/attach.js) and the attachment parts of
 // ChatCore (reducer, history round trip, id numbering). Fixtures: SA.Tests/fixtures/chat (synthetic, never project data).
 // Run: node SA.Tests/js/attach.test.js
 "use strict";
 const fs = require("fs"), path = require("path");
-const AttachCore = require("../../SA.Web/wwwroot/js/attach.js");
+const AttachCore = require("../../SA.Server/wwwroot/js/attach.js");
 globalThis.AttachCore = AttachCore;
-const ChatCore = require("../../SA.Web/wwwroot/js/chat.js");
-const { I18N } = require("../../SA.Web/wwwroot/js/i18n.js");
+const ChatCore = require("../../SA.Server/wwwroot/js/chat.js");
+const { I18N } = require("../../SA.Server/wwwroot/js/i18n.js");
 
 let passed = 0, failed = 0;
 function test(name, body){
@@ -145,10 +145,10 @@ test("image result: base64 and type from the stored data URL; unknown id lists t
   eq("No attachment A1 in this chat. Attachments: none.", AttachCore.missing("A1", []), "none");
 });
 test("the chat sends attachment metadata with the message, and the tool line is known", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/chat.js"), "utf8");
+  const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/chat.js"), "utf8");
   ok(/JSON\.stringify\(\{ message: text, sessionId, context, attachments \}\)/.test(src), "request body");
   ok(I18N.EN["chat.tool.sa_attachment"], "tool text");
-  const mcp = fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/mcp.js"), "utf8");
+  const mcp = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/mcp.js"), "utf8");
   ok(/async sa_attachment\(a\)/.test(mcp) && mcp.includes("ChatCore.attachIds(Chat.state)"), "page handler sees only sent attachments");
 });
 
@@ -157,7 +157,7 @@ test("file names are escaped (never HTML)", () => {
   eq("&lt;img src=x onerror=&quot;y&quot;&gt;.png", ChatCore.esc(AttachCore.cleanName('<img src=x onerror="y">.png')), "esc");
 });
 test("every t() key used in attach.js exists in the English table", () => {
-  const src = fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/attach.js"), "utf8") + fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/chat.js"), "utf8");
+  const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/attach.js"), "utf8") + fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/chat.js"), "utf8");
   const keys = [...src.matchAll(/\bt\("(chat\.att\.[\w.-]+)"/g)].map(m => m[1]);
   ok(keys.length >= 10, "found " + keys.length);
   for (const k of keys) ok(I18N.EN[k], k);

@@ -1,9 +1,9 @@
-// Command registry of the round 9 ribbon (SA.Web/wwwroot/js/commands.js): fields, shortcuts, enable rules, inventory
+// Command registry of the round 9 ribbon (SA.Server/wwwroot/js/commands.js): fields, shortcuts, enable rules, inventory
 // Run: node SA.Tests/js/commands.test.js
 "use strict";
 const fs = require("fs"), path = require("path");
-const Commands = require("../../SA.Web/wwwroot/js/commands.js");
-const WWW = path.join(__dirname, "../../SA.Web/wwwroot");
+const Commands = require("../../SA.Server/wwwroot/js/commands.js");
+const WWW = path.join(__dirname, "../../SA.Server/wwwroot");
 
 let passed = 0, failed = 0;
 function test(name, body){

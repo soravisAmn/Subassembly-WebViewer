@@ -1,11 +1,11 @@
-// ทดสอบ Undo / Redo (makeHistory ใน SA.Web/wwwroot/js/history.js)
+// ทดสอบ Undo / Redo (makeHistory ใน SA.Server/wwwroot/js/history.js)
 // รัน: node SA.Tests/js/history.test.js
 // (ไม่มี node: รันใน console ของหน้าเว็บได้ด้วย globalThis.SA_LIB = { makeHistory } แล้ว eval ไฟล์นี้ในฟังก์ชัน)
 "use strict";
 const { makeHistory } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   // history.js ส่วนล่างผูกกับหน้าเว็บ: ใช้เฉพาะ makeHistory (ตัดก่อนส่วน "เอกสารของหน้าเว็บ")
-  const src = fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/history.js"), "utf8").split("// ---------------- เอกสารของหน้าเว็บ")[0];
+  const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/history.js"), "utf8").split("// ---------------- เอกสารของหน้าเว็บ")[0];
   const ctx = vm.createContext({ console });
   vm.runInContext(src + "\nthis.makeHistory = makeHistory;", ctx);
   return ctx;

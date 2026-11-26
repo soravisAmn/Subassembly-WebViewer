@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Round 12: the core of SA Drawing Studio without ASP.NET: drawing spec + code generator, compile / run of
-       subassembly .cs files (Roslyn + SA.Civil3DShim), Build (DLL / .atc), project files. Hosts use it through SA.Web
-       (SA.Server from M2). Namespaces are unchanged (SA.Drawing, SA.Build, SA.Projects, ...). -->
+       subassembly .cs files (Roslyn + SA.Civil3DShim), Build (DLL / .atc), project files. Hosts use it through SA.Server. Namespaces are unchanged (SA.Drawing, SA.Build, SA.Projects, ...). -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>

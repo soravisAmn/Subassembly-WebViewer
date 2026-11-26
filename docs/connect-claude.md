@@ -77,7 +77,7 @@ Read tools show the pending proposal when there is one; `view: "real"` shows the
 - Proposals live in the page: refreshing it drops them. There is at most one pending proposal per subassembly.
 - The footer shows "Claude เชื่อมต่อแล้ว" once a tool has been called in this page session, with the number of pending proposals.
 
-MCP prompts `sa_guide` and `edit_logic`, and resources `sa://guide` and `sa://edit_logic`, hold the drawing rules (source: `SA.Web/Mcp/*.md`). `sa_catalog` includes `sa_guide`.
+MCP prompts `sa_guide` and `edit_logic`, and resources `sa://guide` and `sa://edit_logic`, hold the drawing rules (source: `SA.Server/Mcp/*.md`). `sa_catalog` includes `sa_guide`.
 
 ## Bottom boundary
 

@@ -1,11 +1,11 @@
-// ทดสอบการคลุมเลือก Window / Crossing และการรวมชุดที่เลือก (SA.Web/wwwroot/js/select.js)
+// ทดสอบการคลุมเลือก Window / Crossing และการรวมชุดที่เลือก (SA.Server/wwwroot/js/select.js)
 // รัน: node SA.Tests/js/select.test.js
 // (ไม่มี node: รันใน console ของหน้าเว็บได้ด้วย globalThis.SA_LIB = { Select } แล้ว eval ไฟล์นี้ในฟังก์ชัน)
 "use strict";
 const { Select } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   const ctx = vm.createContext({ console });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/select.js"), "utf8") + "\nthis.Select = Select;", ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/select.js"), "utf8") + "\nthis.Select = Select;", ctx);
   return ctx;
 })() : globalThis.SA_LIB;
 

@@ -1,9 +1,9 @@
-// Saved palette layout of round 9 (SA.Web/wwwroot/js/dock.js, DockLayout): a broken / old layout falls back to the default
+// Saved palette layout of round 9 (SA.Server/wwwroot/js/dock.js, DockLayout): a broken / old layout falls back to the default
 // Run: node SA.Tests/js/dock.test.js
 "use strict";
 const fs = require("fs"), path = require("path");
-const DockLayout = require("../../SA.Web/wwwroot/js/dock.js");
-const Commands = require("../../SA.Web/wwwroot/js/commands.js");
+const DockLayout = require("../../SA.Server/wwwroot/js/dock.js");
+const Commands = require("../../SA.Server/wwwroot/js/commands.js");
 const real = JSON.parse(fs.readFileSync(path.join(__dirname, "../fixtures/round9/dock-layout.json"), "utf8"));   // saved by the page (Log floated)
 
 let passed = 0, failed = 0;

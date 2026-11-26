@@ -1,10 +1,10 @@
-// ทดสอบ Move / Copy / Paste ของส่วนที่วาด (SA.Web/wwwroot/js/ops.js)
+// ทดสอบ Move / Copy / Paste ของส่วนที่วาด (SA.Server/wwwroot/js/ops.js)
 // รัน: node SA.Tests/js/ops.test.js
 // (ไม่มี node: รันใน console ของหน้าเว็บได้ด้วย globalThis.SA_LIB = { Expr, Spec, Ops } แล้ว eval ไฟล์นี้ในฟังก์ชัน)
 "use strict";
 const { Expr, Spec, Ops } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
-  const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+  const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
   const ctx = vm.createContext({ console });
   vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("ops.js") + "\nthis.Expr = Expr; this.Spec = Spec; this.Ops = Ops;", ctx);
   return ctx;

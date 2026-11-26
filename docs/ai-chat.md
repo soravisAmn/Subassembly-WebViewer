@@ -44,7 +44,7 @@ Design and the check of Anthropic's rules: [prompts/prompt-11-design.md](prompts
 - **Read-only tab** (project open in another tab): you can chat; the history is read but never written; a note says so once. A tab with no project (scratch): memory only, with a note.
 - **Save as** copies the history to `{new name}.chat.json` (the old file stays).
 - **Pack** leaves it out; the dialog shows "Include AI chat history (`{name}.chat.json`)" when the file exists (the chat may hold private notes).
-- Endpoints: `GET /api/ai/history` → `{ history, readOnly, file }`; `POST /api/ai/history { history }` (refused for read-only / no project; bad content refused, the file unchanged). Code: `SA.Web/Ai/ChatHistory.cs`, `ProjectFile.ChatPath` (`SA.Engine/Projects/`).
+- Endpoints: `GET /api/ai/history` → `{ history, readOnly, file }`; `POST /api/ai/history { history }` (refused for read-only / no project; bad content refused, the file unchanged). Code: `SA.Server/Ai/ChatHistory.cs`, `ProjectFile.ChatPath` (`SA.Engine/Projects/`).
 - Claude answers in the language you write in (the chat's system prompt replaces the sa-studio server's "answer in Thai" note, which stays for Claude Desktop).
 - Chat use counts against the user's own Claude plan limits (header tooltip). If `ANTHROPIC_API_KEY` is set in the environment, a one-line notice says Claude Code may bill the API account instead; the app does not change the environment.
 - All text of the palette is English through `t()` (`js/i18n.js`).
@@ -57,11 +57,11 @@ Only the `sa-studio` MCP tools and the two tools that read its resources (`sa://
 
 | Part | Where |
 |---|---|
-| Provider interface (`IAiProvider`, `AiEvent`, `AiStatus`), stream-json parser (`ClaudeStream`), `Features` flag | `SA.Web/Ai/AiCore.cs` |
-| `ClaudeCodeProvider`: find claude, status, the command line, one process per message, timeout, kill | `SA.Web/Ai/ClaudeCodeProvider.cs` |
-| `/api/ai/status`, `POST /api/ai/chat` (Server-Sent Events), `POST /api/ai/stop`; limits (`AiChats`) | `SA.Web/Ai/AiApi.cs` |
-| Page: `ChatCore` (Markdown, SSE, reducer, context, activity text) + `Chat` palette (chips, retry, project change) | `SA.Web/wwwroot/js/chat.js` |
-| Kill-on-close job for Claude Code processes | `SA.Web/Ai/KillOnCloseJob.cs` |
+| Provider interface (`IAiProvider`, `AiEvent`, `AiStatus`), stream-json parser (`ClaudeStream`), `Features` flag | `SA.Server/Ai/AiCore.cs` |
+| `ClaudeCodeProvider`: find claude, status, the command line, one process per message, timeout, kill | `SA.Server/Ai/ClaudeCodeProvider.cs` |
+| `/api/ai/status`, `POST /api/ai/chat` (Server-Sent Events), `POST /api/ai/stop`; limits (`AiChats`) | `SA.Server/Ai/AiApi.cs` |
+| Page: `ChatCore` (Markdown, SSE, reducer, context, activity text) + `Chat` palette (chips, retry, project change) | `SA.Server/wwwroot/js/chat.js` |
+| Kill-on-close job for Claude Code processes | `SA.Server/Ai/KillOnCloseJob.cs` |
 
 - **Finding claude:** machine setting `claudePath` (`%LOCALAPPDATA%\SA-Studio\settings.json`, for an unusual install) → `claude.exe` / `claude.cmd` on `PATH` → `%USERPROFILE%\.local\bin\claude.exe` (native installer) → `%APPDATA%\npm\claude.cmd`.
 - **Status:** `claude --version` and `claude auth status --json` (only `loggedIn` and `subscriptionType` are kept), cached 60 s; Refresh re-checks.
@@ -70,7 +70,7 @@ Only the `sa-studio` MCP tools and the two tools that read its resources (`sa://
 - **Working folder:** always `%LOCALAPPDATA%\SA-Studio\chat-work\` (empty but for `mcp-<port>.json`): no `CLAUDE.md` or settings of a repo or project are loaded, and `--resume` finds its sessions (Claude Code keeps them per folder). Never the project folder.
 - **System prompt** (`SystemPrompt`): inside SA Drawing Studio, `sa_*` tools only, pass `project=<project file>` of the user's tab, every edit is a proposal, no files / commands, answer in the user's language, short.
 - **Limits:** 1 running answer per tab (`X-SA-Project` handle), 3 in total; 10-minute timeout; messages up to 20 KB.
-- **Process cleanup:** Stop and the timeout kill the whole tree. Closing or reloading the tab breaks the stream (and `/api/project/close` raises `ProjectRegistry.Closed`), which stops its answer. Every Claude Code process is in a Windows **Job Object** with kill-on-close (`SA.Web/Ai/KillOnCloseJob.cs`), so the tree also ends when the server ends in any way, a crash included.
+- **Process cleanup:** Stop and the timeout kill the whole tree. Closing or reloading the tab breaks the stream (and `/api/project/close` raises `ProjectRegistry.Closed`), which stops its answer. Every Claude Code process is in a Windows **Job Object** with kill-on-close (`SA.Server/Ai/KillOnCloseJob.cs`), so the tree also ends when the server ends in any way, a crash included.
 - **Proposal events:** the parser reads the results of `sa_apply` / `sa_new` / `sa_scenarios` ("Proposal AI3 on body: 4 ops so far", written by `js/mcp.js`) and sends a `proposal` event when an id is new or its op count changed. No new MCP tool.
 - **Failed resume:** `resume-failed` (stderr "No conversation found") → the page sends the message again with no session and `context` = last 6 finished messages; `AiRequest.Prompt()` puts them before the message as plain text (each clipped to 1500 characters).
 - **Errors** (English, with Claude Code's own words kept): not found, not signed in, usage limit, stale session (`resume-failed`), timeout, stopped, non-zero exit (last stderr lines), unsupported version.

@@ -1,4 +1,4 @@
-// Round 11b: chat attachment metadata. Moved here from SA.Web/Ai/AiCore.cs in round 12 because ChatFiles (engine)
+// Round 11b: chat attachment metadata. Moved here from SA.Server/Ai/AiCore.cs in round 12 because ChatFiles (engine)
 // cleans attachment names with it. Unchanged.
 
 namespace SA.Ai;

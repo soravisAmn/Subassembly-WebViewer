@@ -2,7 +2,7 @@
 // รัน: node SA.Tests/js/logicops.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("logicops.js") + "\nthis.Expr = Expr; this.Spec = Spec; this.Logic = Logic;", ctx);
 const { Spec, Logic } = ctx;

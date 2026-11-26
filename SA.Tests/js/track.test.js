@@ -1,8 +1,8 @@
-// ทดสอบ Object Snap Tracking (SA.Web/wwwroot/js/track.js) + polar / จุดช่วยสร้างใน spec.js
+// ทดสอบ Object Snap Tracking (SA.Server/wwwroot/js/track.js) + polar / จุดช่วยสร้างใน spec.js
 // รัน: node SA.Tests/js/track.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(["expr.js", "spec.js", "snap.js", "track.js"].map(js).join("\n") + "\nthis.Spec = Spec; this.Snap = Snap; this.Track = Track;", ctx);
 const { Spec, Track } = ctx;

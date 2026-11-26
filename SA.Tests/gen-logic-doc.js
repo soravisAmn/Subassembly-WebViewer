@@ -7,7 +7,7 @@ const BEGIN = "<!-- BEGIN generated from Logic.META by SA.Tests/gen-logic-doc.js
 const END = "<!-- END generated -->";
 
 function loadLogic(){
-  const js = f => fs.readFileSync(path.join(root, "SA.Web/wwwroot/js", f), "utf8");
+  const js = f => fs.readFileSync(path.join(root, "SA.Server/wwwroot/js", f), "utf8");
   const ctx = vm.createContext({ console });
   vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("logicops.js") + "\n" + js("ops.js") + "\nthis.Expr = Expr; this.Spec = Spec; this.Logic = Logic; this.Ops = Ops;", ctx);
   return ctx;

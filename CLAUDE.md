@@ -4,7 +4,7 @@
 
 **SA Drawing Studio (Subassembly Viewer)**: a localhost web app (ASP.NET + JS).
 1. Shows the shape of a Civil 3D 2027 subassembly from its `.cs` file: compiles with Roslyn, runs against the API simulator `SA.Civil3DShim`, traces test surfaces for every case.
-2. Draws subassemblies AutoCAD / SAC style and generates the `.cs` (`SA.Engine/Drawing/CodeGenerator.cs`; spec in `SA.Web/wwwroot/js/spec.js`).
+2. Draws subassemblies AutoCAD / SAC style and generates the `.cs` (`SA.Engine/Drawing/CodeGenerator.cs`; spec in `SA.Server/wwwroot/js/spec.js`).
 
 Docs index: `README.md`. Topic docs are in `docs/`.
 

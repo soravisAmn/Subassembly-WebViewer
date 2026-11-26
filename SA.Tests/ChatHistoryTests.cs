@@ -1,4 +1,4 @@
-// Round 11 M4: AI chat history file {project}.chat.json (SA.Web/Ai/ChatHistory.cs), Pack option, Save as copy.
+// Round 11 M4: AI chat history file {project}.chat.json (SA.Server/Ai/ChatHistory.cs), Pack option, Save as copy.
 // Temp folders only; never the user's projects.
 
 using System.Text;

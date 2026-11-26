@@ -1,4 +1,4 @@
-// Round 8 M1: project folders on the server (SA.Web/Projects). Everything runs in a temp folder with copies of
+// Round 8 M1: project folders on the server (SA.Engine/Projects, SA.Server/Projects/ProjectApi.cs). Everything runs in a temp folder with copies of
 // SA.Tests/fixtures/round8 (never the user's project folders). box.cs / box2.cs are generated there from box.spec.json.
 using System.Text;
 using System.Text.Json;

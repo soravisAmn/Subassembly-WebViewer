@@ -91,7 +91,7 @@ Test cases of the project (left panel), saved in the project file.
 
 ## Server side (for development)
 
-- `SA.Web/Projects/`: `ProjectPaths` (resolution), `ProjectFile` (v1 / v2 → v3, drafts, validation, Save-as rebase), `ProjectRegistry` (per-tab handles), `ProjectApi` (endpoints), `ProjectPack` (zip).
+- `SA.Engine/Projects/` + `SA.Server/Projects/ProjectApi.cs`: `ProjectPaths` (resolution), `ProjectFile` (v1 / v2 → v3, drafts, validation, Save-as rebase), `ProjectRegistry` (per-tab handles), `ProjectApi` (endpoints), `ProjectPack` (zip).
 - Every `/api/` request carries the tab's handle in the header `X-SA-Project` (`js/core.js` wraps `fetch`). A request without it uses the old fixed folder `SubassemblyFolder` (only old pages send that). After a server restart the page re-opens its project by path (`409 projectLost`).
 - Endpoints: `GET /api/fs/list` · `POST /api/project/open | new | save | scratch | close | relink | pack` · `GET/POST /api/settings` · `GET /api/style?file=` / `POST /api/style/save {file, text}` (round 10: only `*.style.json`, same path rules as the `.cs` files, valid JSON object only, refused in a read-only tab or without a project file; `relink` also accepts a `.style.json`). Files in a request resolve against the tab's project folder; subfolders are allowed, `..` only for files the project file references; no delete endpoint.
 - Page: `js/project.js` (`ProjectV3`, start-up, dialogs, Pack) and `js/scenarios.js` (`Scen`).

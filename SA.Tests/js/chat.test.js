@@ -1,11 +1,11 @@
-// Round 11 M2: pure part of the Chat palette (ChatCore in SA.Web/wwwroot/js/chat.js): Markdown is escaped, SSE parsing,
+// Round 11 M2: pure part of the Chat palette (ChatCore in SA.Server/wwwroot/js/chat.js): Markdown is escaped, SSE parsing,
 // the reducer that turns streamed events into messages; plus the ai.chat command and the Chat palette registration.
 // Run: node SA.Tests/js/chat.test.js
 "use strict";
-const ChatCore = require("../../SA.Web/wwwroot/js/chat.js");
-const Commands = require("../../SA.Web/wwwroot/js/commands.js");
-const DockLayout = require("../../SA.Web/wwwroot/js/dock.js");
-const { I18N } = require("../../SA.Web/wwwroot/js/i18n.js");
+const ChatCore = require("../../SA.Server/wwwroot/js/chat.js");
+const Commands = require("../../SA.Server/wwwroot/js/commands.js");
+const DockLayout = require("../../SA.Server/wwwroot/js/dock.js");
+const { I18N } = require("../../SA.Server/wwwroot/js/i18n.js");
 
 let passed = 0, failed = 0;
 function test(name, body){
@@ -82,7 +82,7 @@ test("contextOf: last finished messages before the one being sent, at most 6, no
   eq("user", c[1].role, "role");
 });
 test("toolText: plain phrase for known tools, tool name for others, summary in brackets", () => {
-  const { t } = require("../../SA.Web/wwwroot/js/i18n.js");
+  const { t } = require("../../SA.Server/wwwroot/js/i18n.js");
   eq("Reading the drawing (item body)", ChatCore.toolText(t, "sa_describe", "item body"), "known");
   eq("Using mcp__x__y", ChatCore.toolText(t, "mcp__x__y", ""), "unknown");
   for (const n of ["sa_status", "sa_describe", "sa_get_spec", "sa_catalog", "sa_apply", "sa_new", "sa_check", "sa_render", "sa_scenarios", "sa_proposal", "sa_code_preview", "sa_build_check"])
@@ -140,7 +140,7 @@ test("Chat palette opens on the right with Properties and has a View › Palette
   ok(Commands.LIST.some(x => x.id === "pal.chat"), "toggle");
 });
 test("every chat.* text used by chat.js exists in the EN table", () => {
-  const src = require("fs").readFileSync(require("path").join(__dirname, "../../SA.Web/wwwroot/js/chat.js"), "utf8");
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../SA.Server/wwwroot/js/chat.js"), "utf8");
   for (const m of src.matchAll(/\bt\("(chat\.[\w.-]+)"/g)) ok(I18N.EN[m[1]] || m[1].endsWith("."), m[1]);   // "chat.err." + code is a prefix
 });
 

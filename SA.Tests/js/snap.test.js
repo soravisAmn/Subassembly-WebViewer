@@ -1,10 +1,10 @@
-// ทดสอบการเลือกจุด OSNAP (SA.Web/wwwroot/js/snap.js)
+// ทดสอบการเลือกจุด OSNAP (SA.Server/wwwroot/js/snap.js)
 // รัน: node SA.Tests/js/snap.test.js
 // (ไม่มี node: รันใน console ของหน้าเว็บได้ด้วย globalThis.SA_LIB = { Spec, Snap } แล้ว eval ไฟล์นี้ในฟังก์ชัน)
 "use strict";
 const { Spec, Snap } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
-  const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+  const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
   const ctx = vm.createContext({ console });
   vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("snap.js") + "\nthis.Spec = Spec; this.Snap = Snap;", ctx);
   return ctx;

@@ -7,13 +7,13 @@ description: Use when adding or changing anything stored in a drawn subassembly'
 
 The spec is the meaning of a drawing (definitions, expressions, codes), never coordinates. It lives in the `// sa-spec:` line of the `.cs` (never read whole generated `.cs` files: grep / line ranges only). Work through this list in order; skip a step only when it truly does not apply, and say so.
 
-## 1. Logic API first — `SA.Web/wwwroot/js/logicops.js`
+## 1. Logic API first — `SA.Server/wwwroot/js/logicops.js`
 - Add / change a pure function in `Logic` (no DOM, no `state`; runs in node). It works on a copy through `tx()`: on error the spec does not change and the result is `{ ok: false, error }`. Errors: English for functions from round 6 on (the AI reads them), Thai for older ones.
 - Validate names against `Logic.RESERVED` (must match `CodeGenerator.Reserved` in C#) and existing names.
 - Add its `META` row (the one source for `Logic.catalog()` and the table in `docs/logic-api.md`), then run `node SA.Tests/gen-logic-doc.js`. `logicbatch.test.js` fails if the doc is stale. Write the prose part of `docs/logic-api.md` too.
 - In the web it is called as `specEdit(sp => Logic.xxx(sp, …), item, "action name")` (`js/draw.js`) = exactly one Ctrl+Z per user action; an error = banner message, no Undo step.
 
-## 2. Spec shape — `SA.Web/wwwroot/js/spec.js`
+## 2. Spec shape — `SA.Server/wwwroot/js/spec.js`
 - Field names and defaults; `Spec.normalize(spec, dropped)` must load **old specs** (missing field = default, renamed field converted, dropped data reported). Readers use helpers such as `Spec.isAux`, not raw flags.
 - Mirror the field in C#: `SA.Engine/Drawing/DrawingSpec.cs` (expressions are stored as text) and, for expressions, `SpecExpr.cs`.
 
@@ -30,7 +30,7 @@ The spec is the meaning of a drawing (definitions, expressions, codes), never co
 - The shim must not be more lenient than Civil 3D (`sa-civil3d-parity`).
 
 ## 6. MCP
-- `sa_catalog` returns `Logic.catalog()` (from `META`), so a new Logic function is visible to Claude automatically. Check whether `sa_describe` / the text view (`Logic.toText`), `sa_check`, or the guides `SA.Web/Mcp/sa_guide.md`, `edit_logic.md` need the new field. Page side of the tools: `js/mcp.js`; server side: `SA.Web/Mcp/McpHost.cs`.
+- `sa_catalog` returns `Logic.catalog()` (from `META`), so a new Logic function is visible to Claude automatically. Check whether `sa_describe` / the text view (`Logic.toText`), `sa_check`, or the guides `SA.Server/Mcp/sa_guide.md`, `edit_logic.md` need the new field. Page side of the tools: `js/mcp.js`; server side: `SA.Server/Mcp/McpHost.cs`.
 
 ## 7. Tests and docs
 - JS tests in `SA.Tests/js/*.test.js` (e.g. `logicops.test.js`, `logicbatch.test.js`, the topic test of the feature), C# in `SA.Tests/*.cs`. Inputs from `SA.Tests/fixtures/` only, never the user's projects.

@@ -1,7 +1,7 @@
-// ทดสอบช่วงซูม / ระยะ grid / ทศนิยมตามซูม (SA.Web/wwwroot/js/view.js)
+// ทดสอบช่วงซูม / ระยะ grid / ทศนิยมตามซูม (SA.Server/wwwroot/js/view.js)
 // รัน: node SA.Tests/js/view.test.js
 "use strict";
-const View = require("../../SA.Web/wwwroot/js/view.js");
+const View = require("../../SA.Server/wwwroot/js/view.js");
 
 let passed = 0, failed = 0;
 function test(name, body){

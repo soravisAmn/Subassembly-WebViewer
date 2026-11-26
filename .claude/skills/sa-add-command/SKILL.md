@@ -5,7 +5,7 @@ description: Use when adding or changing a user command in SA Drawing Studio —
 
 # Adding a command (round 9 shell)
 
-All commands live in one registry: `SA.Web/wwwroot/js/commands.js` (`Commands`). The ribbon, ไฟล์ menu, Quick Access, the keyboard (`js/main.js`) and the `?` table read from it; `js/ribbon.js` draws them. Never wire a button straight to a handler.
+All commands live in one registry: `SA.Server/wwwroot/js/commands.js` (`Commands`). The ribbon, ไฟล์ menu, Quick Access, the keyboard (`js/main.js`) and the `?` table read from it; `js/ribbon.js` draws them. Never wire a button straight to a handler.
 
 ## 1. Registry entry (`LIST` in `commands.js`)
 `{ id, label, icon | svg, shortcut?, keys?, tip, enabled?(c), active?(c), edit?, keyIdle?, keyRun?, run() }`

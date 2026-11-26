@@ -1,5 +1,5 @@
-// Round 11 M1: Host / Origin check on every request and the X-SA-Token on /api/* (SA.Web/Security/ApiGuard.cs).
-// A small app wired like SA.Web/Program.cs (guard, MCP guard, /mcp, two fake /api endpoints, static files from a temp wwwroot).
+// Round 11 M1: Host / Origin check on every request and the X-SA-Token on /api/* (SA.Server/Security/ApiGuard.cs).
+// A small app wired like SA.Server/SaStudio.cs (UseSaStudio) (guard, MCP guard, /mcp, two fake /api endpoints, static files from a temp wwwroot).
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -114,11 +114,11 @@ static class SecurityTests
                 });
                 Is(Code(r) == 200 && r.Content.ReadAsStringAsync().Result.Contains("sa-drawing-studio"), "mcp " + Code(r));
             });
-            test("SA.Web/Program.cs puts the guard before the static files", () =>
+            test("SA.Server/SaStudio.cs puts the guard before the static files", () =>
             {
                 var dir = AppContext.BaseDirectory;
                 while (dir != null && !File.Exists(Path.Combine(dir, "SubassemblyViewer.sln"))) dir = Path.GetDirectoryName(dir);
-                var src = File.ReadAllText(Path.Combine(dir!, "SA.Web", "Program.cs"));
+                var src = File.ReadAllText(Path.Combine(dir!, "SA.Server", "SaStudio.cs"));
                 int g = src.IndexOf("UseSaApiGuard(app)"), d = src.IndexOf("app.UseDefaultFiles()");
                 Is(g > 0 && d > g, "order");
             });

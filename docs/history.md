@@ -95,7 +95,7 @@ Decisions: all as proposed; same-named DLL in another folder = an OK / Cancel bo
 Answers: 1-7 as proposed; 8 changed to one project per browser tab (handle in every request, MCP lists tabs, second tab read-only); 9: edits while a scenario is active are temporary (`*`, "อัปเดต", ask on switch). Root files: SR03 and rock-pitching-compare moved to `D:\test_cad\SA-Projects\`, `test2.cs` deleted, `build-c3d.bat` builds the snapshot `tests-civil3d/round6/`.
 
 - M0: confirmed the scenario bug (a scenario was a whole-workspace snapshot, applying it reverted the drawing); several codes per object was not a bug.
-- M1: server `SA.Engine/Projects/` + `SA.Web/Projects/ProjectApi.cs` (paths, v1 / v2 → v3 with drafts, per-tab registry, fs list, open / new / save / relink, settings); every file endpoint, Build and MCP follow the tab's project.
+- M1: server `SA.Engine/Projects/` + `SA.Server/Projects/ProjectApi.cs` (paths, v1 / v2 → v3 with drafts, per-tab registry, fs list, open / new / save / relink, settings); every file endpoint, Build and MCP follow the tab's project.
 - M2: page `js/project.js` + `fetch` wrapper in `core.js`: web file dialog, Open / Save / Save as / New / Recent, "ตั้งค่า…" (Copy-to moved there), title `*`, read-only tab, migration questions, "ไฟล์หาย" + relink; workspace per tab (sessionStorage).
 - M3: scenarios in the project file (`js/scenarios.js`): ground / differing values / mode only, Default, pending edits, export / import, old-scenario import dialog; the old snapshot code removed.
 - M4: Pack project (zip, outside files into `ext\`), `.atc` palette (`<DLL>_palette.atc`), user files moved, CLAUDE.md rules.

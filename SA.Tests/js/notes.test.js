@@ -5,7 +5,7 @@
 // Run: node SA.Tests/js/notes.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("style.js") + "\n" + js("display.js") + "\n" + js("ops.js") + "\n" + js("logicops.js")
   + "\nthis.Spec = Spec; this.Logic = Logic; this.Display = Display; this.Ops = Ops;", ctx);

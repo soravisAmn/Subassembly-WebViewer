@@ -3,8 +3,8 @@
 // Run: node SA.Tests/js/style.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const Style = require("../../SA.Web/wwwroot/js/style.js");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const Style = require("../../SA.Server/wwwroot/js/style.js");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("style.js") + "\n" + js("ops.js") + "\n" + js("logicops.js")
   + "\nthis.Spec = Spec; this.Logic = Logic; this.Style = Style;", ctx);

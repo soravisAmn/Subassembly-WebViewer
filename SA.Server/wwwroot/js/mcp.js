@@ -1,4 +1,4 @@
-// Page side of the MCP tools (round 6): a WebSocket to SA.Web; each message is one tool call.
+// Page side of the MCP tools (round 6): a WebSocket to the server (SA.Server/Mcp); each message is one tool call.
 // Read-only tools here. Results are in English because Claude reads them. Output stays small by default.
 "use strict";
 const Mcp = (() => {

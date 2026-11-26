@@ -2,8 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SA.Core\SA.Core.csproj" />
-    <!-- ตัวสร้างโค้ด / คอมไพเลอร์ / ตัวรันของเว็บ (DrawingTests.cs) -->
-    <ProjectReference Include="..\SA.Web\SA.Web.csproj" />
+    <!-- server + engine (SA.Engine comes with it): generator, compiler, runner, endpoints (DrawingTests.cs etc.) -->
+    <ProjectReference Include="..\SA.Server\SA.Server.csproj" />
   </ItemGroup>
 
   <ItemGroup>

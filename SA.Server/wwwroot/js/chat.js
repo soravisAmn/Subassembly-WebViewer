@@ -96,7 +96,7 @@ const ChatCore = (() => {
     return st.messages.slice(0, -1).filter(m => m.text && !m.pending && m.role !== "note").slice(-n).map(m => ({ role: m.role, text: m.text }));
   }
 
-  // ---- history file {project}.chat.json (round 11 M4; server: SA.Web/Ai/ChatHistory.cs) ----
+  // ---- history file {project}.chat.json (round 11 M4; server: SA.Server/Ai/ChatHistory.cs) ----
   // saved: id, role, text, t, proposal ids, attachment metadata (round 11b; no bytes). Not saved: tool lines, errors, op counts, a pending answer.
   function toHistory(st){
     return { version: 1, sessionId: st.sessionId || null, messages: st.messages

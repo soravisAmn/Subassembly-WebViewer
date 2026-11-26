@@ -2,7 +2,7 @@
 // รัน: node SA.Tests/js/arc.test.js
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({ console });
 vm.runInContext(["expr.js", "spec.js", "ops.js", "snap.js"].map(js).join("\n") + "\nthis.Spec = Spec; this.Ops = Ops; this.Snap = Snap;", ctx);
 const { Spec, Ops, Snap } = ctx;

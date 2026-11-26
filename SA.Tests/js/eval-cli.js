@@ -2,7 +2,7 @@
 // ใช้: node SA.Tests/js/eval-cli.js <cases.json>
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
-const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js", f), "utf8");
+const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
 const ctx = vm.createContext({});
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\nthis.Spec = Spec;", ctx);
 

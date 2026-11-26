@@ -1,7 +1,7 @@
 # Security of the local server (round 11)
 
 The viewer runs C# that is sent to it and reads / writes files on this PC, so only this app's own page may call it.
-Code: `SA.Web/Security/ApiGuard.cs` (server), `api()` in `SA.Web/wwwroot/js/core.js` (page). Design: `docs/prompts/prompt-11-design.md`.
+Code: `SA.Server/Security/ApiGuard.cs` (server), `api()` in `SA.Server/wwwroot/js/core.js` (page). Design: `docs/prompts/prompt-11-design.md`.
 
 ## Rules (every request)
 

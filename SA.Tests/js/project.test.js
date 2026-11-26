@@ -1,10 +1,10 @@
-// Round 8: project file v3 on the page side (ProjectV3 in SA.Web/wwwroot/js/project.js)
+// Round 8: project file v3 on the page side (ProjectV3 in SA.Server/wwwroot/js/project.js)
 // รัน: node SA.Tests/js/project.test.js
 "use strict";
 const { ProjectV3 } = (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   // only the pure part (before the page part)
-  const src = fs.readFileSync(path.join(__dirname, "../../SA.Web/wwwroot/js/project.js"), "utf8").split("// ---------------- page")[0];
+  const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/project.js"), "utf8").split("// ---------------- page")[0];
   const ctx = vm.createContext({ console });
   vm.runInContext(src + "\nthis.ProjectV3 = ProjectV3;", ctx);
   return ctx;

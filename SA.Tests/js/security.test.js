@@ -2,8 +2,8 @@
 // which adds X-SA-Token). Run: node SA.Tests/js/security.test.js
 "use strict";
 const fs = require("fs"), path = require("path");
-const { t, I18N } = require("../../SA.Web/wwwroot/js/i18n.js");
-const JS = path.join(__dirname, "../../SA.Web/wwwroot/js");
+const { t, I18N } = require("../../SA.Server/wwwroot/js/i18n.js");
+const JS = path.join(__dirname, "../../SA.Server/wwwroot/js");
 
 let passed = 0, failed = 0;
 function test(name, body){

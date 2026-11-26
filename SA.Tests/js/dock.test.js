@@ -48,5 +48,24 @@ test("palettes of prompt-9 §3 + Style (round 10) + Chat (round 11), each with a
   ok(DockLayout.PALETTES.filter(p => p.home === "bottom").length === 5, "5 result palettes under the workspace");
 });
 
+// round 12: editions — Chat needs ai, AI (proposals) needs mcp; a layout saved by the desktop edition restores in the web edition
+console.log("editions");
+const eqd = (exp, act, what) => { if (exp !== act) throw new Error(`${what}: expected ${JSON.stringify(exp)}, got ${JSON.stringify(act)}`); };
+const none = () => false, all = () => true;
+test("Chat and AI palettes depend on the edition; the others never", () => {
+  eqd("ai", DockLayout.PALETTES.find(p => p.id === "chat").needs, "chat");
+  eqd("mcp", DockLayout.PALETTES.find(p => p.id === "ai").needs, "ai");
+  for (const p of DockLayout.PALETTES) ok(DockLayout.allowed(p.id, all), p.id + " desktop");
+  eqd("chat,ai", DockLayout.PALETTES.filter(p => !DockLayout.allowed(p.id, none)).map(p => p.id).join(), "web hides");
+  ok(DockLayout.allowed("main", none), "workspace");
+});
+test("a saved layout with a hidden palette (AI) is still accepted; only that palette is closed after restoring", () => {
+  const l = DockLayout.parseSaved(copy(real));
+  ok(l, "layout accepted");
+  eqd("ai", DockLayout.hiddenIn(l, none).join(), "web closes");
+  eqd("", DockLayout.hiddenIn(l, all).join(), "desktop closes nothing");
+  eqd("", DockLayout.hiddenIn(null, none).join(), "no layout");
+});
+
 console.log(`\n${passed} ผ่าน, ${failed} ไม่ผ่าน`);   // summary line read by test-all.js
 process.exitCode = failed ? 1 : 0;

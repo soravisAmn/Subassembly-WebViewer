@@ -293,6 +293,6 @@ const Mcp = (() => {
   }
   window.addEventListener("focus", () => { if (ws && ws.readyState === 1) ws.send('{"active":1}'); });
   Proj.notify = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ project: Proj.handle })); };
-  connect();
+  if (Edition.on("mcp")) connect();   // round 12: the web edition has no /mcp-page
   return { TOOLS, drawSvg };
 })();

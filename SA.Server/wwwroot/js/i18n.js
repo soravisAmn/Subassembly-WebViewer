@@ -6,6 +6,11 @@
 const I18N = {
   EN: {
     "api.stale": "The server was restarted. Reload the page (F5).",
+    // round 12: edition (js/edition.js) and the ? dialog
+    "edition.title": "{product} (web edition)",
+    "edition.desktop": "desktop edition",
+    "edition.web": "web edition: no Build, no AI chat, no Claude connection",
+    "help.version": "{product} {version} · {edition}",
     // Chat palette (js/chat.js) and its command
     "cmd.ai.chat": "Chat with Claude Code on this PC about the drawing; edits come as proposals",
     "chat.title": "Chat",

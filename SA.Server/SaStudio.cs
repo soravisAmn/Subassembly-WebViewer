@@ -23,6 +23,16 @@ using SA.Hosting;
 
 namespace SA.Hosting;
 
+// Round 12: which product build this server is. Desktop = everything (what run-viewer.bat runs); Web = no Build, no AI chat,
+// no MCP (the endpoints are not mapped: 404, and nothing is started for them). docs/architecture.md.
+public enum Edition { Desktop, Web }
+
+// What an edition switches. Derived from the edition; only tests set it directly (SaStudioOptions.Features).
+public sealed record SaFeatures(bool Build, bool Ai, bool Mcp)
+{
+    public static SaFeatures For(Edition e) => e == Edition.Web ? new(false, false, false) : new(true, true, true);
+}
+
 // What a host decides. Unset = read from the host's configuration exactly as SA.Web did before round 12.
 public sealed class SaStudioOptions
 {
@@ -30,22 +40,40 @@ public sealed class SaStudioOptions
     public string? SubassemblyFolder { get; set; }
     // start folder of the web file dialog; null = configuration "ProjectsFolder"; used only when it exists, else SubassemblyFolder
     public string? ProjectsFolder { get; set; }
+    // null = configuration "Edition" (desktop | web, --Edition=web on the command line); default desktop
+    public Edition? Edition { get; set; }
+    // shown by /api/info and the page (installers and window titles use the same names)
+    public string ProductName { get; set; } = SaStudio.ProductWeb;
+    // machine settings, recent projects, scratch\, chat-work\; null = SA_STUDIO_MACHINE_DIR or %LOCALAPPDATA%\SA-Studio
+    public string? MachineDir { get; set; }
+    // tests only: features other than the edition's
+    public SaFeatures? Features { get; set; }
 }
 
-// the resolved folders (one per server)
-sealed record StudioFolders(string Folder, string StartFolder);
+// what this server is (one per server)
+public sealed record StudioInfo(Edition Edition, SaFeatures Features, string Product, string Version, string Folder, string StartFolder, string MachineDir)
+{
+    public string EditionName => Edition == Edition.Web ? "web" : "desktop";
+}
 
 // the tab's project for an endpoint (null = handle unknown: the page re-opens its project)
-sealed class Studio(SA.Projects.ProjectRegistry projects, string folder, DateTime startedAt)
+sealed class Studio(SA.Projects.ProjectRegistry projects, StudioInfo info, DateTime startedAt)
 {
     public SA.Projects.ProjectRegistry Projects => projects;
-    public string Folder => folder;
+    public StudioInfo Info => info;
+    public string Folder => info.Folder;
     public DateTime StartedAt => startedAt;
     public SA.Projects.ProjectContext? Proj(HttpContext h) => projects.Get(SA.Projects.ProjectHttp.HandleOf(h));
 }
 
 public static class SaStudio
 {
+    // the two products (docs/ideas/IDEA#2.md §1)
+    public const string ProductWeb = "SA Drawing Studio", ProductDesktop = "Subassembly Drawer";
+
+    // version of this build (Directory.Build.props), e.g. "0.12.0"
+    public static string AppVersion => typeof(SaStudio).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+
     // Services. Call on the builder before Build().
     public static WebApplicationBuilder AddSaStudio(this WebApplicationBuilder builder, Action<SaStudioOptions>? configure = null)
     {
@@ -66,22 +94,32 @@ public static class SaStudio
         var folder = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath,
             o.SubassemblyFolder ?? builder.Configuration["SubassemblyFolder"] ?? ".."));
         var startFolder = (o.ProjectsFolder ?? builder.Configuration["ProjectsFolder"]) is { Length: > 0 } pf && Directory.Exists(pf) ? pf : folder;
-        builder.Services.AddSingleton(new StudioFolders(folder, startFolder));
+        // Round 12: edition → features. The old switch Features:Ai (round 11) still works: off wins.
+        var edition = o.Edition ?? builder.Configuration.GetValue("Edition", Edition.Desktop);
+        var f = o.Features ?? SaFeatures.For(edition);
+        f = f with { Ai = f.Ai && builder.Configuration.GetValue("Features:Ai", true) };
+        var machineDir = Path.GetFullPath(o.MachineDir ?? SA.Build.BuildPaths.DefaultMachineDir());
+        var info = new StudioInfo(edition, f, o.ProductName, AppVersion, folder, startFolder, machineDir);
+        builder.Services.AddSingleton(info);
+        builder.Services.AddSingleton(new SA.Projects.MachineFolder(machineDir));
 
-        SA.Mcp.McpSetup.AddSaMcp(builder.Services);
+        if (f.Mcp) SA.Mcp.McpSetup.AddSaMcp(builder.Services);
         builder.Services.AddSingleton<SubassemblyCompiler>();
         builder.Services.AddSingleton<SubassemblyRunner>();
         builder.Services.AddSingleton(sp => new AssemblyService(
             sp.GetRequiredService<SubassemblyCompiler>(), sp.GetRequiredService<SubassemblyRunner>(), folder));
-        builder.Services.AddSingleton(sp => new SA.Build.BuildEngine(
-            sp.GetRequiredService<SubassemblyCompiler>(), sp.GetRequiredService<SubassemblyRunner>(), folder));
+        if (f.Build)
+            builder.Services.AddSingleton(sp => new SA.Build.BuildEngine(
+                sp.GetRequiredService<SubassemblyCompiler>(), sp.GetRequiredService<SubassemblyRunner>(), folder, machineDir));
         // projects open in browser tabs (handle in the X-SA-Project header); no handle = the old folder
         builder.Services.AddSingleton(sp =>
         {
-            var reg = new SA.Projects.ProjectRegistry(folder, Path.Combine(SA.Build.BuildPaths.DefaultMachineDir(), "scratch"));
-            var hub = sp.GetRequiredService<SA.Mcp.PageHub>();
-            reg.SocketHandles = () => hub.Handles;
-            hub.Focused = reg.Focused;
+            var reg = new SA.Projects.ProjectRegistry(folder, Path.Combine(machineDir, "scratch"));
+            if (sp.GetService<SA.Mcp.PageHub>() is { } hub)   // no MCP (web edition): no page sockets
+            {
+                reg.SocketHandles = () => hub.Handles;
+                hub.Focused = reg.Focused;
+            }
             return reg;
         });
         return builder;
@@ -90,13 +128,19 @@ public static class SaStudio
     // Middleware (guard first), static UI files and every endpoint. Returns the page token (tests read it).
     public static SA.Security.ApiToken UseSaStudio(this WebApplication app)
     {
-        var (folder, startFolder) = app.Services.GetRequiredService<StudioFolders>();
+        var info = app.Services.GetRequiredService<StudioInfo>();
+        var (folder, startFolder) = (info.Folder, info.StartFolder);
         var projects = app.Services.GetRequiredService<SA.Projects.ProjectRegistry>();   // links the page hub now
         SA.Projects.ProjectHttp.MapProjectApi(app, startFolder);
 
-        var token = SA.Security.ApiGuard.UseSaApiGuard(app);   // round 11: Host / Origin on every request + X-SA-Token on /api/* (serves index.html with the token)
-        SA.Mcp.McpSetup.UseSaMcpGuard(app);
-        SA.Mcp.McpSetup.MapSaMcp(app);
+        // round 11: Host / Origin on every request + X-SA-Token on /api/* (serves index.html with the token)
+        // round 12: + the edition meta, so the page knows before its first paint what to hide
+        var token = SA.Security.ApiGuard.UseSaApiGuard(app, EditionMeta(info));
+        if (info.Features.Mcp)
+        {
+            SA.Mcp.McpSetup.UseSaMcpGuard(app);
+            SA.Mcp.McpSetup.MapSaMcp(app);
+        }
         app.UseDefaultFiles();
         // หน้าเว็บแยกเป็นหลายไฟล์ (css/, js/) -> ให้เบราว์เซอร์ถามทุกครั้งว่าไฟล์เปลี่ยนไหม กันได้ js เก่าปนกับ html ใหม่
         app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache" });
@@ -104,10 +148,11 @@ public static class SaStudio
 
         app.Logger.LogInformation("Subassembly folder: {Folder}", folder);
 
-        app.MapSaStudio(new Studio(projects, folder, startedAt));
+        app.MapSaStudio(new Studio(projects, info, startedAt));
         return token;
     }
 
+    // features the edition switches off are not mapped at all (404)
     static void MapSaStudio(this WebApplication app, Studio s)
     {
         MapInfo(app, s);
@@ -116,15 +161,27 @@ public static class SaStudio
         MapRun(app, s);
         MapSource(app, s);
         MapDrawing(app, s);
-        MapBuild(app, s);
-        MapAi(app, s);
+        if (s.Info.Features.Build) MapBuild(app, s);
+        if (s.Info.Features.Ai) MapAi(app, s);
     }
+
+    static object EditionJson(StudioInfo i) => new
+    {
+        edition = i.EditionName,
+        features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
+        appVersion = i.Version, product = i.Product,
+    };
+
+    // <meta name="sa-edition" content="{json}"> for index.html (read by js/edition.js before anything is drawn)
+    public static string EditionMeta(StudioInfo i) =>
+        $"<meta name=\"sa-edition\" content=\"{System.Net.WebUtility.HtmlEncode(JsonSerializer.Serialize(EditionJson(i)))}\">";
 
     static void MapInfo(WebApplication app, Studio s)
     {
         var Proj = s.Proj;
         var folder = s.Folder;
         var startedAt = s.StartedAt;
+        var i = s.Info;
         app.MapGet("/api/info", (HttpContext h) =>
         {
             var p = Proj(h);
@@ -133,6 +190,10 @@ public static class SaStudio
                 buildId = $"{startedAt:O}#{HotReloadTracker.Version}",
                 folder = p?.ProjectDir ?? folder,
                 project = p?.ProjectFile, readOnly = p?.ReadOnly ?? false, projectLost = p == null,
+                // round 12
+                edition = i.EditionName,
+                features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
+                appVersion = i.Version, product = i.Product,
             };
         });
     }
@@ -479,17 +540,18 @@ public static class SaStudio
         });
     }
 
-    // Round 11: in-app AI chat (docs/ai-chat.md). Features:Ai (default on) switches every /api/ai endpoint.
+    // Round 11: in-app AI chat (docs/ai-chat.md). Mapped only when the edition has AI (round 12; Features:Ai = off still wins).
     static void MapAi(WebApplication app, Studio s)
     {
         var Proj = s.Proj;
         var projects = s.Projects;
-        var eng = app.Services.GetRequiredService<SA.Build.BuildEngine>();
-        var claude = new SA.Ai.ClaudeCodeProvider(eng.MachineDir, () => SA.Build.MachineSettings.Load(eng.MachineDir).ClaudePath);
+        var machineDir = s.Info.MachineDir;   // = BuildEngine.MachineDir, as before round 12
+        var claude = new SA.Ai.ClaudeCodeProvider(machineDir, () => SA.Build.MachineSettings.Load(machineDir).ClaudePath);
         var chats = new SA.Ai.AiChats();
+        var features = new SA.Ai.Features { Ai = s.Info.Features.Ai };
         projects.Closed += h => chats.Stop(h);   // tab closed: its running answer stops (the broken stream stops it too)
-        app.MapChatHistory(SA.Ai.Features.From(app.Configuration), h => Proj(h));   // round 11 M4: {project}.chat.json
-        app.MapAiApi(SA.Ai.Features.From(app.Configuration), claude, chats, h =>
+        app.MapChatHistory(features, h => Proj(h));   // round 11 M4: {project}.chat.json
+        app.MapAiApi(features, claude, chats, h =>
         {
             var p = Proj(h);
             return (SA.Projects.ProjectHttp.HandleOf(h) ?? "", p?.ProjectFile, p?.ProjectFile == null ? null : p.Name);

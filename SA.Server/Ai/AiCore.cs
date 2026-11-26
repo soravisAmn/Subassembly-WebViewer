@@ -60,7 +60,8 @@ public interface IAiProvider
     IAsyncEnumerable<AiEvent> SendAsync(AiRequest req, CancellationToken ct);
 }
 
-// Feature flags (round 12 turns Ai off in the web edition). appsettings: "Features": { "Ai": true }
+// Feature flag of the AI endpoints. Round 12: SA.Hosting.SaFeatures (from the edition) decides; appsettings "Features": { "Ai": false }
+// still turns the chat off in any edition (off wins).
 public sealed class Features
 {
     public bool Ai { get; init; } = true;

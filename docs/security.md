@@ -13,6 +13,7 @@ Code: `SA.Server/Security/ApiGuard.cs` (server), `api()` in `SA.Server/wwwroot/j
 
 - The token is 256 random bits (`RandomNumberGenerator`), new at each server start, compared in fixed time, never logged.
 - It reaches the page only inside `index.html`: the server serves `/` and `/index.html` itself and adds `<meta name="sa-token" content="…">` right after `<head>` (`Cache-Control: no-store`). No CORS header is ever sent, so another origin cannot read the page or any answer.
+- Round 12: right after it comes `<meta name="sa-edition" content="…">` (edition, features, version, product; not secret, same fields as `/api/info`). In the web edition `/api/build/*`, `/api/ai/*`, `/mcp` and `/mcp-page` are not mapped (404), and their services are never started.
 - Static files (`js/`, `css/`, `lib/`) need no token.
 - `/mcp` (Claude Code, Claude Desktop bridge) and `/mcp-page` (the page's WebSocket) need no token: MCP clients send no `Origin`, and browsers always send one on cross-origin requests and WebSockets, so the Host / Origin check is enough there (round 6 guard, `McpSetup.Allowed`).
 

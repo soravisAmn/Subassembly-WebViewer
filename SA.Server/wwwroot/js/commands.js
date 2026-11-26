@@ -10,6 +10,8 @@
 const Commands = (() => {
   // round 11: new commands have English tips through t() (js/i18n.js; loaded before this file, required in node tests); en: true marks them
   const tr = typeof t === "function" ? t : require("./i18n.js").t;
+  // round 12: needs = "build" | "ai" | "mcp" → the command is hidden everywhere when the edition has the feature off (js/edition.js)
+  const Ed = typeof Edition !== "undefined" ? Edition : require("./edition.js");
   const NEED_EDIT = "เข้า Edit ก่อน (คลิกขวาที่ subassembly → Edit)";
   // Draw tab icons: the Drawer SVGs (viewBox 0 0 28 22, classes styled in css/app.css) — drawn for these tools, Tabler has nothing as clear
   const TOOL_SVG = {
@@ -148,7 +150,7 @@ const Commands = (() => {
       run: () => openStyleFile() },
 
     // ---------- Output ----------
-    { id: "build", label: "Build", icon: "hammer", tip: "Build DLL สำหรับ Civil 3D จากไฟล์ .cs ของโปรเจกต์",
+    { id: "build", label: "Build", icon: "hammer", needs: "build", tip: "Build DLL สำหรับ Civil 3D จากไฟล์ .cs ของโปรเจกต์",
       run: () => openBuild() },
     { id: "code.edit", label: "Edit code", icon: "code", shortcut: "Ctrl+E", keys: ["ctrl+e"], tip: "แสดง / ซ่อนแถบแก้โค้ดของ subassembly ที่เลือก",
       active: c => c.edOpen,
@@ -162,18 +164,20 @@ const Commands = (() => {
       run: () => $("f-import").click() },
 
     // ---------- AI ----------
-    { id: "ai.open", label: "Proposals", icon: "sparkles", tip: "เปิดแท็บ AI: ข้อเสนอจาก Claude (รับ / ปฏิเสธ)",
+    // proposals come from Claude through MCP (in-app chat included) → needs mcp; the chat runs Claude Code → needs ai
+    { id: "ai.open", label: "Proposals", icon: "sparkles", needs: "mcp", tip: "เปิดแท็บ AI: ข้อเสนอจาก Claude (รับ / ปฏิเสธ)",
       run: () => { aiFocus(); renderDock(); renderAi(); } },
-    { id: "ai.chat", label: "Chat", icon: "message-chatbot", en: true, tip: tr("cmd.ai.chat"),
+    { id: "ai.chat", label: "Chat", icon: "message-chatbot", needs: "ai", en: true, tip: tr("cmd.ai.chat"),
       run: () => Chat.focus() },
     // View › Palettes: one toggle per palette (js/dock.js) + Reset layout
     ...[["tree", "Workspace"], ["scenarios", "Scenarios"], ["props", "Properties"], ["style", "Style"], ["code", "Code"], ["msg", "Messages"], ["log", "Log"],
-        ["pts", "Points"], ["logic", "Logic"], ["ai", "AI"], ["chat", "Chat"]].map(([p, label]) => ({ id: "pal." + p, label, tip: `เปิด / ปิด palette ${label}`,
+        ["pts", "Points"], ["logic", "Logic"], ["ai", "AI", "mcp"], ["chat", "Chat", "ai"]].map(([p, label, needs]) => ({ id: "pal." + p, label, tip: `เปิด / ปิด palette ${label}`,
+      ...(needs ? { needs } : {}),
       active: c => (c.pals || []).includes(p),
       run: () => Dock.toggle(p) })),
     { id: "pal.reset", label: "Reset layout", icon: "restore", tip: "palette ทั้งหมดกลับตำแหน่งเริ่มต้น (ตำแหน่งที่จัดไว้ในเครื่องนี้หายไป)",
       run: () => Dock.reset() },
-    { id: "ai.connect", label: "เชื่อม Claude", icon: "plug-connected", tip: "วิธีเชื่อม Claude Code / Claude Desktop กับหน้านี้ (MCP)",
+    { id: "ai.connect", label: "เชื่อม Claude", icon: "plug-connected", needs: "mcp", tip: "วิธีเชื่อม Claude Code / Claude Desktop กับหน้านี้ (MCP)",
       run: () => showConnectClaude() },
 
     // ---------- status bar (keys only; the buttons stay in the status bar) ----------
@@ -267,7 +271,7 @@ const Commands = (() => {
     { id: "ai", label: "AI", panels: [
       { title: "Chat", items: ["ai.chat"] },
       { title: "Proposals", items: ["ai.open"] },
-      { title: "Claude", items: ["ai.connect", { widget: "aistatus" }] }] },
+      { title: "Claude", items: ["ai.connect", { widget: "aistatus", needs: "mcp" }] }] },
     // contextual (Edit only, teal, as in Civil 3D); every one ends with the Finish panel (FINISH)
     { id: "draw", label: "Draw", contextual: true, panels: [
       { title: "Draw", items: ["draw.point", "draw.link", "draw.shape", ["draw.polygon", "s"], ["draw.ngon", "s"], ["draw.arc", "s"]] },
@@ -346,16 +350,28 @@ const Commands = (() => {
     ["Ribbon / palette", [["ดับเบิลคลิกแท็บ ribbon", "ย่อ / ขยาย ribbon (ย่ออยู่: คลิกแท็บ = เปิดชั่วคราว)"],
                ["ลากแท็บ palette", "ย้าย / รวมเป็นแท็บ / ชิดขอบ · Shift + ลาก = palette ลอย"], ["View › Palettes", "เปิด / ปิด palette · Reset layout"]]]
   ];
+  // round 12: a command whose feature is off in this edition is shown nowhere (ribbon, ไฟล์ menu, Quick Access, keys, ? table)
+  const shown = id => { const x = BY_ID[id]; return !!x && Ed.on(x.needs); };
+  // the ribbon / menus of this edition: hidden items dropped, then empty panels, then empty tabs
+  const ribbon = () => RIBBON.map(tb => ({ ...tb, panels: tb.panels
+      .map(p => ({ ...p, items: p.items.filter(it => it.widget ? Ed.on(it.needs) : shown(Array.isArray(it) ? it[0] : it)) }))
+      .filter(p => p.items.length) }))
+    .filter(tb => tb.panels.length);
+  // separators never doubled, first or last
+  const fileMenu = () => FILE_MENU.filter(id => id === "-" || id === "recent" || shown(id))
+    .filter((id, i, a) => id !== "-" || (i > 0 && i < a.length - 1 && a[i - 1] !== "-"));
+  const quick = () => QUICK.filter(shown);
   // → [[group, [[key, text], …]], …]
-  const helpRows = () => HELP.map(([g, rows]) => [g, rows.map(r => {
+  const helpRows = () => HELP.map(([g, rows]) => [g, rows.filter(r => Array.isArray(r) || (typeof r === "string" ? shown(r) : (r.ids || [r.id]).every(shown))).map(r => {
     if (Array.isArray(r)) return r;
     if (typeof r === "string") r = { id: r };
     const ids = r.ids || [r.id];
     return [ids.map(id => BY_ID[id].shortcut).join(" / "), r.text || BY_ID[ids[0]].label];
-  })]);
+  })]).filter(([, rows]) => rows.length);
   const get = id => BY_ID[id];
   const enabled = (id, c) => {
     const x = BY_ID[id]; if (!x) return "ไม่มีคำสั่งนี้";
+    if (!Ed.on(x.needs)) return "not in this edition";
     if (x.edit && !c.editing) return NEED_EDIT;
     return x.enabled ? x.enabled(c) : true;
   };
@@ -366,7 +382,7 @@ const Commands = (() => {
     const mod = e.ctrlKey || e.metaKey;
     return (mod ? "ctrl+" : "") + (mod && e.shiftKey ? "shift+" : "") + (e.altKey ? "alt+" : "") + e.key.toLowerCase();
   };
-  const forKey = k => BY_KEY[k] || null;
+  const forKey = k => (BY_KEY[k] && shown(BY_KEY[k].id) ? BY_KEY[k] : null);
   // the keyboard runs a command unless it is contextual outside Edit, or keyIdle while a Move / Copy / Rotate runs
   const keyAllowed = (x, c) => !(x.edit && !c.editing) && !(x.keyIdle && c.cmdRunning);
   // tooltip: name (shortcut) + Thai line + why it is disabled
@@ -374,6 +390,7 @@ const Commands = (() => {
     const x = BY_ID[id], e = c ? enabled(id, c) : true;
     return `${x.label}${x.shortcut ? ` (${x.shortcut})` : ""}\n${x.tip}${e === true ? "" : `\nใช้ไม่ได้ตอนนี้: ${e}`}`;
   };
-  return { LIST, RIBBON, FINISH, HELP, helpRows, FILE_MENU, QUICK, MENU_LABEL, OLD, REMOVED, get, enabled, active, keyOf, forKey, keyAllowed, tooltip };
+  return { LIST, RIBBON, FINISH, HELP, helpRows, FILE_MENU, QUICK, MENU_LABEL, OLD, REMOVED, get, enabled, active, keyOf, forKey, keyAllowed, tooltip,
+           shown, ribbon, fileMenu, quick };
 })();
 if (typeof module !== "undefined") module.exports = Commands;

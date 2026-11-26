@@ -539,5 +539,8 @@ function showShortcuts(){
       div("pg-h", esc(h), b);
       kv(b, rows.map(([k, t]) => [k, t]));
     }
+    // round 12: product, version and edition
+    const ei = Edition.info;
+    div("hint", esc(t("help.version", { product: ei.product, version: ei.version, edition: t(ei.edition === "web" ? "edition.web" : "edition.desktop") })), b);
   });
 }

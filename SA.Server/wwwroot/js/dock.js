@@ -14,14 +14,18 @@ const DockLayout = (() => {
     { id: "scenarios", title: "Scenarios",  home: "left2",  on: true },
     { id: "props",     title: "Properties", home: "right",  on: true },
     { id: "style",     title: "Style",      home: "right",  on: true },     // round 10: tabbed with Properties (Properties stays in front)
-    { id: "chat",      title: "Chat",       home: "right",  on: true },     // round 11: tabbed with Properties (Properties stays in front)
+    { id: "chat",      title: "Chat",       home: "right",  on: true, needs: "ai" },     // round 11: tabbed with Properties (Properties stays in front)
     { id: "code",      title: "Code",       home: "right",  on: false },    // opened by Ctrl+E
     { id: "msg",       title: "Messages",   home: "bottom", on: true },
     { id: "log",       title: "Log",        home: "bottom", on: true },
     { id: "pts",       title: "Points",     home: "bottom", on: true },
     { id: "logic",     title: "Logic",      home: "bottom", on: true },
-    { id: "ai",        title: "AI",         home: "bottom", on: true }
+    { id: "ai",        title: "AI",         home: "bottom", on: true, needs: "mcp" }
   ];
+  // round 12: a palette whose feature is off in this edition (js/edition.js; on = Edition.on) is never opened
+  const allowed = (id, on) => { const p = PALETTES.find(x => x.id === id); return !p || !p.needs || on(p.needs); };
+  // panels of a saved layout that this edition must close after restoring it (a layout saved by the desktop edition)
+  const hiddenIn = (layout, on) => Object.keys((layout && layout.panels) || {}).filter(id => !allowed(id, on));
   const IDS = new Set(["main", ...PALETTES.map(p => p.id)]);
   // saved value (object or JSON text) → a dockview layout, or null when it cannot be used (then: default layout, no error)
   function parseSaved(raw){
@@ -45,7 +49,7 @@ const DockLayout = (() => {
     return l;
   }
   const wrap = layout => ({ v: VERSION, layout });
-  return { KEY, VERSION, PALETTES, IDS, parseSaved, wrap };
+  return { KEY, VERSION, PALETTES, IDS, parseSaved, wrap, allowed, hiddenIn };
 })();
 if (typeof module !== "undefined") module.exports = DockLayout;
 
@@ -56,6 +60,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
   for (const e of document.querySelectorAll("#pal-src .pal")) content[e.dataset.pal] = e;
   for (const e of document.querySelectorAll("#pal-src .pal-tab")) label[e.dataset.tab] = e;
   const meta = id => DockLayout.PALETTES.find(p => p.id === id);
+  const allowed = id => DockLayout.allowed(id, n => typeof Edition === "undefined" || Edition.on(n));
   // a closed palette's content goes back to #pal-src so getElementById still finds it (render code writes to it while closed)
   const park = el => setTimeout(() => { if (!el.isConnected) $("pal-src").appendChild(el); });
   let api = null, quiet = 0, saveT = null;
@@ -129,7 +134,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
     try{
       api.addPanel({ id: "main", component: "main", title: "Workspace" });
       fixMain();
-      for (const p of DockLayout.PALETTES) if (p.on) add(p.id, (p.home === "bottom" && p.id !== "msg") || p.id === "style" || p.id === "chat");
+      for (const p of DockLayout.PALETTES) if (p.on && allowed(p.id)) add(p.id, (p.home === "bottom" && p.id !== "msg") || p.id === "style" || p.id === "chat");
       if (typeof ed !== "undefined" && ed.open) add("code");
     } finally { quiet--; }
     api.getPanel("main").api.setActive();
@@ -152,6 +157,10 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
       quiet++;
       try{ api.fromJSON(saved); ok = has("main"); }catch(e){ ok = false; }
       finally { quiet--; }
+      // round 12: palettes this edition does not have (e.g. Chat in the web edition) are closed, the rest of the layout stays
+      if (ok) for (const id of DockLayout.hiddenIn(saved, n => typeof Edition === "undefined" || Edition.on(n))){
+        quiet++; try{ const p = api.getPanel(id); if (p) p.api.close(); }catch{} finally { quiet--; }
+      }
     }
     if (!ok){ try{ api.clear(); }catch{} buildDefault(); }
     fixMain();
@@ -167,7 +176,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
 
   // ---------- used by commands / render code ----------
   function show(id){
-    if (!api) return;
+    if (!api || !allowed(id)) return;
     const p = api.getPanel(id) || add(id);
     if (p) p.api.setActive();
   }

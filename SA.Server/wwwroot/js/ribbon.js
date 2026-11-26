@@ -99,7 +99,7 @@ function ribbonPanel(p, cls){
 function buildRibbon(){
   // ไฟล์ menu
   const dd = $("dd-file"); dd.innerHTML = "";
-  for (const id of Commands.FILE_MENU){
+  for (const id of Commands.fileMenu()){          // round 12: only what this edition has
     if (id === "-"){ dd.appendChild(document.createElement("hr")); continue; }
     if (id === "recent"){ const r = document.createElement("div"); r.id = "dd-recent"; dd.appendChild(r); continue; }
     const b = document.createElement("button"); b.dataset.cmd = id;
@@ -108,10 +108,10 @@ function buildRibbon(){
   }
   // Quick Access
   const qa = $("qa"); qa.innerHTML = "";
-  for (const id of Commands.QUICK){ const b = cmdButton(id, "q"); b.querySelector(".rl").remove(); qa.appendChild(b); }
+  for (const id of Commands.quick()){ const b = cmdButton(id, "q"); b.querySelector(".rl").remove(); qa.appendChild(b); }
   // tabs + panels
   const tabs = $("rb-tabs"), rb = $("ribbon"); tabs.innerHTML = ""; rb.innerHTML = "";
-  for (const t of Commands.RIBBON){
+  for (const t of Commands.ribbon()){
     if (t.contextual && !tabs.querySelector(".rb-csep")){ const s = document.createElement("span"); s.className = "rb-csep"; tabs.appendChild(s); }
     const tb = document.createElement("button"); tb.className = "rb-tab" + (t.contextual ? " ctxl" : ""); tb.dataset.tab = t.id;
     tb.setAttribute("role", "tab"); tb.textContent = t.label;
@@ -188,7 +188,7 @@ function updateRibbon(){
   ribbonEditFlow();
   const c = ctxNow(), editing = !!state.editing;
   let tab = ribbonTab();
-  const def = Commands.RIBBON.find(t => t.id === tab);
+  const def = Commands.ribbon().find(t => t.id === tab);   // a tab this edition hides (AI in web) = Home
   if (!def || (def.contextual && !editing)) tab = "home";
   for (const b of $("rb-tabs").children){
     if (!b.dataset.tab) continue;

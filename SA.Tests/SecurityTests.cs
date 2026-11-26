@@ -119,7 +119,7 @@ static class SecurityTests
                 var dir = AppContext.BaseDirectory;
                 while (dir != null && !File.Exists(Path.Combine(dir, "SubassemblyViewer.sln"))) dir = Path.GetDirectoryName(dir);
                 var src = File.ReadAllText(Path.Combine(dir!, "SA.Server", "SaStudio.cs"));
-                int g = src.IndexOf("UseSaApiGuard(app)"), d = src.IndexOf("app.UseDefaultFiles()");
+                int g = src.IndexOf("UseSaApiGuard(app"), d = src.IndexOf("app.UseDefaultFiles()");
                 Is(g > 0 && d > g, "order");
             });
             test("InjectToken: after <head>, or at the start when there is none", () =>

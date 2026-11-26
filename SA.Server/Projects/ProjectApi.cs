@@ -24,6 +24,9 @@ public record SaveProjectReq(JsonObject? Content, string? Path);
 public record RelinkReq(string? Path, string? Sep);
 public record ScratchReq(string? Tab);
 public record StyleSaveReq(string? File, string? Text);
+// Round 12: the machine folder (settings.json, recent projects, scratch\) as a service, so project endpoints work without
+// BuildEngine (the web edition has no Build). Same folder as BuildEngine.MachineDir (SA_STUDIO_MACHINE_DIR or %LOCALAPPDATA%\SA-Studio).
+public sealed record MachineFolder(string Dir);
 
 public static class ProjectHttp
 {
@@ -211,17 +214,17 @@ public static class ProjectHttp
 
     public static void MapProjectApi(this WebApplication app, string startFolder)
     {
-        app.MapGet("/api/fs/list", (string? path, BuildEngine eng) => List(path, MachineSettings.Load(eng.MachineDir), startFolder));
+        app.MapGet("/api/fs/list", (string? path, MachineFolder machine) => List(path, MachineSettings.Load(machine.Dir), startFolder));
 
-        app.MapPost("/api/project/open", (OpenReq req, ProjectRegistry reg, BuildEngine eng) => Open(reg, eng.MachineDir, req));
-        app.MapPost("/api/project/new", (NewProjectReq req, ProjectRegistry reg, BuildEngine eng) => New(reg, eng.MachineDir, req));
-        app.MapPost("/api/project/save", (HttpContext h, SaveProjectReq req, ProjectRegistry reg, BuildEngine eng) =>
+        app.MapPost("/api/project/open", (OpenReq req, ProjectRegistry reg, MachineFolder machine) => Open(reg, machine.Dir, req));
+        app.MapPost("/api/project/new", (NewProjectReq req, ProjectRegistry reg, MachineFolder machine) => New(reg, machine.Dir, req));
+        app.MapPost("/api/project/save", (HttpContext h, SaveProjectReq req, ProjectRegistry reg, MachineFolder machine) =>
         {
             var ctx = reg.Get(HandleOf(h));
             if (ctx == null) return Lost();
             if (ctx.Legacy) return Fail("ยังไม่ได้เปิดโปรเจกต์ (ใช้ Open / New project)");
             if (ctx.ReadOnly) return ReadOnly();
-            return Results.Ok(Save(reg, eng.MachineDir, ctx, req));
+            return Results.Ok(Save(reg, machine.Dir, ctx, req));
         });
         app.MapPost("/api/project/scratch", (ScratchReq req, ProjectRegistry reg) =>
         {
@@ -259,13 +262,13 @@ public static class ProjectHttp
             return Results.Ok(StyleSave(ctx, req));
         });
 
-        app.MapGet("/api/settings", (BuildEngine eng) => SettingsView(MachineSettings.Load(eng.MachineDir), startFolder));
+        app.MapGet("/api/settings", (MachineFolder machine) => SettingsView(MachineSettings.Load(machine.Dir), startFolder));
         // fields that are present replace the stored ones; "clearRecent": true empties the recent list
-        app.MapPost("/api/settings", (JsonObject body, BuildEngine eng) =>
+        app.MapPost("/api/settings", (JsonObject body, MachineFolder machine) =>
         {
             string? Str(string k) => body[k] is JsonValue v && v.TryGetValue<string>(out var s) ? (string.IsNullOrWhiteSpace(s) ? null : s.Trim()) : null;
             bool? Bool(string k) => body[k] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
-            var cur = MachineSettings.Load(eng.MachineDir);
+            var cur = MachineSettings.Load(machine.Dir);
             var copyTo = body.ContainsKey("copyTo") ? Str("copyTo") : cur.CopyTo;
             var copyOn = Bool("copyToOn") ?? cur.CopyToOn;
             var err = copyOn ? MachineSettings.CopyToError(copyTo) : null;
@@ -274,7 +277,7 @@ public static class ProjectHttp
             if (c3d != null && !Directory.Exists(c3d)) return Fail($"ไม่พบโฟลเดอร์ Civil 3D {c3d}");
             var start = body.ContainsKey("startFolder") ? Str("startFolder") : cur.StartFolder;
             if (start != null && !Directory.Exists(start)) return Fail($"ไม่พบโฟลเดอร์ {start}");
-            var s = MachineSettings.Update(eng.MachineDir, s =>
+            var s = MachineSettings.Update(machine.Dir, s =>
             {
                 s.CopyTo = copyTo; s.CopyToOn = copyOn; s.C3dInstall = c3d; s.StartFolder = start;
                 if (Bool("reopenLast") is { } r) s.ReopenLast = r;

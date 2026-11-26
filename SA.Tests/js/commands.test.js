@@ -197,5 +197,50 @@ test("index.html: every data-cmd / data-tool still in the page has a command", (
   }
 });
 
+// ---------- round 12: editions (js/edition.js) ----------
+console.log("editions");
+const Edition = require("../../SA.Server/wwwroot/js/edition.js");
+const WEB = { edition: "web", features: { build: false, ai: false, mcp: false }, appVersion: "0.12.0", product: "SA Drawing Studio" };
+const idsOf = tabs => tabs.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
+test("needs is build | ai | mcp; Build, Chat, Proposals, Claude connect and their palettes carry it", () => {
+  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+  const n = id => Commands.get(id).needs;
+  eq("build", n("build"), "build"); eq("ai", n("ai.chat"), "chat"); eq("ai", n("pal.chat"), "pal.chat");
+  eq("mcp", n("ai.open"), "proposals"); eq("mcp", n("pal.ai"), "pal.ai"); eq("mcp", n("ai.connect"), "connect");
+});
+test("desktop (no meta / all on): every old command still shows — ribbon, menus and ? table are the full lists", () => {
+  Edition.set(null);
+  eq(JSON.stringify(ribbonIds()), JSON.stringify(idsOf(Commands.ribbon())), "ribbon");
+  eq(Commands.RIBBON.length, Commands.ribbon().length, "tabs");
+  eq(Commands.FILE_MENU.join(), Commands.fileMenu().join(), "file menu");
+  eq(Commands.QUICK.join(), Commands.quick().join(), "quick");
+  eq(JSON.stringify(Commands.HELP.map(([g, r]) => [g, r.length])), JSON.stringify(Commands.helpRows().map(([g, r]) => [g, r.length])), "? table");
+  for (const c of Commands.LIST) ok(Commands.shown(c.id), c.id + " hidden");
+});
+test("web: commands with needs are hidden everywhere (ribbon, AI tab, ไฟล์ menu, Quick Access, keys, palette toggles)", () => {
+  Edition.set(WEB);
+  try{
+    const ids = idsOf(Commands.ribbon());
+    for (const id of ["build", "ai.chat", "ai.open", "ai.connect", "pal.ai", "pal.chat"]){ ok(!ids.includes(id), id + " in ribbon"); ok(!Commands.shown(id), id + " shown"); }
+    ok(!Commands.ribbon().some(t => t.id === "ai"), "empty AI tab kept");
+    ok(!Commands.ribbon().some(t => t.panels.some(p => !p.items.length)), "empty panel kept");
+    ok(!Commands.ribbon().some(t => t.panels.some(p => p.items.some(x => x.widget === "aistatus"))), "Claude status widget");
+    const fm = Commands.fileMenu();
+    ok(!fm.includes("build"), "build in ไฟล์ menu");
+    ok(fm[0] !== "-" && fm[fm.length - 1] !== "-" && !fm.some((x, i) => x === "-" && fm[i - 1] === "-"), "separators " + fm.join());
+    ok(Commands.enabled("build", ctx({})) !== true, "build enabled");
+    for (const c of Commands.LIST) if (!c.needs) ok(Commands.shown(c.id), c.id + " hidden");
+    ok(ids.includes("proj.pack") && ids.includes("code.edit") && ids.includes("pal.tree"), "other commands");
+    ok(Commands.forKey("ctrl+e") && Commands.forKey("p"), "keys of other commands");
+  } finally { Edition.set(null); }
+});
+test("edition.js: missing / broken data = desktop with everything on; web keeps product and version", () => {
+  const d = Edition.from(undefined);
+  eq("desktop", d.edition, "edition"); ok(d.features.build && d.features.ai && d.features.mcp, "features");
+  const w = Edition.from(WEB);
+  eq("web", w.edition, "web"); eq("0.12.0", w.version, "version"); ok(!w.features.build && !w.features.ai && !w.features.mcp, "web features");
+  eq("desktop", Edition.from({ edition: "other" }).edition, "unknown edition");
+});
+
 console.log(`\n${passed} ผ่าน, ${failed} ไม่ผ่าน`);   // summary line read by test-all.js
 process.exitCode = failed ? 1 : 0;

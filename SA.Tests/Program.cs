@@ -117,6 +117,7 @@ ExprTests.Run(Test);
 RockPitchingTests.Run(Test);
 McpTests.Run(Test);
 SecurityTests.Run(Test);
+EditionTests.Run(Test);
 AiTests.Run(Test);
 ChatHistoryTests.Run(Test);
 ChatFilesTests.Run(Test);

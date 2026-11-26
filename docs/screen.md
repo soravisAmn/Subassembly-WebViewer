@@ -47,6 +47,7 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 - **Edit mode**: a blue bar under the ribbon reads "กำลังแก้ X"; other items are dimmed and cannot be clicked / dragged · **Finish › ออกจาก Edit** goes back (see [drawing-tools.md](drawing-tools.md)). **Finish › Save (.cs)** (or Ctrl+S) writes the drawn part to the file (see [code-generation.md](code-generation.md)).
 - Ortho, preset slopes (click = lock, double-click = edit value) and OSNAP apply while drawing.
 - Workspace, expanded tree nodes, status bar and ribbon tab are remembered per browser tab and survive a refresh. On the first run after an update the web migrates old data itself: the old assembly → Assembly 1, a file opened in single-file mode → one subassembly attached to the axis; panel sizes of the layout before round 9 are dropped.
+- **Editions (round 12):** `run-viewer.bat` = desktop edition (everything). `run-viewer-web.bat` (`--Edition=web`, same port) = web edition: no Build, no AI chat, no Claude connection (MCP). Their commands are hidden everywhere (ribbon, ไฟล์ menu, Quick Access, keys, `?` table, View › Palettes; the AI tab disappears), the Chat and AI palettes are not opened (a saved layout that has them restores without them), and the server refuses their endpoints (404). The tab title says "(web edition)"; the `?` dialog ends with product, version and edition. Code: `js/edition.js` (reads the `sa-edition` meta of `index.html`), `needs` in `js/commands.js`, `DockLayout.allowed` in `js/dock.js`.
 
 ## Selection (Window / Crossing)
 

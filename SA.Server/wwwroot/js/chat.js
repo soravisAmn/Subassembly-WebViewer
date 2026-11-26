@@ -144,7 +144,8 @@ const ChatCore = (() => {
 if (typeof module !== "undefined"){ globalThis.AttachCore = globalThis.AttachCore || require("./attach.js"); module.exports = ChatCore; }
 
 // ---------- browser part ----------
-const Chat = typeof window === "undefined" ? null : (() => {
+// round 12: no Chat in an edition without AI (web): every caller already checks `if (Chat)`
+const Chat = typeof window === "undefined" || !Edition.on("ai") ? null : (() => {
   let st = ChatCore.empty(), status = null, ctrl = null, stuckBottom = true, built = false;
   const el = id => document.getElementById(id);
 

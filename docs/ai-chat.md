@@ -74,6 +74,6 @@ Only the `sa-studio` MCP tools and the two tools that read its resources (`sa://
 - **Proposal events:** the parser reads the results of `sa_apply` / `sa_new` / `sa_scenarios` ("Proposal AI3 on body: 4 ops so far", written by `js/mcp.js`) and sends a `proposal` event when an id is new or its op count changed. No new MCP tool.
 - **Failed resume:** `resume-failed` (stderr "No conversation found") → the page sends the message again with no session and `context` = last 6 finished messages; `AiRequest.Prompt()` puts them before the message as plain text (each clipped to 1500 characters).
 - **Errors** (English, with Claude Code's own words kept): not found, not signed in, usage limit, stale session (`resume-failed`), timeout, stopped, non-zero exit (last stderr lines), unsupported version.
-- **`Features:Ai`** in `appsettings.json` (default `true`): `false` = no `/api/ai` endpoints (round 12 web edition); the palette then says chat is off.
+- **Edition (round 12):** the web edition (`--Edition=web`) has no AI chat: `/api/ai/*` not mapped (404), no Claude Code lookup, no `chat-work` folder, the Chat palette and command hidden. **`Features:Ai`** in `appsettings.json` (default `true`) still works in any edition: `false` = the same, off wins.
 
 Tests: `SA.Tests/AiTests.cs` (fake `claude`), `SA.Tests/ChatHistoryTests.cs`, `SA.Tests/js/chat.test.js` ([testing.md](testing.md)).

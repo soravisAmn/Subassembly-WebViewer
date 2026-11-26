@@ -94,7 +94,7 @@ function renderProjName(){
     ? `project: <b>${esc(name)}</b>${dirty ? " *" : ""}${Proj.readOnly ? ' <span class="ro" title="โปรเจกต์นี้เปิดอยู่ในแท็บอื่น — บันทึกไม่ได้">อ่านอย่างเดียว</span>' : ""}`
     : `project: (ยังไม่ได้บันทึก)${dirty ? " *" : ""}`;
   $("proj-name").title = WS().path || "ยังไม่มีไฟล์โปรเจกต์ — ไฟล์ .cs ใหม่จะอยู่ในโฟลเดอร์ชั่วคราวของเครื่อง จนกว่าจะ Save project as";
-  document.title = (WS().path ? name + (dirty ? " *" : "") + " — " : "") + "SA Drawing Studio";
+  document.title = (WS().path ? name + (dirty ? " *" : "") + " — " : "") + Edition.title();   // round 12: web edition says so
 }
 
 // ---------- start-up ----------

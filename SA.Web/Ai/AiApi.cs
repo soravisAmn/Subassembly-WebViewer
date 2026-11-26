@@ -48,7 +48,8 @@ public sealed class AiChats
 }
 
 // context = the last messages, sent only after a failed resume (the page then starts a new session)
-public sealed record ChatReq(string? Message, string? SessionId, List<AiTurn>? Context = null);
+// attachments (round 11b) = metadata only; the page keeps the files and answers sa_attachment
+public sealed record ChatReq(string? Message, string? SessionId, List<AiTurn>? Context = null, List<AiAttachment>? Attachments = null);
 
 public static class AiApi
 {
@@ -69,7 +70,7 @@ public static class AiApi
         {
             var msg = (req.Message ?? "").Trim();
             if (msg.Length == 0) { await h.Response.WriteAsJsonAsync(new { ok = false, code = "empty", message = "Type a message first." }); return; }
-            if (Encoding.UTF8.GetByteCount(msg) > ClaudeCodeProvider.MaxMessageBytes)
+            if (Encoding.UTF8.GetByteCount(msg + AiAttachment.Block(req.Attachments)) > ClaudeCodeProvider.MaxMessageBytes)
             { await h.Response.WriteAsJsonAsync(new { ok = false, code = "too-long", message = $"The message is too long (limit {ClaudeCodeProvider.MaxMessageBytes / 1024} KB)." }); return; }
             var (handle, file, name) = tab(h);
             var busy = chats.TryStart(handle, h.RequestAborted, out var cts);
@@ -80,7 +81,7 @@ public static class AiApi
                 h.Response.Headers.CacheControl = "no-store";
                 h.Response.Headers["X-Accel-Buffering"] = "no";
                 var port = h.Request.Host.Port ?? 80;
-                await foreach (var e in provider.SendAsync(new AiRequest(msg, req.SessionId, file, name, handle, port, req.Context), cts.Token))
+                await foreach (var e in provider.SendAsync(new AiRequest(msg, req.SessionId, file, name, handle, port, req.Context, req.Attachments), cts.Token))
                 {
                     if (h.RequestAborted.IsCancellationRequested) continue;   // keep draining so the provider finishes and cleans up
                     try

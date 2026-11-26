@@ -56,7 +56,7 @@ Docs index: `README.md`. Topic docs are in `docs/`.
 
 ## Status
 
-- Last finished: round 11 (in-app AI chat with the user's own Claude Code: Chat palette, `/api/ai/*`, proposal chips, `{name}.chat.json` history; API token + Host / Origin check on every `/api`), M0-M4. Docs: `docs/ai-chat.md`, `docs/security.md`. Prompt + design: `docs/prompts/prompt-11*.md`. History: `docs/history.md`. Before round 10: `docs/display.md`.
+- Last finished: round 11b (chat attachments: images + text files, MCP tool `sa_attachment`, `{name}.chat-files\`), M0-M4. Before it: round 11 (in-app AI chat with the user's own Claude Code: Chat palette, `/api/ai/*`, proposal chips, `{name}.chat.json` history; API token + Host / Origin check on every `/api`). Docs: `docs/ai-chat.md`, `docs/security.md`. Prompt + design: `docs/prompts/prompt-11*.md`. History: `docs/history.md`. Before round 10: `docs/display.md`.
 - The user's projects are in `D:\test_cad\SA-Projects\` (SR03, rock-pitching-compare); none left at the repo root.
 - Round 8 Civil 3D checklist passed. Round 10 Civil 3D checklist (`tests-civil3d/round10-checklist.md`: a `.cs` with display data builds and draws the same) not run yet. Next: round 12 (core / host split + `edition` flags; `Features:Ai` already switches the chat). Before distributing (round 15): accept Anthropic's Commercial Terms (design doc 11 §1).
 - Project skills: `sa-spec-change`, `sa-civil3d-parity`, `sa-add-command` (in `.claude/skills/`). Generic agents `reviewer`, `test-runner` are user-level.
@@ -70,6 +70,7 @@ Decided ideas: `docs/ideas/IDEA#1.md` (features, Thai) and **`docs/ideas/IDEA#2.
 | Round (7-10 done: `docs/history.md`) | Work |
 |---|---|
 | 11 | In-app AI chat (user's Claude Code, proposals, history, API token / Origin check, English text via `t()`) |
+| 11b | Chat attachments (images + text files via MCP tool `sa_attachment`) — done |
 | 12 | Split core / host + `edition` flags (web / desktop); web unchanged |
 | 13 | **Subassembly Drawer** desktop shell (.NET + WebView2, separate folder) |
 | 14 | Translate the whole UI (string table, English default) |

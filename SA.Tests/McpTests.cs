@@ -55,7 +55,7 @@ static class McpTests
         {
             var (_, b) = Post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").Result;
             var names = b.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-            var want = new[] { "sa_apply", "sa_build_check", "sa_catalog", "sa_check", "sa_code_preview", "sa_describe", "sa_get_spec", "sa_new", "sa_proposal", "sa_render", "sa_scenarios", "sa_status" };
+            var want = new[] { "sa_apply", "sa_attachment", "sa_build_check", "sa_catalog", "sa_check", "sa_code_preview", "sa_describe", "sa_get_spec", "sa_new", "sa_proposal", "sa_render", "sa_scenarios", "sa_status" };
             Is(names.SequenceEqual(want), string.Join(",", names));
         });
         test("sa_build_check: runs on the server (no page needed), the service provider is not an argument", () =>
@@ -121,6 +121,35 @@ static class McpTests
             Is(c[1].GetProperty("type").GetString() == "image" && c[1].GetProperty("mimeType").GetString() == "image/png", c.ToString());
             var e = Post(Call("sa_check")).Result.Body.GetProperty("result");
             Is(e.GetProperty("isError").GetBoolean() && e.GetProperty("content")[0].GetProperty("text").GetString() == "No subassembly.", e.ToString());
+        });
+        test("sa_attachment (round 11b): image with the page's type, text as text, unknown id as an error; read-only, id + offset only", () =>
+        {
+            var (_, lb) = Post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").Result;
+            var tool = lb.GetProperty("result").GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "sa_attachment");
+            Is(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean(), "read-only");
+            Is(string.Join(",", tool.GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name).OrderBy(n => n)) == "id,offset,project", "args");
+            using var page = FakePage(url, m =>
+            {
+                var a = m.GetProperty("args");
+                return a.GetProperty("id").GetString() switch
+                {
+                    "A1" => """{"text":"A1 \"s.jpg\" (image, 4x2 px)","image":"/9j/4AAQ","mime":"image/jpeg"}""",
+                    "A2" => "{\"text\":\"A2 \\\"b.cs\\\" (text file, chars " + (a.TryGetProperty("offset", out var o) && o.ValueKind == JsonValueKind.Number ? o.GetInt32() : 0) + "-…)\"}",
+                    "A3" => """{"text":"x","image":"iVBORw0KGgo=","mime":"text/html"}""",
+                    _ => """{"error":"No attachment A9 in this chat. Attachments: A1, A2."}"""
+                };
+            });
+            for (int i = 0; i < 50 && hub.Count < 1; i++) Thread.Sleep(20);
+            page.Active();
+            Thread.Sleep(100);
+            var c = Post(Call("sa_attachment", """{"id":"A1"}""")).Result.Body.GetProperty("result").GetProperty("content");
+            Is(c[0].GetProperty("text").GetString()!.StartsWith("A1") && c[1].GetProperty("type").GetString() == "image" && c[1].GetProperty("mimeType").GetString() == "image/jpeg", c.ToString());
+            var t = Post(Call("sa_attachment", """{"id":"A2","offset":40000}""")).Result.Body.GetProperty("result").GetProperty("content");
+            Is(t.GetArrayLength() == 1 && t[0].GetProperty("text").GetString()!.Contains("chars 40000-"), t.ToString());
+            var odd = Post(Call("sa_attachment", """{"id":"A3"}""")).Result.Body.GetProperty("result").GetProperty("content");
+            Is(odd[1].GetProperty("mimeType").GetString() == "image/png", "unknown type → png: " + odd);
+            var e = Post(Call("sa_attachment", """{"id":"A9"}""")).Result.Body.GetProperty("result");
+            Is(e.GetProperty("isError").GetBoolean() && e.GetProperty("content")[0].GetProperty("text").GetString()!.StartsWith("No attachment A9"), e.ToString());
         });
         app.StopAsync().Wait();
     }

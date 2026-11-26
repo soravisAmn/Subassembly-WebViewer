@@ -1,4 +1,4 @@
-# Project history (rounds 3 to 11)
+# Project history (rounds 3 to 11b)
 
 Condensed from the old `CLAUDE.md`. Prompts and design docs of each round are in `docs/prompts/`. Rounds 1, 2, 3 and 3b were finished in commit `ha`. Feature details are in the topic docs (see `README.md`).
 
@@ -129,6 +129,15 @@ M0 checked Anthropic's rules (legal-and-compliance page): an end user may sign i
 - M2: provider interface, `ClaudeCodeProvider` (headless, stream-json, only `sa_*` tools), `/api/ai/*` (SSE), `Features:Ai`, `js/i18n.js` `t()`, Chat palette + `ai.chat`, fake `claude` for tests.
 - M3: proposal chips, plain activity lines, stale-session fallback (last 6 messages), kill on tab close and Job Object kill-on-close.
 - M4: `{name}.chat.json` history, New chat / Clear / delete message, Pack option, read-only tab, Save as copy ([ai-chat.md](ai-chat.md)).
+
+## Round 11b: chat attachments (`prompt-11b.md`, `prompt-11b-design.md`)
+
+M0 found in the round-11 session files that an image returned by an MCP tool reaches the model in headless Claude Code (and that Claude Code keeps its own copy of it), and that text results over ~50 000 characters are spilled to a file the chat cannot read. Answers: all as proposed, plus a notice when an image is reduced below 1568 px, text parts that state range / total / next offset, and a doc note that Clear does not remove Claude Code's copy.
+
+- M1: `js/attach.js`: tray, 📎 / paste / drop, type by content, resize (1568 → 1280 → 1024, PNG stays PNG), thumbnails, large view.
+- M2: MCP tool `sa_attachment` (page memory; text in 40 000-character parts), metadata block on stdin, system prompt rules, `Forward` image type. Real check: a 1.4 MB image reached the model.
+- M3: `{name}.chat-files\` (`SA.Web/Ai/ChatFiles.cs`), `/api/ai/attachment`, reload fallback, prune on Clear / delete, Save as, Pack, 50 MB guard.
+- M4: docs.
 
 ## Long-term plan notes
 

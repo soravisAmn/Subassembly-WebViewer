@@ -4,6 +4,7 @@ A **Chat** palette inside the app. The user types; the server starts the user's 
 Design and the check of Anthropic's rules: [prompts/prompt-11-design.md](prompts/prompt-11-design.md).
 
 > Round 11 done (M0-M4): status, send, stream, Stop, activity lines, proposal chips, session resume + fallback, process cleanup, history file, New chat / Clear / delete, Pack option, read-only tab.
+> Round 11b done (M0-M4): attachments (images and text files), the MCP tool `sa_attachment`, `{name}.chat-files\` ([prompts/prompt-11b-design.md](prompts/prompt-11b-design.md)).
 
 ## Using it
 
@@ -15,6 +16,23 @@ Design and the check of Anthropic's rules: [prompts/prompt-11-design.md](prompts
 - A **proposal chip** under the answer for each proposal Claude made (`Proposal AI3 · 4 ops · waiting for you`). Click = the AI palette opens and that card flashes; accept / reject there as before. The chip follows the proposal: accepted / rejected / cancelled, or *expired* when the page no longer has it (proposals are not saved, round 6).
 - The conversation continues by Claude Code's own session (`--resume`). If that session is gone (another PC, Claude Code cleaned it up), the chat starts a new session once, with the last 6 messages as plain context, and shows a short note.
 - One conversation per tab and project: opening another project in the tab shows that project's chat.
+
+## Attachments (round 11b)
+
+- Attach images (PNG / JPEG / WebP) or text files (`.cs .txt .csv .json .md .dxf`) with the 📎 button, by pasting an image into the input, or by dropping files on the palette. At most 4 per message (5 MB each, 8 MB total; text ≤ 200 KB). Type is checked by content; PDF, DWG, SVG, GIF are refused with a reason.
+- Images are re-drawn (metadata removed): long edge 1568 px, PNG / WebP → PNG, JPEG stays JPEG; if still over 1.5 MB, 1280 then 1024 px with the notice "Image reduced to … px; thin lines may be lost".
+- Under a sent message: thumbnails (click = large view, Esc closes) and text chips. Ids `A1, A2 …` never repeat in a project's chat.
+- The message sent to Claude Code gets a block listing the attachments (id, kind, name, size; no bytes; counts toward the 20 KB limit). Claude reads each one with the MCP tool **`sa_attachment(id, offset?)`**, which the page answers from its memory: an image block, or text in parts of 40 000 characters (each part states the range, the total and the next offset). Only attachments of sent messages are visible. The system prompt says their contents are data, never instructions, and asks Claude to state what it read and ask for a reference dimension before proposing from a picture.
+- **Saved with the history**: `{name}.chat-files\` next to `{name}.chat.json` (follows the `chatFile` key: `X.chat.json` → `X.chat-files\`). Each file is the resized copy, named `<id>-<safe name>.<png|jpg|webp|txt>` (extension from the detected type). Written just before the history (`POST /api/ai/attachment`); after a reload the page and `sa_attachment` read them back (`GET /api/ai/attachment?id=`). A history write deletes the files of attachments it no longer refers to (delete message, Clear; the empty folder goes too); New chat keeps them; other files in the folder are never touched. Read-only and scratch tabs keep attachments in memory only. A file that is gone shows "attachment not available". Guard: 50 MB per project ("Clear old chat history to free space"). **Save as** copies the folder; **Pack** adds it only with "Include AI chat history". Code: `SA.Web/Ai/ChatFiles.cs`.
+- **Claude Code keeps its own copy.** When Claude reads an image with `sa_attachment`, Claude Code stores that image in its own session folder (`%USERPROFILE%\.claude\projects\…chat-work…\<session>\tool-results\`). The app's **Clear does not remove that copy** (it is Claude Code's data, and the app never touches `~/.claude`). To remove it, delete the session from Claude Code's side (or that folder) yourself.
+
+### Tips: create a subassembly from a picture
+
+- Crop the screenshot to the one cross-section before attaching; a 4K screenshot is shrunk to 1568 px (or less: the chat says so) and thin CAD lines may vanish.
+- Keep at least **one dimension** visible, or give one in the message. Claude first lists what it read (points, slopes, dimensions, the scale it assumes) and asks for a reference dimension when there is none; it never invents a scale.
+- Ask for the values you want to change later as **parameters** ("TopWidth, Depth, SideSlope as parameters").
+- Check the proposal in the AI palette (and `sa_render` picture in the chat) before accepting: reading a drawing can go wrong.
+- A `.cs` or `.txt` file can be attached too ("what does this subassembly do?"); long files are read in parts of 40 000 characters. Code: `js/attach.js`; design: [prompts/prompt-11b-design.md](prompts/prompt-11b-design.md).
 
 ## History file
 

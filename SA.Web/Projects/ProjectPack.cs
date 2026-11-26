@@ -27,6 +27,7 @@ public class PackResult
     public List<string> Missing { get; set; } = new();
     public int Drafts { get; set; }
     public bool ChatLeftOut { get; set; }   // there is a chat history file and it was not included (the dialog shows the tick box)
+    public int ChatFiles { get; set; }      // round 11b: attachment files in {chat}.chat-files\ (in the zip only with the tick box)
     public long Bytes { get; set; }
 }
 
@@ -122,9 +123,15 @@ public static class ProjectPack
         }
         AddDir("lib");
         if (req.IncludeBuild) AddDir("build");
-        if (req.IncludeChat && ProjectFile.ChatPath(content, dir, name) is var chat && File.Exists(chat))
-            Add(ProjectPaths.ToRelative(dir, chat)!, chat);
-        else if (!req.IncludeChat) r.ChatLeftOut = File.Exists(ProjectFile.ChatPath(content, dir, name));
+        var chatPath = ProjectFile.ChatPath(content, dir, name);
+        var chatFiles = SA.Ai.ChatFiles.List(SA.Ai.ChatFiles.FolderOf(chatPath));
+        r.ChatFiles = chatFiles.Count;
+        if (req.IncludeChat && File.Exists(chatPath))
+        {
+            Add(ProjectPaths.ToRelative(dir, chatPath)!, chatPath);
+            foreach (var f in chatFiles.Values.OrderBy(x => x, Cmp)) Add(ProjectPaths.ToRelative(dir, f)!, f);   // round 11b: only with the box
+        }
+        else if (!req.IncludeChat) r.ChatLeftOut = File.Exists(chatPath) || chatFiles.Count > 0;
 
         var projName = name + ProjectFile.Ext;
         r.Entries = new[] { projName }.Concat(files.Select(f => f.Zip)).ToList();

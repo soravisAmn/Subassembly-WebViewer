@@ -497,7 +497,8 @@ async function openPack(includeBuild, includeChat){
     bRow.appendChild(cb);
     // round 11 M4: the AI chat history is left out unless ticked (English text through t())
     if (dry.chatLeftOut || includeChat){
-      const cRow = div("row wide-row", `<label>${esc(t("pack.includeChat", { file: projBaseName() + ".chat.json" }))}</label>`, b);
+      const files = projBaseName() + ".chat.json" + (dry.chatFiles ? t("pack.chatFiles", { n: dry.chatFiles }) : "");   // round 11b: attachments
+      const cRow = div("row wide-row", `<label>${esc(t("pack.includeChat", { file: files }))}</label>`, b);
       cRow.title = t("pack.includeChatTip");
       const cc = document.createElement("input"); cc.type = "checkbox"; cc.checked = !!includeChat;
       cc.onchange = () => openPack(includeBuild, cc.checked);

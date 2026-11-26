@@ -67,7 +67,8 @@ const ChatCore = (() => {
     const edit = (m, ch) => { const i = s.messages.indexOf(m); s.messages[i] = { ...m, ...ch }; };
     switch (ev.type){
       case "user":
-        s.messages.push({ id: "m" + (++s.seq), role: "user", text: ev.text, t: now, tools: [] });
+        s.messages.push({ id: "m" + (++s.seq), role: "user", text: ev.text, t: now, tools: [],
+                          ...(ev.attachments && ev.attachments.length ? { attachments: ev.attachments } : {}) });
         s.busy = true;
         break;
       case "text": { const m = cur(); edit(m, { text: m.text + (ev.text || "") }); break; }
@@ -96,12 +97,13 @@ const ChatCore = (() => {
   }
 
   // ---- history file {project}.chat.json (round 11 M4; server: SA.Web/Ai/ChatHistory.cs) ----
-  // saved: id, role, text, t, proposal ids. Not saved: tool lines, errors, op counts, a pending answer.
+  // saved: id, role, text, t, proposal ids, attachment metadata (round 11b; no bytes). Not saved: tool lines, errors, op counts, a pending answer.
   function toHistory(st){
     return { version: 1, sessionId: st.sessionId || null, messages: st.messages
       .filter(m => !m.pending && !m.local && (m.text || m.role === "note"))
       .map(m => ({ id: m.id, role: m.role, text: m.text, t: m.t,
-                   ...(m.proposals && m.proposals.length ? { proposals: m.proposals.map(p => p.id) } : {}) })) };
+                   ...(m.proposals && m.proposals.length ? { proposals: m.proposals.map(p => p.id) } : {}),
+                   ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) })) };
   }
   function fromHistory(h){
     const s = empty();
@@ -110,11 +112,20 @@ const ChatCore = (() => {
     for (const m of h.messages){
       if (!m || !["user", "assistant", "note"].includes(m.role) || typeof m.id !== "string") continue;
       s.messages.push({ id: m.id, role: m.role, text: String(m.text || ""), t: m.t || "", tools: [],
-                        proposals: (m.proposals || []).map(id => ({ id: String(id), ops: "" })) });
+                        proposals: (m.proposals || []).map(id => ({ id: String(id), ops: "" })),
+                        ...attsOf(m) });
       const n = /^m(\d+)$/.exec(m.id); if (n) s.seq = Math.max(s.seq, +n[1]);
     }
     return s;
   }
+  // attachments of a history message (user messages only; bad entries dropped)
+  function attsOf(m){
+    if (m.role !== "user" || !Array.isArray(m.attachments) || typeof AttachCore === "undefined") return {};
+    const a = m.attachments.map(AttachCore.cleanMeta).filter(Boolean).slice(0, AttachCore.LIMITS.perMessage);
+    return a.length ? { attachments: a } : {};
+  }
+  // every attachment id of the chat (the next one continues after the highest: question 5)
+  const attachIds = st => st.messages.flatMap(m => (m.attachments || []).map(a => a.id));
   // New chat: a new Claude Code session; the earlier messages stay above a divider (one history per project)
   function newChat(st, text, now){
     if (!st.messages.length || st.messages[st.messages.length - 1].role === "note") return { ...st, sessionId: null };
@@ -128,9 +139,9 @@ const ChatCore = (() => {
     const k = "chat.tool." + name, known = tr(k) !== k;
     return (known ? tr(k) : tr("chat.tool", { name })) + (summary ? " (" + summary + ")" : "");
   }
-  return { esc, md, parseSse, reduce, empty, contextOf, toolText, toHistory, fromHistory, newChat, remove };
+  return { esc, md, parseSse, reduce, empty, contextOf, toolText, toHistory, fromHistory, newChat, remove, attachIds };
 })();
-if (typeof module !== "undefined") module.exports = ChatCore;
+if (typeof module !== "undefined"){ globalThis.AttachCore = globalThis.AttachCore || require("./attach.js"); module.exports = ChatCore; }
 
 // ---------- browser part ----------
 const Chat = typeof window === "undefined" ? null : (() => {
@@ -151,10 +162,44 @@ const Chat = typeof window === "undefined" ? null : (() => {
       <div class="chat-notice" id="chat-notice" hidden></div>
       <div class="chat-notice" id="chat-save-note" hidden></div>
       <div class="chat-list" id="chat-list" role="log" aria-live="polite"></div>
+      <div class="chat-tray" id="chat-tray" hidden></div>
       <div class="chat-input">
         <textarea id="chat-text" rows="3"></textarea>
-        <div class="chat-btns"><button id="chat-send"></button></div>
-      </div>`;
+        <div class="chat-btns"><button class="ghost chat-clip" id="chat-attach">📎</button><button id="chat-send"></button></div>
+        <input type="file" id="chat-file" multiple hidden accept="image/png,image/jpeg,image/webp,.cs,.txt,.csv,.json,.md,.dxf">
+      </div>
+      <div class="chat-drop" id="chat-drop" hidden></div>`;
+    ChatAttach.init({ usedIds: () => ChatCore.attachIds(st), changed: renderTray, rerender: render,
+      // 50 MB guard of {name}.chat-files\ (only when this tab writes files)
+      diskLeft: () => where.file && !where.readOnly ? where.maxFilesBytes - where.filesBytes - unsavedBytes() : null });
+    ChatAttach.metaOf = id => { for (const m of st.messages) for (const a of m.attachments || []) if (a.id === id) return a; return null; };
+    el("chat-attach").title = t("chat.att.attach"); el("chat-attach").setAttribute("aria-label", t("chat.att.attach"));
+    el("chat-attach").onclick = () => el("chat-file").click();
+    el("chat-file").onchange = e => { ChatAttach.add(e.target.files); e.target.value = ""; };
+    el("chat-drop").textContent = t("chat.att.drop");
+    el("chat-tray").addEventListener("click", e => {
+      const x = e.target.closest(".chat-att-x"); if (x){ ChatAttach.remove(+x.dataset.key); el("chat-text").focus(); return; }
+      const im = e.target.closest(".chat-att[data-aid] img"); if (im) ChatAttach.view(im.closest(".chat-att").dataset.aid, el("chat-text"));
+    });
+    // paste: image files on the clipboard become attachments; pasted text stays normal text
+    el("chat-text").addEventListener("paste", e => {
+      const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+      if (!files.length) return;
+      e.preventDefault();
+      ChatAttach.add(files);
+    });
+    // drag-and-drop of files anywhere on the palette (the drawing's own drop handlers never see it)
+    let depth = 0;
+    const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    pane.addEventListener("dragenter", e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; el("chat-drop").hidden = false; });
+    pane.addEventListener("dragover", e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+    pane.addEventListener("dragleave", e => { if (!hasFiles(e)) return; if (--depth <= 0){ depth = 0; el("chat-drop").hidden = true; } });
+    pane.addEventListener("drop", e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); e.stopPropagation(); depth = 0; el("chat-drop").hidden = true;
+      ChatAttach.add(e.dataTransfer.files);
+      el("chat-text").focus();
+    });
     el("chat-head").title = t("chat.planNote");
     el("chat-refresh").textContent = t("chat.refresh"); el("chat-refresh").setAttribute("aria-label", t("chat.refresh"));
     el("chat-new").textContent = t("chat.new"); el("chat-new").setAttribute("aria-label", t("chat.new"));
@@ -178,6 +223,7 @@ const Chat = typeof window === "undefined" ? null : (() => {
     const list = el("chat-list");
     list.addEventListener("click", e => {
       const b = e.target.closest(".chat-chip"); if (b){ openProposal(b.dataset.pid); return; }
+      const th = e.target.closest(".chat-thumb"); if (th){ ChatAttach.view(th.dataset.aid, el("chat-text")); return; }
       const more = e.target.closest(".chat-more");   // ⋯ → a small menu with "Delete message"
       if (more){ const mm = more.nextElementSibling; mm.hidden = !mm.hidden; return; }
       const del = e.target.closest(".chat-del");
@@ -212,7 +258,7 @@ const Chat = typeof window === "undefined" ? null : (() => {
     b.textContent = st.busy ? t("chat.stop") : t("chat.send");
     b.setAttribute("aria-label", b.textContent);
     b.classList.toggle("danger", st.busy);
-    b.disabled = !st.busy && !(status && status.state === "ready");
+    b.disabled = !st.busy && (!(status && status.state === "ready") || ChatAttach.busy());   // wait for files being prepared
     el("chat-new").disabled = st.busy;
     el("chat-clear").disabled = st.busy || !st.messages.length;
   }
@@ -227,11 +273,21 @@ const Chat = typeof window === "undefined" ? null : (() => {
         ${m.note ? `<div class="chat-note">${ChatCore.esc(m.note)}</div>` : ""}
         ${m.tools.map(x => `<div class="chat-tool">${ChatCore.esc(ChatCore.toolText(t, x.name, x.summary))}</div>`).join("")}
         ${m.text ? `<div class="chat-body">${m.role === "user" ? `<p>${ChatCore.esc(m.text).replace(/\n/g, "<br>")}</p>` : ChatCore.md(m.text)}</div>` : ""}
+        ${ChatAttach.messageHtml(m.attachments)}
         ${(m.proposals || []).map(chip).join("")}
         ${m.pending && !m.text && !m.error ? `<div class="chat-wait">${ChatCore.esc(t("chat.thinking"))}</div>` : ""}
         ${m.error ? `<div class="chat-err">${ChatCore.esc(errText(m.error))}</div>` : ""}
       </div>`).join("") : `<div class="chat-empty">${ChatCore.esc(t("chat.empty"))}</div>`;
     if (stuckBottom) list.scrollTop = list.scrollHeight;
+    renderButtons();
+  }
+
+  function renderTray(){
+    if (!built) return;
+    const tr = el("chat-tray");
+    tr.hidden = !ChatAttach.count;
+    tr.innerHTML = ChatAttach.trayHtml();
+    tr.scrollTop = tr.scrollHeight;                          // the newest chip (or its error) stays in view
     renderButtons();
   }
 
@@ -261,16 +317,17 @@ const Chat = typeof window === "undefined" ? null : (() => {
 
   async function send(){
     const box = el("chat-text"), text = box.value.trim();
-    if (!text || st.busy) return;
+    if (!text || st.busy || ChatAttach.busy()) return;
     sync();
     box.value = ""; stuckBottom = true;
-    dispatch({ type: "user", text });
+    const attachments = ChatAttach.take();                  // metadata only; Claude reads them with sa_attachment
+    dispatch({ type: "user", text, attachments });
     try{
       // a stale session (other PC, Claude Code cleaned it): once, a new session with the last messages as plain context
-      if (await run(text, st.sessionId, null) === "resume-failed"){
+      if (await run(text, st.sessionId, null, attachments) === "resume-failed"){
         dispatch({ type: "note", text: t("chat.resumed") });
         st = { ...st, sessionId: null };
-        await run(text, null, ChatCore.contextOf(st));
+        await run(text, null, ChatCore.contextOf(st), attachments);
       }
     }finally{
       if (st.busy) dispatch({ type: "done" });
@@ -280,12 +337,12 @@ const Chat = typeof window === "undefined" ? null : (() => {
   }
 
   // one request; returns "resume-failed" when the session could not be continued (that error is not shown)
-  async function run(text, sessionId, context){
+  async function run(text, sessionId, context, attachments){
     ctrl = new AbortController();
     let failedResume = false;
     try{
       const r = await fetch("/api/ai/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, sessionId, context }), signal: ctrl.signal });
+        body: JSON.stringify({ message: text, sessionId, context, attachments }), signal: ctrl.signal });   // attachments: metadata only
       if (!(r.headers.get("content-type") || "").includes("text/event-stream")){
         const j = await r.json().catch(() => ({}));
         dispatch({ type: "error", code: j.code || "failed", text: j.message || t("chat.badReply") });
@@ -317,7 +374,10 @@ const Chat = typeof window === "undefined" ? null : (() => {
   }
 
   // one conversation per tab and project: the project's {name}.chat.json is read when the tab opens / changes project
-  let key = null, where = { file: null, readOnly: false }, loading = null;
+  let key = null, where = { file: null, readOnly: false, filesBytes: 0, maxFilesBytes: 50 * 1024 * 1024 }, loading = null;
+  let uploaded = new Set();                                  // attachment ids already in {name}.chat-files\ (round 11b M3)
+  const allAtts = () => st.messages.flatMap(m => m.attachments || []);
+  const unsavedBytes = () => allAtts().filter(a => !uploaded.has(a.id)).reduce((n, a) => n + (a.size || 0), 0);
   function sync(){
     // the server finds the project by the tab's handle: wait until the tab has one (Proj.use calls sync again)
     if (typeof Proj === "undefined" || !Proj.handle) return loading;
@@ -326,15 +386,18 @@ const Chat = typeof window === "undefined" ? null : (() => {
     key = k;
     if (st.busy) stop();
     st = ChatCore.empty();
+    uploaded = new Set();
+    if (typeof ChatAttach !== "undefined" && ChatAttach) ChatAttach.reset();   // attachment ids belong to one project
     render();
     return loading = load(k);
   }
   async function load(k){
     const r = await fetch("/api/ai/history").then(x => x.ok ? x.json() : null).catch(() => null);
     if (k !== key) return;                                   // another project meanwhile
-    where = { file: r && r.file, readOnly: !!(r && r.readOnly) };
+    where = { file: r && r.file, readOnly: !!(r && r.readOnly), filesBytes: (r && r.filesBytes) || 0, maxFilesBytes: (r && r.maxFilesBytes) || 50 * 1024 * 1024 };
     const typed = st.messages;                               // the user may have sent a message while it loaded: kept after the history
     st = ChatCore.fromHistory(r && r.history);
+    uploaded = new Set(ChatCore.attachIds(st));              // on disk already (or gone: the chip says so)
     for (const m of typed) st.messages.push({ ...m, id: "m" + (++st.seq) });
     if (typed.length && !st.busy) save();
     // said once, at the bottom, not saved: why this chat is not written to a file
@@ -345,10 +408,26 @@ const Chat = typeof window === "undefined" ? null : (() => {
   }
   async function save(){
     if (where.readOnly || !where.file) return;
+    // round 11b M3: new attachments first (the resized copy), then the history that refers to them;
+    // the server deletes the files of attachments the new history no longer has (Clear, delete message)
+    let failed = null;
+    for (const a of allAtts()){
+      if (uploaded.has(a.id)) continue;
+      const data = ChatAttach.get(a.id);
+      if (!data) continue;
+      const u = await ChatAttach.upload(data);
+      if (u.ok) uploaded.add(a.id); else failed = failed || u.message;
+    }
     const r = await fetch("/api/ai/history", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ history: ChatCore.toHistory(st) }) }).then(x => x.json()).catch(() => ({ ok: false, message: NO_SERVER }));
+    if (r.ok){
+      const keep = new Set(ChatCore.attachIds(st));
+      uploaded = new Set([...uploaded].filter(id => keep.has(id)));
+      where.filesBytes = allAtts().filter(a => uploaded.has(a.id)).reduce((n, a) => n + (a.size || 0), 0);
+    }
+    const msg = !r.ok ? t("chat.saveFailed", { text: r.message || "" }) : failed ? t("chat.att.saveFailed", { text: failed }) : "";
     const n = el("chat-save-note");
-    if (n){ n.hidden = !!r.ok; n.textContent = r.ok ? "" : t("chat.saveFailed", { text: r.message || "" }); }
+    if (n){ n.hidden = !msg; n.textContent = msg; }
   }
 
   function show(){ build(); sync(); if (!status) loadStatus(false); render(); setTimeout(() => el("chat-text").focus()); }

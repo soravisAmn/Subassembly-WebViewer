@@ -167,6 +167,16 @@ const Mcp = (() => {
       if (from < 0 || to < 0) return { text: lines.join("\n") };
       return { text: lines.slice(from, to).join("\n") + `\n// (${lines.length - (to - from)} more lines; detail: "full" shows the whole file)` };
     },
+    // round 11b: a file attached in this tab's chat (only ids of sent messages; the tray's pending ones are not visible)
+    async sa_attachment(a){
+      const id = String(a.id || "").trim().toUpperCase(), ids = Chat ? ChatCore.attachIds(Chat.state) : [];
+      const at = ids.includes(id) ? ChatAttach.get(id) || await ChatAttach.ensure(id) : null;   // after a reload: {name}.chat-files\
+      if (!at) throw new Error(AttachCore.missing(id || "(no id)", ids));
+      if (at.kind === "text") return { text: AttachCore.textPart(at, a.offset) };
+      const r = AttachCore.imagePart(at);
+      if (!r) throw new Error(AttachCore.missing(id, ids));
+      return r;
+    },
     async sa_check(a){
       const it = findItem(a.item), { sp, note } = await viewOf(it, a), list = scenarioList(it, sp), full = a.detail === "full";
       const errs = await compileErrors(it, sp), lines = [`${itemLabel(it)}${note}. Compile: ${errs.length ? "FAILED" : "OK"}.`, ...errs.map(e => "  " + e)];

@@ -146,7 +146,10 @@ public static class ProjectHttp
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"บันทึก {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
         if (oldChat != null && File.Exists(oldChat) && ProjectFile.ChatPath(req.Content, ctx.ProjectDir, ctx.Name) is var newChat
             && !string.Equals(oldChat, newChat, StringComparison.OrdinalIgnoreCase) && !File.Exists(newChat))
+        {
             try { File.Copy(oldChat, newChat); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            SA.Ai.ChatFiles.CopyFolder(SA.Ai.ChatFiles.FolderOf(oldChat), SA.Ai.ChatFiles.FolderOf(newChat));   // round 11b: attachments too
+        }
         ctx.Referenced = ProjectFile.Referenced(req.Content, ctx.ProjectDir);
         MachineSettings.Update(machineDir, s => s.AddRecent(path));
         return new { ok = true, path, dir = ctx.ProjectDir, name = ctx.Name, content = req.Content };

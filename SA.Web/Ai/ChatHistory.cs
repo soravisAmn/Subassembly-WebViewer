@@ -3,6 +3,8 @@
 //   GET  /api/ai/history  → { ok, history, readOnly, file }   (missing / broken file = empty history, never an error)
 //   POST /api/ai/history { history } → written whole (atomic); refused for a read-only tab and a tab with no project
 // Not inside the .assembly.json (size). Pack leaves it out unless ticked. Proposals are not saved (round 6): old ids are "expired".
+// Round 11b M3: user messages may hold "attachments": [{ id, name, kind, mime, size, w?, h?, reduced? }]; the files live in
+// {chat}.chat-files\ (ChatFiles.cs). A history write deletes the files of attachments it no longer refers to.
 
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -56,6 +58,7 @@ public static class ChatHistory
                 var ids = ps.Select(p => Str(p)).Where(p => p is { Length: > 0 and < 20 }).Select(p => (JsonNode)JsonValue.Create(p)!).ToArray();
                 if (ids.Length > 0) o["proposals"] = new JsonArray(ids);
             }
+            if (role == "user" && ChatFiles.CleanList(m["attachments"]) is { } atts) o["attachments"] = atts;
             outMs.Add(o);
         }
         var sid = Str(h["sessionId"]);
@@ -78,7 +81,8 @@ public static class ChatHistory
         {
             var ctx = tab(h);
             var path = PathOf(ctx);
-            return Results.Ok(new { ok = true, history = Read(path), readOnly = ctx?.ReadOnly ?? false, file = path == null ? null : Path.GetFileName(path) });
+            return Results.Ok(new { ok = true, history = Read(path), readOnly = ctx?.ReadOnly ?? false, file = path == null ? null : Path.GetFileName(path),
+                                    filesBytes = path == null ? 0 : ChatFiles.Bytes(ChatFiles.FolderOf(path)), maxFilesBytes = ChatFiles.MaxFolderBytes });
         });
         app.MapPost("/api/ai/history", (HttpContext h, JsonObject body) =>
         {
@@ -88,8 +92,43 @@ public static class ChatHistory
             if (path == null) return Results.Ok(new { ok = false, noProject = true, message = "No project in this tab: the chat history is kept in memory only." });
             var clean = Clean(body["history"] as JsonObject, out var err);
             if (clean == null) return Results.Ok(new { ok = false, message = "Bad chat history: " + err });
+            var before = ChatFiles.Referenced(Read(path));
             var werr = Write(path, clean);
+            if (werr == null) ChatFiles.Prune(ChatFiles.FolderOf(path), before, ChatFiles.Referenced(clean));   // Clear / delete message
             return Results.Ok(werr == null ? new { ok = true, message = (string?)null } : new { ok = false, message = (string?)werr });
+        });
+
+        // ---- round 11b M3: attachment files ----
+        app.MapPost("/api/ai/attachment", (HttpContext h, JsonObject body) =>
+        {
+            var ctx = tab(h);
+            if (ctx?.ReadOnly == true) return Results.Ok(new { ok = false, readOnly = true, message = "This tab is read-only: attachments are kept in memory only." });
+            var path = PathOf(ctx);
+            if (path == null) return Results.Ok(new { ok = false, noProject = true, message = "No project in this tab: attachments are kept in memory only." });
+            var kind = Str(body["kind"]);
+            byte[] data;
+            try
+            {
+                data = kind == "image" ? Convert.FromBase64String(Str(body["data"]) is { Length: < 3_000_000 } d ? d : throw new FormatException())
+                     : System.Text.Encoding.UTF8.GetBytes(Str(body["text"]) is { Length: <= ChatFiles.MaxTextBytes } t ? t : throw new FormatException());
+            }
+            catch (FormatException) { return Results.Ok(new { ok = false, message = "Bad or too large attachment data." }); }
+            var err = ChatFiles.Save(ChatFiles.FolderOf(path), Str(body["id"]), Str(body["name"]), kind, data, out var file);
+            return Results.Ok(err == null ? new { ok = true, file, message = (string?)null } : new { ok = false, file = (string?)null, message = (string?)err });
+        });
+        app.MapGet("/api/ai/attachment", (HttpContext h) =>
+        {
+            var id = h.Request.Query["id"].ToString();
+            var path = PathOf(tab(h));
+            if (path == null || !ChatFiles.ValidId(id) || !ChatFiles.List(ChatFiles.FolderOf(path)).TryGetValue(id, out var f))
+                return Results.Ok(new { ok = false, missing = true });
+            byte[] bytes;
+            try { bytes = File.ReadAllBytes(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Results.Ok(new { ok = false, missing = true }); }
+            var ext = Path.GetExtension(f).TrimStart('.');
+            if (ext.Equals("txt", StringComparison.OrdinalIgnoreCase))
+                return Results.Ok(new { ok = true, id, kind = "text", mime = "text/plain", text = System.Text.Encoding.UTF8.GetString(bytes), data = (string?)null });
+            if (ChatFiles.Sniff(bytes) is not { } real) return Results.Ok(new { ok = false, missing = true });   // changed on disk: never serve it
+            return Results.Ok(new { ok = true, id, kind = "image", mime = ChatFiles.MimeOf(real), text = (string?)null, data = Convert.ToBase64String(bytes) });
         });
     }
 

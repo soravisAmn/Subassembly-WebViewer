@@ -47,7 +47,9 @@ Differences from AutoCAD (with reasons) are in [screen.md](screen.md#differences
 
 ## Opening the web
 
-Double-click `run-viewer.bat` (or type `dotnet watch --project SA.Web`), then open http://localhost:5050 if the browser does not open by itself.
+Double-click `run-viewer.bat` (or type `dotnet watch --project SA.Web`), then open http://localhost:5050 if the browser does not open by itself. `run-viewer-web.bat` opens the **web edition** on the same port (no Build, no AI chat, no Claude connection; round 12). Close one before starting the other.
+
+Where the code is (round 12): `SA.Engine` (generator, compiler / simulator runs, Build, project files), `SA.Server` (endpoints, MCP, AI, security, the UI in `wwwroot`), `SA.Web` (the small host you run). Details: [architecture.md](architecture.md).
 
 - The first run is slow because Roslyn (the C# compiler) is downloaded from NuGet.
 - Do not close the black window while working; press Ctrl+C to shut down.
@@ -75,4 +77,4 @@ If the code throws an uncaught exception, the web shows a red box with the line 
 
 - The simulator is written to match the real names and behaviour as closely as possible, but it is **not real Civil 3D**. For example, if `IntersectSurface` finds no intersection the simulator throws an exception (the real one may behave differently). Check final results in Civil 3D.
 - Cases saved under Scenarios (left panel) live in the project file (round 8): ground, changed parameter values, mode only; applying one never changes the drawing. Details in [projects.md](projects.md#scenarios). Old browser scenarios are offered once per project ("นำเข้า scenario เก่า").
-- The folders `SA.Core`, `SA.Civil3D` come from the first approach (separating the Trapezoid logic); the web no longer uses them. (`SA.Tests` still uses them to test the web — do not delete.)
+- The folder `SA.Core` comes from the first approach (separating the Trapezoid logic); the web no longer uses it. (`SA.Tests` still uses it — do not delete.)

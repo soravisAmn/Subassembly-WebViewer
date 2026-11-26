@@ -15,7 +15,7 @@ All commands live in one registry: `SA.Server/wwwroot/js/commands.js` (`Commands
 - `enabled(c)`: `true` or a Thai reason string; `c` comes from `ctxNow()` in `js/ribbon.js` (add a field there if needed). `edit: true` = contextual: disabled outside Edit, key ignored outside Edit.
 - `active(c)`: pressed state for toggles. Toggles shared with the status bar call `barClick()` (one state, two buttons).
 - `keys`: lower-case normalised keys (`"p"`, `"ctrl+shift+z"`, `"f3"`); `shortcut`: how it is shown. `keyRun` when the key differs from the button (draw tools: key starts, button toggles). `keyIdle` = ignored during Move / Copy / Rotate.
-- `needs` (round 12): `"build" | "ai" | "mcp"` when the command only works with that feature; the web edition then hides it everywhere (ribbon, menus, keys, `?` table) and the server does not map its endpoints. A new palette that needs a feature gets the same `needs` in `DockLayout.PALETTES`. New features that need the PC go behind a flag (`docs/architecture.md` from round 12 M4).
+- `needs` (round 12): `"build" | "ai" | "mcp"` when the command only works with that feature; the web edition then hides it everywhere (ribbon, menus, keys, `?` table) and the server does not map its endpoints. A new palette that needs a feature gets the same `needs` in `DockLayout.PALETTES`. New features that need the PC go behind a flag: follow `sa-edition-flags`.
 - `run()`: calls the existing handler. If it changes spec data, the handler must go through the Logic API: follow `sa-spec-change`.
 
 ## 2. Where it appears

@@ -139,9 +139,18 @@ M0 found in the round-11 session files that an image returned by an MCP tool rea
 - M3: `{name}.chat-files\` (`SA.Engine/Ai/ChatFiles.cs`), `/api/ai/attachment`, reload fallback, prune on Clear / delete, Save as, Pack, 50 MB guard.
 - M4: docs.
 
+## Round 12: split core / host + editions (`prompt-12.md`, `prompt-12-design.md`)
+
+M0 baseline 719 tests; inventory (file → project, path references, every disk access, `LocalRoslynDir` broken since round 6 because the MCP package sat in its condition); spike outside the repo proved a Razor class library can serve the UI at the site root in Development and in a non-Development host, with the `dotnet watch` edit loop. Answers: all as proposed (+ `/api/build/source` off with Build in the web edition).
+
+- M1: `SA.Engine` (no ASP.NET) by `git mv`; Roslyn + `LocalRoslynDir` moved there (MCP package unconditional: the switch builds again); `Directory.Build.props` (0.12.0).
+- M2: `SA.Server` (Razor class library, UI as static web assets); `Program.cs` → `SaStudio.cs` (`AddSaStudio` / `UseSaStudio`, endpoint groups, bodies unchanged); `SA.Web` = 5-line host.
+- M3: editions `desktop` / `web`: endpoints not mapped and services not started when a feature is off, `/api/info` + `sa-edition` meta, `needs` in the command registry, hidden palettes, `run-viewer-web.bat`, `EditionTests`.
+- M4: smoke host outside the repo (`D:\test_cad\_host-smoke\`), [architecture.md](architecture.md).
+
 ## Long-term plan notes
 
 - A SAC-style flowchart is postponed to the public web phase and must edit **the same data** as style ก (`docs/prompts/prompt-flowchart-later.md`).
-- Public web later: accounts, sandboxed C# compile, user-supplied AI key, Chat / Code modes. So keep **core** (spec, evaluator, CodeGenerator, shim, pages) clearly separate from **host** (localhost, local files, local compile). No repo split yet.
+- Public web later: accounts, sandboxed C# compile, user-supplied AI key, Chat / Code modes. So keep **core** (spec, evaluator, CodeGenerator, shim, pages) clearly separate from **host** (localhost, local files, local compile). Round 12 made the split inside one repo (`SA.Engine` / `SA.Server` / hosts, [architecture.md](architecture.md)).
 - Second machine (no longer used): desktop-3l6r773, `D:\Yo\Subassembly-WebViewer`.
 - Before node was installed, JS tests ran in the browser with simulated `require` and `eval-cli.js` results fed through a temporary `node.exe` stand-in (method in `docs/prompts/prompt-4-design.md`).

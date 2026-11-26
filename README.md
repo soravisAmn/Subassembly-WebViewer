@@ -11,6 +11,7 @@ Double-click `run-viewer.bat`, then open http://localhost:5050. Run all tests wi
 | File | Contents |
 |---|---|
 | [docs/overview.md](docs/overview.md) | What the app does, features by round, opening the web, how a .cs file is run, simulated coordinates, caveats |
+| [docs/architecture.md](docs/architecture.md) | Projects (SA.Engine / SA.Server / SA.Web), writing a host, UI files, editions (desktop / web) and feature flags (round 12) |
 | [docs/screen.md](docs/screen.md) | Screen layout, selection, shortcut table, zoom, undo / delete, differences from AutoCAD |
 | [docs/drawing-tools.md](docs/drawing-tools.md) | Drawing tools, OSNAP, tracking, Polygon, Arc / Fillet, Intersect / Offset, Extend to Surface, Clipped Surface Link, point types, Auxiliary, Move / Copy / Paste, Rotate |
 | [docs/array-loop.md](docs/array-loop.md) | Array and Loop (N computed at run time, `i`, `lastOf`, `count()`) |

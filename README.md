@@ -23,6 +23,7 @@ Double-click `run-viewer.bat`, then open http://localhost:5050. Run all tests wi
 | [docs/projects.md](docs/projects.md) | Project folders, Open / Save / New / Pack, app settings, tabs, old files, missing files, scenarios (round 8) |
 | [docs/display.md](docs/display.md) | Web display (round 10): style by code (`.style.json`), per-object override, Style palette, dimensions, slope labels, notes, cross-item dimensions, point names, View › Show, Civil 3D preview |
 | [docs/ai-chat.md](docs/ai-chat.md) | In-app AI chat (round 11): Chat palette, the user's own Claude Code, status, limits, what it may touch |
+| [docs/browser.md](docs/browser.md) | Browser palette (round 15): library folders, drag into `lib\`, Save to library, Update from library (diff, backup) |
 | [docs/security.md](docs/security.md) | Local server security (round 11): Host / Origin check, `X-SA-Token` on `/api`, stale tab after a restart |
 | [docs/i18n.md](docs/i18n.md) | UI language (round 14): EN / TH string tables, `t()`, `uiLang` setting, how to add a string, glossary |
 | [docs/connect-claude.md](docs/connect-claude.md) | Connect Claude (MCP): setup, tools, what the AI cannot do |

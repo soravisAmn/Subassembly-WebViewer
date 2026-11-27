@@ -67,12 +67,13 @@ Proven by the round 12 smoke host `D:\test_cad\_host-smoke\` (not committed): Pr
 
 ## Editions and feature flags
 
-| Edition | Build | AI chat | MCP (Claude Code / Desktop connect, proposals) | Who |
-|---|---|---|---|---|
-| `desktop` (default) | on | on | on | `run-viewer.bat`, the desktop app |
-| `web` | off | off | off | `run-viewer-web.bat` (`--Edition=web`), the later public web |
+| Edition | Build | AI chat | MCP (Claude Code / Desktop connect, proposals) | Browser (round 15) | Who |
+|---|---|---|---|---|---|
+| `desktop` (default) | on | on | on | on | `run-viewer.bat`, the desktop app |
+| `web` | off | off | off | on | `run-viewer-web.bat` (`--Edition=web`), the later public web |
 
-- `SaFeatures(Build, Ai, Mcp)` comes from the edition (`SaFeatures.For`); only tests set it directly (`SaStudioOptions.Features`). The round 11 switch `Features:Ai=false` still turns the chat off in any edition (off wins).
+- **Browser** (round 15, `/api/browser/*`, palette `browser`) lists library folders through this server, which works in the desktop app and in the localhost web app, so it is on in both. A **public** web edition cannot read the user's folders: it will need another storage layer for libraries (upload / cloud folders) and then turns this flag off or replaces the endpoints.
+- `SaFeatures(Build, Ai, Mcp, Browser)` comes from the edition (`SaFeatures.For`); only tests set it directly (`SaStudioOptions.Features`). The round 11 switch `Features:Ai=false` still turns the chat off in any edition (off wins).
 - **Off means not mapped and not started.** Build off: no `BuildEngine`, no `/api/build/*` (Pack stays: it only zips files). AI off: no `ClaudeCodeProvider`, no `/api/ai/*`, no `chat-work` folder. MCP off: no MCP services, guard, `/mcp`, `/mcp-page`. Everything else (files, projects, settings, style, run of hand-written `.cs`, drawing → code) is the same in both editions.
 - The page learns the edition from `<meta name="sa-edition">` in `index.html` (same fields as `/api/info`: `edition`, `features`, `appVersion`, `product`), read by `js/edition.js` before anything is drawn. No meta = desktop.
 - `/api/info.appVersion` = `Version` in `Directory.Build.props` (one version for every project and host).

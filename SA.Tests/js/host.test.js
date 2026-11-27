@@ -105,6 +105,20 @@ test("fileDialog: native open / save (extension added) / folder + name (prompt);
   eq("web:open", await off.fileDialog({ mode: "open" }), "no native dialogs = web");
   eq(["open"], webCalls, "web called");
 });
+test("fileDialog dir (round 15, Browser › Add folder…): native folder picker, no name asked; web without native dialogs", async () => {
+  let asked = 0;
+  const f = fakeShell({ prompt: () => { asked++; return "x"; }, alert(){} });
+  const h = SaHost.make(f.w, () => clean, NATIVE, web);
+  const d = h.fileDialog({ title: "Add a folder to the Browser", mode: "dir" });
+  await tick(); eq("pickFolder", f.sent[0].op, "op");
+  f.reply({ sa: "reply", id: 1, ok: true, value: "D:\SA-Library" });
+  eq("D:\SA-Library", await d, "path"); eq(0, asked, "no name prompt");
+  const c = h.fileDialog({ mode: "dir" });
+  await tick(); f.reply({ sa: "reply", id: 2, ok: true, value: null });
+  eq(null, await c, "cancel");
+  webCalls.length = 0;
+  eq("web:dir", await SaHost.make(fakeShell().w, () => clean, NO_NATIVE, web).fileDialog({ mode: "dir" }), "web dialog");
+});
 test("fileDialog: cancel = null (no web dialog after it); a failing bridge falls back to the web dialog", async () => {
   webCalls.length = 0;
   const f = fakeShell({ prompt: () => "", alert(){} });

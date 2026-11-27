@@ -24,6 +24,9 @@ public class MachineSettings
     string _uiLang = "en";
     public string UiLang { get => _uiLang; set => _uiLang = LangOrNull(value) ?? "en"; }
     public static string? LangOrNull(string? v) => v is "en" or "th" ? v : null;
+    // Round 15: folders of the Browser palette (library / shared; the open project is added by the server, never stored).
+    //   Read through SA.Projects.BrowserPaths.Clean (bad entries dropped); written by POST /api/browser/roots only.
+    public List<SA.Projects.BrowserRoot> BrowserRoots { get; set; } = new();
 
     public const int MaxRecent = 10;
 

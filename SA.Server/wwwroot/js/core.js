@@ -131,7 +131,8 @@ const Proj = {
                                     body: JSON.stringify(body || {}) }).catch(() => null);
     return r ? r.json().catch(() => ({ ok: false, message: tx("core.theServerAnsweredIn") })) : { ok: false, message: NO_SERVER };
   },
-  use(r){ this.handle = r.handle; this.readOnly = !!r.readOnly; WS().readOnly = this.readOnly; this.notify(); if (typeof Chat !== "undefined" && Chat) Chat.sync(); },
+  use(r){ this.handle = r.handle; this.readOnly = !!r.readOnly; WS().readOnly = this.readOnly; this.notify(); if (typeof Chat !== "undefined" && Chat) Chat.sync();
+          if (typeof Browser !== "undefined" && Browser) Browser.sync(); },   // round 15: the project root of the Browser follows the tab's project
   // same project again (server restart / tab reload): the workspace stays as it is
   attach(){
     if (!this.opening) this.opening = (async () => {

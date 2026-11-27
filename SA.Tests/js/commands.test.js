@@ -63,8 +63,8 @@ test("ribbon, ไฟล์ menu and Quick Access name existing commands", () => 
   for (const id of [...ribbonIds(), ...Commands.QUICK, ...Commands.FILE_MENU.filter(x => x !== "-" && x !== "recent")])
     ok(Commands.get(id), "unknown command " + id);
 });
-test("always-visible tabs Home, View, Annotate, Output, AI + contextual Draw, Modify, Logic (no empty tabs)", () => {
-  eq("home,view,annotate,output,ai", Commands.RIBBON.filter(t => !t.contextual).map(t => t.id).join(","), "tabs");
+test("always-visible tabs Home, View, Annotate, Output, Browser (round 15), AI + contextual Draw, Modify, Logic (no empty tabs)", () => {
+  eq("home,view,annotate,output,browser,ai", Commands.RIBBON.filter(t => !t.contextual).map(t => t.id).join(","), "tabs");
   eq("draw,modify,logic", Commands.RIBBON.filter(t => t.contextual).map(t => t.id).join(","), "contextual tabs");
   for (const t of Commands.RIBBON) ok(t.panels.length && t.panels.every(p => p.items.length), t.id + ": empty panel");
   eq("finish.save,finish.exit", Commands.FINISH.items.join(","), "Finish panel");
@@ -205,12 +205,14 @@ console.log("editions");
 const Edition = require("../../SA.Server/wwwroot/js/edition.js");
 const WEB = { edition: "web", features: { build: false, ai: false, mcp: false }, appVersion: "0.12.0", product: "SA Drawing Studio" };
 const idsOf = tabs => tabs.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
-test("needs is build | ai | mcp | host; Build, Chat, Proposals, Claude connect and their palettes carry it", () => {
-  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp", "host"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+test("needs is build | ai | mcp | host | browser; Build, Chat, Proposals, Claude connect, Browser and their palettes carry it", () => {
+  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp", "host", "browser"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+  eq("browser", Commands.get("pal.browser").needs, "pal.browser");
   eq("host", Commands.get("file.newWindow").needs, "new window");
   const n = id => Commands.get(id).needs;
   eq("build", n("build"), "build"); eq("ai", n("ai.chat"), "chat"); eq("ai", n("pal.chat"), "pal.chat");
   eq("mcp", n("ai.open"), "proposals"); eq("mcp", n("pal.ai"), "pal.ai"); eq("mcp", n("ai.connect"), "connect");
+  for (const id of ["browser.open", "browser.addRoot", "browser.removeRoot", "browser.refresh", "browser.saveTo", "browser.update"]) eq("browser", n(id), id);
 });
 test("desktop shell (no meta / all on, window.saHost): every command shows — ribbon, menus and ? table are the full lists", () => {
   Edition.set(null);
@@ -252,12 +254,24 @@ test("web: commands with needs are hidden everywhere (ribbon, AI tab, ไฟล�
     for (const c of Commands.LIST) if (!c.needs) ok(Commands.shown(c.id), c.id + " hidden");
     ok(!Commands.shown("file.newWindow"), "new window in the web app");
     ok(ids.includes("proj.pack") && ids.includes("code.edit") && ids.includes("pal.tree"), "other commands");
+    ok(ids.includes("pal.browser") && Commands.shown("pal.browser"), "round 15: the Browser stays in the web edition");
     ok(Commands.forKey("ctrl+e") && Commands.forKey("p"), "keys of other commands");
   } finally { Edition.set(null); }
+});
+test("round 15: Browser tab = Palette / Folders / Library; enable rules of Remove folder, Save to library, Update from library", () => {
+  const tab = Commands.RIBBON.find(t => t.id === "browser");
+  eq("Palette,Folders,Library", tab.panels.map(p => p.title).join(","), "panels");
+  eq("browser.open,browser.addRoot,browser.removeRoot,browser.refresh,browser.saveTo,browser.update", idsOf([tab]).join(","), "commands");
+  ok(Commands.enabled("browser.removeRoot", ctx({})) !== true && Commands.enabled("browser.removeRoot", ctx({ brRoot: "r00000001" })) === true, "remove folder");
+  ok(Commands.enabled("browser.saveTo", ctx({})) !== true && Commands.enabled("browser.saveTo", ctx({ itemFile: true })) === true, "save to");
+  ok(Commands.enabled("browser.saveTo", ctx({ itemFile: true, editing: true })) !== true, "not in Edit");
+  ok(Commands.enabled("browser.update", ctx({ originCount: 0 })) !== true && Commands.enabled("browser.update", ctx({ originCount: 2 })) === true, "update");
+  ok(Commands.get("browser.open").active(ctx({ pals: ["browser"] })) && !Commands.get("browser.open").active(ctx({ pals: [] })), "toggle state");
 });
 test("edition.js: missing / broken data = desktop with everything on; web keeps product and version", () => {
   const d = Edition.from(undefined);
   eq("desktop", d.edition, "edition"); ok(d.features.build && d.features.ai && d.features.mcp, "features");
+  ok(d.features.browser && Edition.from({ features: { browser: false } }).features.browser === false, "browser feature (round 15)");
   const w = Edition.from(WEB);
   eq("web", w.edition, "web"); eq("0.12.0", w.version, "version"); ok(!w.features.build && !w.features.ai && !w.features.mcp, "web features");
   eq("desktop", Edition.from({ edition: "other" }).edition, "unknown edition");

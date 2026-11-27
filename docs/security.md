@@ -34,6 +34,16 @@ The desktop app **Subassembly Drawer** (`..\Subassembly-Drawer`) runs this serve
 - `GET /api/setup/check` (token-guarded, build feature only) reports Civil 3D / SDK / Claude Code **state and version** only (never Claude Code's message or plan, which can name the account). ไฟล์ › Copy diagnostics is built by the shell (`Logic/Diagnostics.cs`): the Windows user name, the PC name, long hex strings (tokens), e-mail addresses and `sk-ant-` keys are replaced before the text reaches the clipboard; no chat text or file contents are in it.
 - The shell reads the page token in-process only to release a window's project handle on close and to read the setup check for diagnostics; it is never logged. The log has file names, never full paths of projects, file contents or chat text.
 
+## Browser (round 15)
+
+The Browser palette lists library folders (`/api/browser/*`, feature `browser`; code `SA.Engine/Projects/Browser.cs`, `SA.Server/Projects/BrowserApi.cs`). It must not become a way to read any file on the machine:
+
+- **Allow-list of roots.** Only folders the user added (machine setting `browserRoots`, max 20, `POST /api/browser/roots`) and the open project's folder (id `project`, from the tab's project handle, never stored). Adding needs a fully-qualified existing folder; a whole drive (`C:\`) is refused. Removing a root never deletes files. Bad entries in a hand-edited `settings.json` are dropped when read.
+- **No free paths.** After a root is added, every request names a root **id** and a path **relative** to it. Refused: `..`, `.` and names starting with `.`, a leading `\` or `/` (UNC tricks), `:` anywhere (drive letters, NTFS streams), device names (`CON`, `NUL`, …), names ending in a dot or space, invalid file-name characters. The resolved path must be inside the root, and every existing folder on the way (and the file) is checked for a symbolic link / junction whose target leaves the root.
+- **Extensions.** Only folders, `.cs` (listed; max 5 MB when read in M3) and `.png` (thumbnail: max 5 MB and must start with the PNG signature; served as `image/png`, `nosniff`, `no-store`). Hidden / system entries and `bin`, `obj`, `.git`, `node_modules`, `.backup` are never listed, counted or searched; search and counts do not follow links.
+- **UNC / offline shares.** Every file-system call has a 5 s limit (`BrowserFs.Timeout`); a timeout is an error row, never a blocked page. Folder counts have a 2 s budget per request (count `null` after it), search a 10 s budget and a cap of 500 results (`truncated`).
+- **Writes (M3 / M4), the only ones:** `copy-in` writes `<project>\lib\` of a saved, writable project (never next to a scratch project); `save-to` writes a stored library / shared root (not the project root); `update` (accept) writes the `lib\` copy of a writable project. Same path rules; byte copies written atomically (temp file + move); the source is never changed; old versions go to `lib\.backup\`; a different existing file is never overwritten without the user's choice. `origin` in the project file holds a root **name** and a **relative** path only (absolute or bad ones are refused on save, dropped on open). Token and Origin rules as for every `/api`; thumbnails are fetched with the token header and shown as blob URLs (no token in a URL).
+
 ## Checking by hand
 
 ```powershell

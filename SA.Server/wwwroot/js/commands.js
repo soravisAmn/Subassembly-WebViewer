@@ -175,9 +175,26 @@ const Commands = (() => {
       run: () => { aiFocus(); renderDock(); renderAi(); } },
     { id: "ai.chat", icon: "message-chatbot", needs: "ai",
       run: () => Chat.focus() },
+    // ---------- Browser (round 15, js/browser.js; feature "browser" — on in both editions) ----------
+    { id: "browser.open", icon: "books", needs: "browser",
+      active: c => (c.pals || []).includes("browser"),
+      run: () => Dock.toggle("browser") },
+    { id: "browser.addRoot", icon: "folder-plus", needs: "browser",
+      run: () => Browser.addRoot() },
+    { id: "browser.removeRoot", icon: "folder-minus", needs: "browser",
+      enabled: c => c.brRoot ? true : tr("cmd.why.pickBrowserRoot"),
+      run: () => Browser.removeSelectedRoot() },
+    { id: "browser.refresh", icon: "refresh", needs: "browser",
+      run: () => Browser.refresh() },
+    { id: "browser.saveTo", icon: "upload", needs: "browser",
+      enabled: c => c.editing ? IN_EDIT : c.itemFile ? true : tr("cmd.why.pickItemFile"),
+      run: () => { const it = selItem(); if (it) Browser.saveTo(it.id); } },
+    { id: "browser.update", icon: "download", needs: "browser",
+      enabled: c => c.editing ? IN_EDIT : c.originCount ? true : tr("cmd.why.noOrigin"),
+      run: () => { const it = selItem(); Browser.update(it && it.origin ? [it.id] : null); } },
     // View › Palettes: one toggle per palette (js/dock.js) + Reset layout
     ...[["tree"], ["scenarios"], ["props"], ["style"], ["code"], ["msg"], ["log"],
-        ["pts"], ["logic"], ["ai", "mcp"], ["chat", "ai"]].map(([p, needs]) => ({ id: "pal." + p,
+        ["pts"], ["logic"], ["ai", "mcp"], ["chat", "ai"], ["browser", "browser"]].map(([p, needs]) => ({ id: "pal." + p,
       ...(needs ? { needs } : {}),
       active: c => (c.pals || []).includes(p),
       run: () => Dock.toggle(p) })),
@@ -265,7 +282,7 @@ const Commands = (() => {
       { title: "VE", items: [["view.ve1", "s"], ["view.ve2", "s"], ["view.ve5", "s"]] },
       { title: "Scenario", items: [{ widget: "scenario" }] },
       { title: "Palettes", items: [["pal.tree", "s"], ["pal.scenarios", "s"], ["pal.props", "s"], ["pal.style", "s"], ["pal.code", "s"], ["pal.msg", "s"], ["pal.log", "s"],
-                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.reset", "s"]] }] },
+                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.browser", "s"], ["pal.reset", "s"]] }] },
     { id: "annotate", label: "Annotate", panels: [
       { title: "Note", items: ["annot.note", ["annot.noteL", "s"]] },
       { title: "Dimension", items: ["annot.dimH", ["annot.dimV", "s"], ["annot.dimA", "s"]] },
@@ -275,6 +292,11 @@ const Commands = (() => {
       { title: "Build", items: ["build"] },
       { title: "Code", items: ["code.edit", ["code.generated", "s"]] },
       { title: "Scenarios", items: [["sc.export", "s"], ["sc.import", "s"]] }] },
+    // round 15: Browser tab (IDEA#1 item 2: the tab and the palette share the name)
+    { id: "browser", label: "Browser", panels: [
+      { title: "Palette", items: ["browser.open"] },
+      { title: "Folders", items: [["browser.addRoot", "s"], ["browser.removeRoot", "s"], ["browser.refresh", "s"]] },
+      { title: "Library", items: ["browser.saveTo", ["browser.update", "s"]] }] },
     { id: "ai", label: "AI", panels: [
       { title: "Chat", items: ["ai.chat"] },
       { title: "Proposals", items: ["ai.open"] },

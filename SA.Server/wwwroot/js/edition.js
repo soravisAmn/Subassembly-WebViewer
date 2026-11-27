@@ -2,7 +2,7 @@
 //   index.html carries <meta name="sa-edition" content="{json}"> (SA.Server/Security/ApiGuard.cs + SaStudio.EditionMeta),
 //   so the page knows before anything is drawn; /api/info answers the same fields.
 //   No meta (an older server, a file opened directly) = desktop, everything on.
-//   Commands with needs: "build" | "ai" | "mcp" are hidden when the feature is off (js/commands.js), palettes too (js/dock.js).
+//   Commands with needs: "build" | "ai" | "mcp" | "browser" are hidden when the feature is off (js/commands.js), palettes too (js/dock.js).
 "use strict";
 const Edition = (() => {
   function from(o){
@@ -12,7 +12,7 @@ const Edition = (() => {
       edition: o.edition === "web" ? "web" : "desktop",
       product: typeof o.product === "string" && o.product ? o.product : "SA Drawing Studio",
       version: typeof o.appVersion === "string" ? o.appVersion : "",
-      features: { build: f.build !== false, ai: f.ai !== false, mcp: f.mcp !== false },
+      features: { build: f.build !== false, ai: f.ai !== false, mcp: f.mcp !== false, browser: f.browser !== false },   // round 15: browser
       // round 13: the host can show native dialogs (desktop shell); missing = no
       host: { nativeDialogs: !!(o.host && typeof o.host === "object" && o.host.nativeDialogs === true) }
     };

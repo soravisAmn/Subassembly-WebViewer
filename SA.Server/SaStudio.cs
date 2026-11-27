@@ -28,9 +28,11 @@ namespace SA.Hosting;
 public enum Edition { Desktop, Web }
 
 // What an edition switches. Derived from the edition; only tests set it directly (SaStudioOptions.Features).
-public sealed record SaFeatures(bool Build, bool Ai, bool Mcp)
+// Round 15: Browser (library folders through the server) is on in both editions for now; a public web edition needs another
+// storage layer (docs/architecture.md).
+public sealed record SaFeatures(bool Build, bool Ai, bool Mcp, bool Browser = true)
 {
-    public static SaFeatures For(Edition e) => e == Edition.Web ? new(false, false, false) : new(true, true, true);
+    public static SaFeatures For(Edition e) => e == Edition.Web ? new(false, false, false, true) : new(true, true, true, true);
 }
 
 // What a host decides. Unset = read from the host's configuration exactly as SA.Web did before round 12.
@@ -170,12 +172,13 @@ public static class SaStudio
         MapDrawing(app, s);
         if (s.Info.Features.Build) { MapBuild(app, s); MapSetup(app, s); }   // round 13: the setup check is about Build
         if (s.Info.Features.Ai) MapAi(app, s);
+        if (s.Info.Features.Browser) SA.Projects.BrowserHttp.MapBrowserApi(app, s.Info.MachineDir);   // round 15
     }
 
     static object EditionJson(StudioInfo i) => new
     {
         edition = i.EditionName,
-        features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
+        features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp, browser = i.Features.Browser },
         appVersion = i.Version, product = i.Product,
         host = new { nativeDialogs = i.NativeDialogs },   // round 13
     };
@@ -203,7 +206,7 @@ public static class SaStudio
                 project = p?.ProjectFile, readOnly = p?.ReadOnly ?? false, projectLost = p == null,
                 // round 12
                 edition = i.EditionName,
-                features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
+                features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp, browser = i.Features.Browser },
                 appVersion = i.Version, product = i.Product,
                 host = new { nativeDialogs = i.NativeDialogs },   // round 13
             };

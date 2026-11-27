@@ -29,7 +29,8 @@ public static class ProjectFile
     public const string Ext = ".assembly.json";
     public const string StyleExt = ".style.json";               // style by code (docs/display.md); the project file key "styleFile" points at it
 
-    static readonly string[] KeepItem = { "id", "file", "name", "className", "params", "attach", "draft" };
+    // round 15: + origin { root, path, sha } of an object copied from the Browser (BrowserCopy.ValidOrigin; a bad one is dropped)
+    static readonly string[] KeepItem = { "id", "file", "name", "className", "params", "attach", "draft", "origin" };
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public static string Serialize(JsonObject v3) => v3.ToJsonString(Indented).ReplaceLineEndings("\r\n");
@@ -141,6 +142,7 @@ public static class ProjectFile
 
             foreach (var key in it.Select(k => k.Key).ToList())
                 if (!KeepItem.Contains(key)) { it.Remove(key); r.Changed = true; }
+            if (it.ContainsKey("origin") && !BrowserCopy.ValidOrigin(it["origin"])) { it.Remove("origin"); r.Changed = true; }
             if (draft != null && !ReferenceEquals(draft, it["draft"])) { it["draft"] = draft; r.Changed = true; }
         }
         // the style file is not an item: a missing one is listed (kind "style") but never blocks opening — automatic colours then
@@ -188,6 +190,8 @@ public static class ProjectFile
         {
             if (Str(it["file"]) is { } f && (Path.IsPathRooted(f) || f.Contains(':'))) return $"file paths must be relative: {f}";
             if (it.ContainsKey("spec") || it.ContainsKey("savedSpec")) return "the spec must be in the .cs or a draft only";
+            if (it.ContainsKey("origin") && it["origin"] != null && !BrowserCopy.ValidOrigin(it["origin"]))
+                return "origin must be { root, path (relative .cs), sha }";
         }
         return null;
     }

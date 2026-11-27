@@ -11,12 +11,13 @@ D:\test_cad\SA-Projects\SR03\     ← any folder, any drive; move / copy / zip i
 ├─ body_rock-pitching-web.cs
 ├─ base_rock-pitching-web.cs
 ├─ SR03.style.json                ← style by code (round 10, optional; docs/display.md)
-├─ lib\                           ← reserved for round 12 (objects copied from the library)
+├─ lib\                           ← objects copied from the Browser (round 15); lib\.backup\ = old versions
 └─ build\                         ← Build output (round 7), can be rebuilt
 ```
 
 - **The `.cs` is the only place a saved drawing lives.** The project file keeps file names, parameters, attachments, ground line, scenarios, bottom-bar values, `styleFile` (the style file it uses, relative path; written only after Save style / Open style file…; no key = `{name}.style.json` if it exists, else automatic colours) and `display` (round 10 M3: dimensions between two subassemblies, refs `{ item, point }`; written only when there is one; see [display.md](display.md)). Both are optional keys: the version stays 3. The server carries `display` through open, Save, Save as (item ids do not change, so the refs stay valid) and Pack unchanged.
 - **Drafts:** work that is not in a `.cs` yet is kept in the project file as `draft`, so nothing is lost: a drawing not saved to its `.cs` (●), a drawn item with no file yet, inline code from "เปิดจากเครื่อง…". Opening restores the ● state; Save (.cs) clears it.
+- **Objects from a library (round 15, [browser.md](browser.md)):** dragging a `.cs` from the Browser palette copies it (+ its `.png`) into `lib\`; the item gets `origin: { root, path, sha }` = the Browser folder's **display name**, the path **relative to that folder** and the SHA-256 of the copied file (an optional key: version stays 3; an invalid one is dropped on open and refused on save). Update from library replaces the `lib\` copy and keeps the old one in `lib\.backup\<name>.<yyyyMMdd-HHmmss>.cs` (never packed, never built).
 - **Paths are relative to the project file** (`pavement.cs`, `lib\x.cs`, `..\shared\x.cs`); no `D:\…` is written. A file outside the folder is allowed (Pack copies it in).
 - **Machine values are not in the project**: Copy-to, Civil 3D install folder, recent projects, start folder (app settings, below), window / panel layout (browser).
 - Your projects (since 15 Nov 2026): `D:\test_cad\SA-Projects\SR03\`, `D:\test_cad\SA-Projects\rock-pitching-compare\`. The repo keeps only test copies (`SA.Tests/fixtures/`, `tests-civil3d/round6/`).
@@ -69,7 +70,7 @@ Round 11b: files attached in the chat are kept in the folder `{name}.chat-files\
 
 One zip to take the project elsewhere (like eTransmit):
 
-- the project file (scenarios and drafts included), every referenced `.cs` (+ a `.png` with the same name beside it), `lib\`, and `build\` only when ticked (off by default);
+- the project file (scenarios and drafts included), every referenced `.cs` (+ a `.png` with the same name beside it), `lib\` (without `lib\.backup\`, round 15), and `build\` only when ticked (off by default);
 - files referenced from **outside** the project folder are copied into `ext\` and their paths are rewritten **in the zip only** (yellow in the dialog); the open project is not changed; missing files are listed in red and skipped;
 - the style file: inside the folder it keeps its path; outside (e.g. a shared template) it is copied to `ext\` and `styleFile` is rewritten in the zip only; with no `styleFile` key, a `{name}.style.json` beside the project file goes in too;
 - the AI chat history `{name}.chat.json` (round 11, [ai-chat.md](ai-chat.md)) and its attachment folder `{name}.chat-files\` (round 11b) are left out unless "Include AI chat history" is ticked (the box shows only when one of them exists, with the number of attachment files);

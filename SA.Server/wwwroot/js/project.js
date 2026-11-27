@@ -15,6 +15,7 @@ const ProjectV3 = (() => {
     if (it.className) o.className = it.className;
     o.params = it.params || {};
     if (it.attach) o.attach = it.attach;
+    if (it.origin) o.origin = it.origin;       // round 15: { root, path, sha } of an object copied from the Browser
     let draft = null;
     if (it.file){ if (it.spec && dirty(it)) draft = { spec: it.spec }; }
     else if (it.spec) draft = it.fileName ? { fileName: it.fileName, spec: it.spec } : { spec: it.spec };
@@ -311,6 +312,7 @@ function openSettings(){
     const clr = btn(t("settings.clearRecent", { n }), () => { clear = true; clr.disabled = true; clr.textContent = t("settings.clearOnSave"); });
     clr.disabled = !n;
     div("btns", null, b).appendChild(clr);
+    if (typeof Browser !== "undefined" && Browser) Browser.settingsSection(b);   // round 15: Browser folders (saved at once)
     const note = div("hint", t("settings.note"), b);
     note.classList.add("muted");
     div("btns", null, b).append(
@@ -327,8 +329,8 @@ function openSettings(){
 }
 
 // ---------- web file dialog ----------
-// o = { title, mode: "open" | "save" | "folder", exts: [".assembly.json"], name, nameLabel, start }
-// open -> full path of a file · save -> folder + name (+ ext) · folder -> { dir, name } · cancel -> null
+// o = { title, mode: "open" | "save" | "folder" | "dir", exts: [".assembly.json"], name, nameLabel, start }
+// open -> full path of a file · save -> folder + name (+ ext) · folder -> { dir, name } · dir -> an existing folder (round 15) · cancel -> null
 function fileDialog(o){
   return new Promise(resolve => {
     let cur = null, done = false, entries = [];
@@ -343,14 +345,14 @@ function fileDialog(o){
       const wrap = div("fd", null, b);
       const side = div("fd-side", null, wrap), list = div("flist fd-list", null, wrap);
       let nameIn = null;
-      if (o.mode !== "open"){
+      if (o.mode !== "open" && o.mode !== "dir"){
         const r = div("row wide-row", `<label>${esc(o.nameLabel || t("host.name"))}</label>`, b);
         nameIn = document.createElement("input"); nameIn.type = "text"; nameIn.value = o.name || ""; nameIn.className = "wide";
         nameIn.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); ok(); } };
         r.appendChild(nameIn);
       }
       const note = div("hint fd-note", "", b);
-      const okBtn = btn(o.mode === "open" ? t("fd.open") : o.mode === "save" ? t("common.save") : t("fd.create"), () => ok());
+      const okBtn = btn(o.mode === "open" ? t("fd.open") : o.mode === "save" ? t("common.save") : o.mode === "dir" ? t("fd.useFolder") : t("fd.create"), () => ok());
       div("btns", null, b).append(okBtn, btn(t("common.cancel"), cancelDialog));
       dlg.onCancel = () => { if (!done){ done = true; resolve(null); } };
 
@@ -361,6 +363,7 @@ function fileDialog(o){
       function ok(){
         if (o.mode === "open"){ if (selected) finish(selected); else note.textContent = t("fd.pickFile"); return; }
         if (!cur){ note.textContent = t("fd.pickFolder"); return; }
+        if (o.mode === "dir") return finish(cur);     // round 15: an existing folder (Browser › Add folder…)
         let n = (nameIn.value || "").trim();
         if (!n){ note.textContent = t("fd.needName"); nameIn.focus(); return; }
         if (/[\\/:*?"<>|]/.test(n)){ note.textContent = t("fd.badName"); return; }
@@ -401,8 +404,9 @@ function fileDialog(o){
         if (!r.path){ renderSide(r.entries); }
         list.innerHTML = "";
         if (!r.path){ div("empty", t("fd.emptyStart"), list); return; }
-        const shown = r.entries.filter(e => e.kind === "folder" || (o.mode !== "folder" && fits(e.name)));
-        if (!shown.length) div("empty", o.mode === "folder" ? t("fd.noFolders") : t("fd.noFiles"), list);
+        const folderOnly = o.mode === "folder" || o.mode === "dir";
+        const shown = r.entries.filter(e => e.kind === "folder" || (!folderOnly && fits(e.name)));
+        if (!shown.length) div("empty", folderOnly ? t("fd.noFolders") : t("fd.noFiles"), list);
         for (const e of shown){
           if (e.kind === "folder"){ list.appendChild(row("📁 " + esc(e.name), "", "fd-folder", () => go(e.path))); continue; }
           const x = row(esc(e.name), e.size != null ? (e.size / 1024).toFixed(1) + " KB" : "", "", () => {

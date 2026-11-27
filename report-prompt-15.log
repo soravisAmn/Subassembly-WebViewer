@@ -1,0 +1,230 @@
+NEXT: none - round 15 finished (M0-M5). Waiting for: manual checklists + permission to commit. Then round 16.
+
+Round 15 (Browser palette) - unattended run M0-M2. Report file, plain text, appended per milestone.
+
+======================================================================
+M0  Inventory and design
+Start: 2026-11-27 23:39   End: 2026-11-27 23:42
+----------------------------------------------------------------------
+Session start: git fetch -> main = origin/main (e20eba2, nothing to pull).
+  Pending before this run (the user's, not touched): CLAUDE.md, docs/ideas/IDEA#2.md (round order 15-18),
+  untracked prompt-15.md, prompt-16.md.
+Changed files:
+  + docs/prompts/prompt-15-design.md   (M0 answers, inventory, choices, API, palette plan)
+  + report-prompt-15.log               (this file)
+Tests (test-all.bat, baseline, no code change):
+  C# 323 passed; all 42 JS suites ok. PASSED: 771 passed, 0 failed.
+Decisions: all 10 M0 questions = proposed default (design doc section 1).
+Choices made without asking (design doc section 3): root ids "r"+8 hex, project root id "project";
+  kind set by the server (UNC = shared, else library); drive roots refused; duplicate display names made
+  unique ("Name (2)") because origin.root finds a root by name; 5 s timeout per file-system call, 2 s
+  budget for folder counts (count null = "..." in the UI), 10 s search budget; palette in the default
+  layout as an inactive tab beside Workspace; web file dialog gets a new mode "dir".
+Problems found:
+  - prompt-15 says a .png beside a .cs becomes the Civil 3D tool icon. Not true: BuildEngine draws every
+    icon itself (IconRenderer, BuildEngine.cs:329-351); the .png beside a .cs is only carried by Pack.
+    So thumbnails cannot break Build. The round-15 Civil 3D checklist item must be reworded (M5).
+  - ProjectFile.Migrate strips unknown item keys on open (KeepItem) -> M3 must add "origin" there.
+  - ProjectPack packs all of lib\ including sub-folders -> M4 must leave lib\.backup\ out.
+  - There is no drop handler for .cs files on the workspace today (prompt assumed one): M3 adds one for
+    Browser tiles only.
+  - docs/projects.md still says lib\ is "reserved for round 12" (fix in M5).
+Check by hand: read docs/prompts/prompt-15-design.md sections 1 and 3 (defaults and own choices).
+
+======================================================================
+M1  Server: roots, /api/browser/roots|list|thumb|search, feature flag, security
+Start: 2026-11-27 23:42   End: 2026-11-27 23:49
+----------------------------------------------------------------------
+Changed files:
+  + SA.Engine/Projects/Browser.cs        BrowserRoot, BrowserPaths (path rules, root rules, Clean), BrowserFs
+                                         (list with .cs counts, search, PNG check, 5 s Timed calls)
+  + SA.Server/Projects/BrowserApi.cs     GET/POST /api/browser/roots, GET list, thumb, search
+  ~ SA.Engine/Build/MachineSettings.cs   + BrowserRoots (machine setting "browserRoots")
+  ~ SA.Server/SaStudio.cs                SaFeatures(..., Browser = true) on in both editions; endpoints mapped
+                                         only when on; features.browser in /api/info and the sa-edition meta
+  + SA.Tests/BrowserTests.cs             15 tests (path rules, junction outside the root, list counts, search
+                                         cap / skipped folders, PNG check, timeout, Clean, HTTP add / rename /
+                                         remove / list / search / thumb, project root, vanished root, web
+                                         edition on, feature off = 404)
+  ~ SA.Tests/EditionTests.cs             test Host made internal (reused by BrowserTests)
+  ~ SA.Tests/Program.cs                  runs BrowserTests
+  ~ docs/security.md                     new section "Browser (round 15)"
+  ~ docs/architecture.md                 edition table: Browser column + public-web note
+Tests (test-all.bat): C# 338 passed (was 323); all 42 JS suites ok. PASSED: 786 passed, 0 failed.
+Problems found: none new. The junction test ran for real (mklink /J works without admin on this PC).
+Assumptions / defaults:
+  - A UNC share root (\server\share) is allowed as a root; only drive roots (C:\) are refused.
+  - /api/browser/roots answers 409 projectLost for an unknown tab handle (the page re-attaches, as for
+    other endpoints); a scratch tab simply has no project root.
+  - Root paths are sent to the page (path line tooltip). The page never sends them back except on "add".
+  - A .cs larger than 5 MB is still listed; the 5 MB cap applies when it is read (copy-in, M3).
+Check by hand: nothing visible yet (no UI in M1).
+
+======================================================================
+M2  Palette UI: dock, toolbar, tree, path line, thumbnail grid, search, EN + TH
+Start: 2026-11-27 23:49   End: 2026-11-28 00:01
+----------------------------------------------------------------------
+Changed files:
+  + SA.Server/wwwroot/js/browser.js      BrowserModel (pure: rows, path line, tiles, search list, keyboard,
+                                         collapse, per-tab save / restore) + Browser (page: fetch, draw,
+                                         Add folder / Rename / Remove / Refresh / Copy path, search, lazy
+                                         thumbnails as blob URLs)
+  ~ SA.Server/wwwroot/index.html         palette "browser" + tab label + script tag
+  ~ SA.Server/wwwroot/js/dock.js         PALETTES += browser (needs "browser", home left, in the default
+                                         layout as an inactive tab behind Workspace); refresh -> Browser.render
+  ~ SA.Server/wwwroot/js/commands.js     pal.browser toggle (needs "browser") in View > Palettes
+  ~ SA.Server/wwwroot/js/edition.js      features.browser (default on)
+  ~ SA.Server/wwwroot/js/core.js         Proj.use -> Browser.sync (project root follows the tab's project)
+  ~ SA.Server/wwwroot/js/ui.js           openCtxList(e, list) split out of openCtx (same behaviour)
+  ~ SA.Server/wwwroot/js/project.js      web fileDialog mode "dir" (pick an existing folder)
+  ~ SA.Server/wwwroot/js/host.js         SaHost.fileDialog mode "dir" -> native pickFolder
+  ~ SA.Server/wwwroot/js/i18n.js         42 keys (browser.*, cmd.pal.browser*, fd.useFolder) in EN and TH
+  ~ SA.Server/wwwroot/css/app.css        Browser styles (CSS variables only) + overlay z-index fix (below)
+  + SA.Tests/js/browser.test.js          11 tests
+  ~ SA.Tests/js/dock.test.js, commands.test.js, host.test.js   Browser palette / needs / dir mode
+  ~ docs/screen.md, docs/testing.md, docs/prompts/prompt-15-design.md (choices 14, 15)
+Tests (test-all.bat): C# 338 passed; 43 JS suites ok (new browser.test.js 11). PASSED: 798 passed, 0 failed.
+Checked in a browser on a test server (port 5059, scratch machine folder, copies of test fixtures only):
+  library tree with counts, thumbnails (real PNG / "No image"), path line, search "fen" (2 hits, where
+  line), Esc clears, Add folder through the web dialog (mode dir), right-click Rename / Remove (folder
+  kept), keyboard arrows / Home / End, selection + open folders kept after reload, project root appears
+  after New project, hint shows "<project>\lib\", unreachable root shows "not reachable", Thai table,
+  floating palette, 190 px wide docked palette (no horizontal scroll), no console errors.
+Problems found:
+  - PRE-EXISTING, FIXED (CSS only): a floated palette (dockview z-index 999+) covered the app's right-click
+    menu (z 30) and every dialog (z 40). Seen with the Browser floated: its menu and the Add folder dialog
+    were hidden behind it. Overlays lifted above 2000 in the same order (.ctx/.dropdown 2030, .osmenu 2035,
+    .rb-tip/.modal 2040, .chat-view 2100). Please check a floated palette + right-click / dialogs by hand.
+  - UI, not fixed: in the default layout the left column holds Workspace/Browser on top and Scenarios
+    below. In a small window (about 600 px high) the Browser's thumbnail grid gets only a few pixels;
+    fine at 900 px. Options for M3+: put Browser in its own column / under Scenarios, or let the tree
+    shrink below 40 %.
+  - Not done (by design until M3-M5): drag / double-click / Add to assembly, copy-in, Browser ribbon tab,
+    Settings list "Browser folders". The hint already says "Drag into the workspace = copy ..." although
+    dragging does nothing yet (M3).
+Assumptions / defaults:
+  - Right-click on a sub-folder gives Refresh and Copy path (prompt named the menu for roots only).
+  - "Copy path" uses the desktop bridge when present, else navigator.clipboard.
+  - Clicking a tile only selects it in M2.
+Check by hand: Ctrl+F5 in a running viewer is enough for M2 page changes, but M1 changed C#: restart
+  run-viewer.bat. Then View > Palettes > Browser (or the Browser tab beside Workspace after
+  View > Palettes > Reset layout), + Add folder..., browse, search.
+======================================================================
+M3  Using an object: drag / double-click / menu, copy-in, origin
+Start: 2026-11-28 00:30   End: 2026-11-28 00:41
+----------------------------------------------------------------------
+Changed files:
+  + SA.Engine/Projects/BrowserCopy.cs    CopyIn (collision rule, SHA-256, atomic byte copy, backup on Replace),
+                                         ValidOrigin / OriginOf; also SaveTo / Check / Accept used by M4
+  ~ SA.Engine/Projects/ProjectFile.cs    KeepItem += origin; a bad origin is dropped on open, refused on save
+  ~ SA.Server/Projects/BrowserApi.cs     POST /api/browser/copy-in (needs a saved, writable project)
+  ~ SA.Server/wwwroot/js/browser.js      tiles draggable (own type application/x-sa-browser), drop zones on the
+                                         workspace tree (assembly under the pointer) and the drawing (current
+                                         assembly), double-click and tile menu "Add to <assembly>", conflict
+                                         dialog, model helpers useAction / parsePayload / dropAsm / copyOutcome
+  ~ SA.Server/wwwroot/js/project.js      ProjectV3.itemOut writes item.origin
+  ~ SA.Server/wwwroot/js/i18n.js         14 keys EN + TH
+  ~ SA.Server/wwwroot/css/app.css        drop outline, grab cursor
+  ~ SA.Tests/BrowserTests.cs             +5 (copy byte for byte / CRLF / png / origin relative / source untouched /
+                                         no temp file; identical = no write, conflict, use, replace + backup;
+                                         bad paths, missing, > 5 MB, project object used in place; origin kept /
+                                         dropped / refused; HTTP scratch refused, copy into lib\)
+  ~ SA.Tests/js/browser.test.js          +5 (action mapping, payload, drop target, copy answers, origin saved)
+Tests (test-all.bat): C# 343 passed; 43 JS suites ok. PASSED: 808 passed, 0 failed.
+Checked on the test server (scratch only): drag Fence.cs onto the assembly row -> lib\Fence.cs + .png,
+  subassembly drawn, banner, origin in the saved project file; double-click again (identical) -> added,
+  no question; lib copy edited -> dialog "Use the existing copy / Replace it / Cancel", Use existing worked;
+  /api/build/check on the project with lib\Fence.cs -> ok, no issues.
+Decisions / assumptions:
+  - Dropped from the tile menu: "Show in folder" (the desktop bridge has no such operation; adding one
+    means a desktop-repo change) and "Open as project item only" (Import .cs lists only the project
+    folder, not lib\, so a lib-only copy would be hard to use). Menu = Add to <assembly>, Copy path.
+  - An object picked from the project root is used where it is (no copy, no origin).
+  - "Use the existing copy": origin.sha = SHA of the existing lib\ copy (so Update later sees the library
+    as changed and the lib\ copy as untouched).
+  - "Replace it" keeps the previous lib\ copy in lib\.backup\ as well (same rule as Update).
+  - Drop / double-click is refused with a banner while in Edit, in a read-only tab, or without a project
+    file ("Save the project first"); nothing is created next to a scratch project.
+  - Class-name clash: no new warning; the existing duplicate-class marks in the tree and the Build check
+    report it (same as Import .cs).
+Problems found:
+  - Test setup only: the page reopened a stale scratch project of the previous session from browser
+    storage; worked around in the test page. Not a product bug.
+Check by hand: drag a tile onto the drawing (I tested the tree row by script; the drawing drop uses the
+  same code) and with a real mouse (synthetic drag events were used here).
+
+======================================================================
+M4  Save to library, Update from library (diff, backup)
+Start: 2026-11-28 00:41   End: 2026-11-28 00:49
+----------------------------------------------------------------------
+Changed files:
+  ~ SA.Engine/Projects/BrowserCopy.cs    SaveTo, Check, Accept (used now)
+  ~ SA.Engine/Projects/ProjectPack.cs    lib\.backup\ left out of the zip
+  ~ SA.Server/Projects/BrowserApi.cs     POST /api/browser/save-to, POST /api/browser/update (check | accept)
+  ~ SA.Server/wwwroot/js/browser.js      diffLines (pure LCS unified diff, 3 lines context), Save to library
+                                         dialog (library select, folder list, New folder..., file name),
+                                         Update dialog (one section per file: diff, Accept / Skip, Replace my
+                                         changes, Locate...), itemMenu; setOrigin keeps one origin per lib file
+  ~ SA.Server/wwwroot/js/ui.js           item right-click: Save to library... / Update from library...
+  ~ SA.Server/wwwroot/js/i18n.js         34 keys EN + TH;  ~ css/app.css  dialog + diff styles
+  ~ SA.Tests/BrowserTests.cs             +5 (save-to, update states, accept + backup + force + newer library
+                                         refused, Pack / Build ignore lib\.backup, HTTP check / locate / accept /
+                                         save-to / scratch refused)
+  ~ SA.Tests/js/browser.test.js          +4 diff tests
+  ~ docs/projects.md                     lib\, origin, lib\.backup, Pack
+Tests (test-all.bat): C# 348 passed; 43 JS suites ok. PASSED: 817 passed, 0 failed.
+Checked on the test server (scratch only): library file changed + lib copy edited -> Update dialog shows
+  the diff (removed red / added green, hunks with line numbers) and the "edited" warning; Replace my
+  changes -> lib\Fence.cs replaced, old one in lib\.backup\Fence.<stamp>.cs (+ .png), all items share the
+  new origin, project marked unsaved; origin survived closing and reopening the project; Save to library
+  -> folder picker, Walls\FenceCopy.cs written, origin points at it.
+Decisions / assumptions:
+  - Save to library is refused for an item without a .cs, or while its drawing is not saved in the .cs
+    (it copies the file on disk). A tab with a scratch project may still save to a library (it only
+    writes the library); its origin then lives in the unsaved workspace only.
+  - The Replace question of Save to library is a confirm() box (it opens over the save dialog).
+  - Accept checks that the library file is still the one shown in the diff (expectSha); otherwise it
+    asks to open Update again.
+  - Long lines (the sa-spec line) are cut at 400 characters in the diff view; a very large change
+    (> 4 million line pairs) shows as all removed + all added.
+  - "Update from library" for "all items with an origin" = Browser.update(null); in M4 it is reachable
+    from the item menu (one item) only; M5 adds the ribbon command (all items, or the selected one).
+Problems found: none new.
+Check by hand: the diff colours in light theme; a project with two different lib files in one Update.
+
+======================================================================
+M5  Ribbon tab, Settings list, docs, checklists, version
+Start: 2026-11-28 00:49   End: 2026-11-28 00:56
+----------------------------------------------------------------------
+Changed files:
+  ~ SA.Server/wwwroot/js/commands.js     commands browser.open / addRoot / removeRoot / refresh / saveTo / update
+                                         (needs "browser"); ribbon tab Browser (Palette, Folders, Library)
+                                         between Output and AI
+  ~ SA.Server/wwwroot/js/ribbon.js       ctx fields itemFile, originCount, brRoot
+  ~ SA.Server/wwwroot/js/browser.js      settingsSection, selectedStoredRoot, ribbon refresh on select
+  ~ SA.Server/wwwroot/js/project.js      Settings dialog: "Browser folders" section
+  ~ SA.Server/wwwroot/js/i18n.js         17 keys EN + TH;  ~ css/app.css  settings list
+  + SA.Server/wwwroot/lib/tabler/books, folder-minus, refresh, upload, download .svg (Tabler outline, MIT)
+  ~ Directory.Build.props                version 0.15.0 (EditionTests updated)
+  ~ SA.Tests/js/commands.test.js         Browser tab / needs / enable rules; tab list
+  ~ SA.Tests/e2e/ui-smoke.js             tab list includes browser (14/14 passed on the test server)
+  + docs/browser.md; ~ README.md, docs/screen.md, docs/i18n.md, docs/testing.md, docs/security.md (write
+    rules), docs/prompts/prompt-15-design.md (section 6, choices 16-24), CLAUDE.md (Status, Plan table)
+  + tests-manual/round15-checklist.md, tests-civil3d/round15-checklist.md
+  moved prompt-15.md -> docs/prompts/prompt-15.md (prompt-16.md stays at the root)
+Tests (test-all.bat): C# 348 passed; 43 JS suites ok. PASSED: 818 passed, 0 failed.
+  UI smoke (SA.Tests/e2e/ui-smoke.js on the test server): 14 passed, 0 failed.
+Checked on the test server: Browser tab with its 6 buttons; Settings > Browser folders list.
+Decisions / assumptions: design doc choices 22-24 (tab position, Remove folder = root of the palette
+  selection, Update = selected item or all, Settings list saved at once).
+Problems found:
+  - "Remove folder" is enabled when any folder inside a stored root is selected (it removes that root,
+    after a confirm that names it). Say if it should need the root row itself.
+  - The M2 concern stays: small window height -> small thumbnail grid in the default layout.
+Not done (needs you): commit / push (permission), both checklists, build-desktop.bat + desktop app check.
+Restart: C# changed -> close the viewer and run run-viewer.bat again (Ctrl+F5 is not enough);
+  desktop app: build-desktop.bat then run-drawer.bat.
+
+ROUND 15 SUMMARY
+  Milestones M0-M5 done, no stop, no commit. Final: 818 tests passed (C# 348, 43 JS suites), 0 failed.
+  Files to look at first: docs/browser.md, docs/prompts/prompt-15-design.md (sections 1, 3, 6).

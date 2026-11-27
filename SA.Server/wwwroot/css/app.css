@@ -729,3 +729,75 @@ header .proj .ro{background:var(--warn-soft);color:var(--warn);border-radius:4px
 .setup-row.bad{border-left-color:#c8692f}
 .setup-row.off{opacity:.65}
 .setup-row a{color:inherit;text-decoration:underline}
+
+/* ---------- Browser palette (round 15, js/browser.js): toolbar · tree (40 %) · path · thumbnail grid · hint ---------- */
+.br-pane{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;font-size:12.5px}
+.br-bar{display:flex;align-items:center;gap:4px;padding:4px 6px;border-bottom:1px solid var(--line);flex:none;min-width:0}
+.br-bar .br-tb{flex:none;width:26px;height:24px;padding:0;font-size:14px;line-height:1}
+.br-bar .br-q{flex:1 1 auto;min-width:60px;width:0;padding:2px 6px;font-size:12px}
+.br-tree{flex:0 0 40%;min-height:60px;overflow:auto;padding:3px 4px;border-bottom:1px solid var(--line)}
+.br-tree .tn{padding-top:2px;padding-bottom:2px}
+.br-tree .tn .nm{flex:1 1 auto;max-width:none}
+.br-tree .tn.br-root .nm{font-weight:600}
+.br-tree .tn.br-gone{opacity:.6}
+.br-tree .tn .meta{font-family:"IBM Plex Mono",monospace}
+.br-tree .ic.br-project{color:var(--accent)}
+.br-tree .ic.br-library,.br-tree .ic.br-shared{color:var(--ground)}
+.br-tree .ic.br-folder{font-size:11px}
+.br-note{padding:3px 6px;color:var(--muted);font-size:11.5px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-note.err{color:var(--warn);font-style:normal;white-space:normal}
+.br-path{flex:none;padding:3px 8px;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line);min-height:20px}
+.br-grid{flex:1 1 auto;min-height:0;overflow:auto;padding:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start}
+.br-grid.br-list{grid-template-columns:minmax(0,1fr)}
+.br-tile{border:1px solid var(--line);border-radius:5px;padding:4px;background:var(--paper);cursor:default;min-width:0;user-select:none}
+.br-tile:hover{border-color:var(--muted)}
+.br-tile[draggable="true"]{cursor:grab}
+.br-drop{outline:2px dashed var(--accent);outline-offset:-3px}
+.br-tile.on{border-color:var(--accent);background:var(--accent-soft)}
+.br-img{aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:3px;background:var(--panel)}
+.br-img img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.br-img.none{border:1px dashed var(--line);color:var(--muted);font-size:11px;background:transparent}
+.br-list .br-tile{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;align-items:center}
+.br-list .br-img{grid-row:1 / span 2;width:44px}
+.br-list .br-img.none{font-size:0}
+.br-name{font-size:11.5px;font-family:"IBM Plex Mono",monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}
+.br-list .br-name{margin-top:0}
+.br-where{font-size:10.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-empty{grid-column:1 / -1;color:var(--muted);font-size:12px;padding:8px 4px;line-height:1.5}
+.br-empty.err{color:var(--warn)}
+.br-empty button{margin-top:8px}
+.br-count{grid-column:1 / -1;color:var(--muted);font-size:11px;padding:0 2px 2px}
+.br-hint{flex:none;padding:4px 8px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);line-height:1.35}
+
+/* round 15: dockview draws floating palettes at z-index 999+ (--dv-overlay-z-index); the app's menus, tooltips and dialogs
+   must stay above them (a right-click menu or a dialog opened from a floated palette was hidden behind it). Same order as before. */
+.dropdown,.ctx{z-index:2030}
+.osmenu{z-index:2035}
+.rb-tip,.modal{z-index:2040}
+.chat-view{z-index:2100}
+/* round 15 M4: Save to library / Update from library dialogs */
+.br-save-path{border:1px solid var(--line);border-radius:4px;margin:2px 0 4px}
+.br-save-list{max-height:28vh}
+.br-upd{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0}
+.br-upd-h{font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-upd-b{font-size:12.5px;margin-top:4px}
+.br-upd .hint.err{color:var(--err)}
+.br-upd .hint.warn{color:var(--warn)}
+.br-diff-legend{font-size:11px;color:var(--muted);margin:4px 0 2px}
+.br-diff{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.45}
+.br-hunk{color:var(--muted);background:var(--panel);padding:1px 6px;border-top:1px solid var(--line)}
+.br-hunk:first-child{border-top:0}
+.br-dl{white-space:pre;padding:0 6px 0 0}
+.br-dl span{display:inline-block;width:18px;text-align:center;color:var(--muted);user-select:none}
+.br-dl.add{background:color-mix(in srgb,var(--ok) 16%,transparent)}
+.br-dl.add span{color:var(--ok)}
+.br-dl.del{background:color-mix(in srgb,var(--err) 14%,transparent)}
+.br-dl.del span{color:var(--err)}
+.br-diff-same{padding:6px;color:var(--muted)}
+/* round 15 M5: Settings › Browser folders */
+.br-set{display:flex;flex-direction:column;gap:4px;margin:2px 0 4px}
+.br-set-row{display:grid;grid-template-columns:minmax(90px,160px) minmax(0,1fr) auto;gap:8px;align-items:center}
+.br-set-row input{font-size:12px;padding:2px 6px}
+.br-set-path{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-set-path .warn{color:var(--warn)}
+.br-set .btns{justify-content:flex-start}

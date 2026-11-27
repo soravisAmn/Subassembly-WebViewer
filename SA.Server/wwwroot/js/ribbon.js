@@ -25,6 +25,9 @@ function ctxNow(){
     bar: state.bar, showCodes: !!state.showCodes, ve: +state.view.ve, edOpen: !!ed.open, tool: draw.tool, cmdRunning: !!cmd.name, annTool: ann.tool,
     canSaveDrawing: !!ei && canSaveDrawing(ei),
     pals: Dock ? DockLayout.PALETTES.filter(p => Dock.has(p.id)).map(p => p.id) : [],
+    // round 15: Browser commands (js/browser.js)
+    itemFile: !!(it && it.file), originCount: allItems().filter(i => i.origin).length,
+    brRoot: typeof Browser !== "undefined" && Browser ? Browser.selectedStoredRoot() : null,
     saveReason: !ei ? "" : !ei.spec ? t("ribbon.why.nothingDrawn") : t("ribbon.why.noBlock")
   };
 }

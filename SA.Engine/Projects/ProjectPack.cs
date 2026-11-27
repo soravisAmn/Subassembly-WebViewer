@@ -118,8 +118,9 @@ public static class ProjectPack
         {
             var d = Path.Combine(dir, sub);
             if (!Directory.Exists(d)) return;
+            var backup = Path.Combine(d, BrowserCopy.Backup);   // round 15: lib\.backup\ (old versions kept by Update from library) is never packed
             foreach (var f in Directory.GetFiles(d, "*", SearchOption.AllDirectories))
-                Add(ProjectPaths.ToRelative(dir, f)!, f);
+                if (!ProjectPaths.IsInside(backup, f)) Add(ProjectPaths.ToRelative(dir, f)!, f);
         }
         AddDir("lib");
         if (req.IncludeBuild) AddDir("build");

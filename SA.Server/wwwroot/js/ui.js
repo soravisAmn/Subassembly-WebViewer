@@ -222,6 +222,7 @@ function ctxItems(kind, id, extra){
       { label: CL("mod.move"), cmd: () => { if (!selHas("item", id)) setSel({ type:"item", item:id }); startCmd("move"); }, disabled: !!state.editing, note: CK("mod.move") },
       { label: CL("mod.copy"), cmd: () => { if (!selHas("item", id)) setSel({ type:"item", item:id }); startCmd("copy"); }, disabled: !!state.editing, note: CK("mod.copy") },
       { label: CL("item.mirror"), cmd: () => mirrorItem(id), disabled: !!state.editing },
+      ...(typeof Browser !== "undefined" && Browser ? [{ sep: true }, ...Browser.itemMenu(it)] : []),   // round 15: Save to / Update from library
       { sep: true },
       { label:tx("ui.removeFromTheAssembly"), cmd: () => removeItem(id), disabled: !!state.editing && !editingThis }
     ];
@@ -250,9 +251,10 @@ function ctxItems(kind, id, extra){
     { label: CL("view.fit"), cmd: fit, note: CK("view.fit") }
   ];
 }
-function openCtx(e, kind, id, extra){
+function openCtx(e, kind, id, extra){ openCtxList(e, ctxItems(kind, id, extra)); }
+// a right-click menu from a ready list ({ h } / { sep } / { label, note, cmd, disabled }); round 15: the Browser palette uses it too
+function openCtxList(e, list){
   const box = $("ctx");
-  const list = ctxItems(kind, id, extra);
   box.innerHTML = "";
   for (const m of list){
     if (m.sep){ box.appendChild(document.createElement("hr")); continue; }

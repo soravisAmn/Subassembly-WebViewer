@@ -71,7 +71,7 @@ const SaHost = (() => {
       copyDiagnostics: () => call("diagnostics", {}, 20000).then(v => v === true),
       openExternal: url => { post({ sa: "openExternal", url: str(url, 2048) }); }
     };
-    // the web fileDialog contract: open -> path · save -> path (ext added) · folder -> { dir, name } · cancel -> null.
+    // the web fileDialog contract: open -> path · save -> path (ext added) · folder -> { dir, name } · dir -> path · cancel -> null.
     // Native only when the host offers it; a failing bridge falls back to the web dialog (never a lost click).
     host.fileDialog = async o => {
       if (!host.nativeDialogs()) return web(o);
@@ -82,6 +82,7 @@ const SaHost = (() => {
           const name = o.name ? (ext && !o.name.toLowerCase().endsWith(ext) ? o.name + ext : o.name) : "";
           return await host.saveFile({ ...o, name });
         }
+        if (o.mode === "dir") return await host.pickFolder(o);   // round 15: an existing folder -> path
         if (o.mode === "folder"){
           const dir = await host.pickFolder(o);
           if (!dir) return null;

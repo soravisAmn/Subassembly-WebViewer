@@ -12,6 +12,7 @@ const DockLayout = (() => {
   const PALETTES = [
     { id: "tree",      title: "Workspace",  home: "left",   on: true },
     { id: "scenarios", title: "Scenarios",  home: "left2",  on: true },
+    { id: "browser",   title: "Browser",    home: "left",   on: true, needs: "browser" },   // round 15: tabbed with Workspace (Workspace stays in front)
     { id: "props",     title: "Properties", home: "right",  on: true },
     { id: "style",     title: "Style",      home: "right",  on: true },     // round 10: tabbed with Properties (Properties stays in front)
     { id: "chat",      title: "Chat",       home: "right",  on: true, needs: "ai" },     // round 11: tabbed with Properties (Properties stays in front)
@@ -76,6 +77,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
     else if (id === "style") renderStylePal(true);
     else if (id === "tree") renderTree();
     else if (id === "scenarios") renderScenarios();
+    else if (id === "browser"){ if (typeof Browser !== "undefined" && Browser) Browser.render(); }
     else if (id === "main") render();
   }
   function contentRenderer(id){
@@ -134,7 +136,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
     try{
       api.addPanel({ id: "main", component: "main", title: "Workspace" });
       fixMain();
-      for (const p of DockLayout.PALETTES) if (p.on && allowed(p.id)) add(p.id, (p.home === "bottom" && p.id !== "msg") || p.id === "style" || p.id === "chat");
+      for (const p of DockLayout.PALETTES) if (p.on && allowed(p.id)) add(p.id, (p.home === "bottom" && p.id !== "msg") || p.id === "style" || p.id === "chat" || p.id === "browser");
       if (typeof ed !== "undefined" && ed.open) add("code");
     } finally { quiet--; }
     api.getPanel("main").api.setActive();

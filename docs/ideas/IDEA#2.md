@@ -71,7 +71,9 @@
 - **Sketch polyline → แปลงเป็น point/link** (19 พ.ย.): วาดเส้นร่าง (aux) แล้วแปลงเป็นความหมาย (slopeLength / delta) พร้อมหน้าต่างทบทวน + ปุ่ม "ทำเป็น parameter"; รับ polyline จาก DXF/CAD ด้วย — แนะนำทำหลัง Browser เพราะใช้ร่วมกันได้
 - **ฉากหลังรูปใต้ workspace + วาดทับ** (27 พ.ย.): วางรูป CAD เป็น underlay (ตำแหน่ง/ขนาด/ความโปร่งใส) แล้วลาก polyline ทับตามรูปและแปลงเป็น point/link — แม่นกว่าให้ AI เดาจากรูป; ทำคู่กับ Sketch polyline เป็นรอบเดียว หลังเปลือก desktop (กระทบรูปแบบไฟล์โปรเจกต์ + Pack)
 - **AI วาด subassembly จากรูปที่แนบใน chat** (28 พ.ย.): ให้ AI สร้างเป็น proposal ลง workspace (user กด Save .cs ทีหลัง) · พึ่งรอบ 16 (Reference): ให้ MCP อ่านรูป + ค่า calibrate เพื่อได้สเกลจริง · ลองกับ chat ปัจจุบันก่อนเพื่อดูว่าขาดอะไร
-- **Annotate tab ปรับใหญ่** (28 พ.ย.): Dimension เป็นแบบอิสระเหมือน CAD (ไม่แยก vertical / horizontal / aligned, ทิศตามเมาส์) · รอรายการอื่นจากผู้ใช้ แล้วค่อยปรึกษาก่อนเขียน prompt
+- **Chat แสดง markdown สวย** (28 พ.ย.): คำตอบ AI ตอนนี้แสดงเป็นข้อความดิบ (ตาราง `| a | b |` ไม่เป็นตาราง) · ต้องเรนเดอร์ตาราง, หัวข้อ, ตัวหนา, โค้ด, รายการ อย่างปลอดภัย (ไม่เอา HTML ดิบจากโมเดล, ลิงก์เปิดนอกแอป) และทนต่อข้อความที่ยังมาไม่ครบตอน stream · งานเล็ก แยกรอบได้
+- **Offset chain + เหล็กเสริม** (28 พ.ย.): เลือกขอบ → offset เข้า/ออกทั้งชุดแบบ SketchUp, ค่า Cover เป็น parameter, ปรับรายเส้น (ระยะ, ยืดต้น/ปลาย δ ตามทิศเดิม), ต่อมุมเลือกได้ · เส้นเป็น link จริงมี code (เช่น Rebar) · เส้นประใช้ Style by code `linetype` ที่มีอยู่แล้ว · รอรูปตัวอย่างจากผู้ใช้ก่อนเขียน prompt
+- **Annotate tab ปรับใหญ่** (28 พ.ย.): Dimension เป็นแบบอิสระเหมือน CAD (ไม่แยก vertical / horizontal / aligned, ทิศตามเมาส์) · รวม panel Note + Dimension + Slope เป็น panel เดียว (ชื่อยังไม่ตั้ง) · Note / Dimension เป็น object เต็มตัว: เลือก, ย้าย, ขยาย (grip), ลบได้ · รอรายการอื่นจากผู้ใช้ แล้วค่อยปรึกษาก่อนเขียน prompt
 - วาดจากภาพ CAD ผ่าน MCP · SAC-style flowchart (`docs/prompts/prompt-flowchart-later.md`) · หน้าจอหลายภาษา (ข้อ 4.2)
 
 ---

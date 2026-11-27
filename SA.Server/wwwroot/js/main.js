@@ -43,14 +43,13 @@ document.addEventListener("keydown", e => {
   if (is("code.edit")){ e.preventDefault(); kc.run(); return; }
   // round 13: Ctrl+N = new window of the desktop shell (hidden elsewhere), also while typing in a field
   if (is("file.newWindow")){ e.preventDefault(); kc.run(); return; }
+  // round 16b: Ctrl+Shift+S = Save project as… (also while typing in a field, like Ctrl+S)
+  if (is("proj.saveAs")){ e.preventDefault(); kc.run(); return; }
+  // Ctrl+S = save what is modified (js/savekey.js): the drawing's .cs in Edit mode / the selected unsaved (●) item /
+  // the code panel, exactly as before round 16b, then the project file when it shows * (round 16b)
   if (mod && !e.shiftKey && !e.altKey && (e.key === "s" || e.key === "S")){
     e.preventDefault();
-    // Edit mode (ไม่ได้พิมพ์อยู่ในแถบโค้ดของไฟล์) = Save ส่วนที่วาดลง .cs
-    const inEd = ed.open && e.target.closest && e.target.closest("#ed");
-    if (state.editing && !(inEd && ed.kind !== "generated")) saveDrawing(editItem());
-    // outside Edit (round 10, user answer 7): the selected drawn item's .cs when it is unsaved (●) and no code editor has focus
-    else if (!state.editing && !inEd && selItem() && drawingDirty(selItem()) && canSaveDrawing(selItem())) saveDrawing(selItem());
-    else if (ed.open) saveNow();
+    saveKeyRun(e.target);
     return;
   }
   if (e.key === "Escape" && (!$("modal").hidden || !$("ctx").hidden || !$("dd-file").hidden || !$("osmenu").hidden)){ cancelDialog(); closeMenus(); return; }

@@ -60,10 +60,11 @@ const Commands = (() => {
       run: () => newProject() },
     { id: "proj.open", icon: "folder-open",
       run: () => openProject() },
-    { id: "proj.save", icon: "device-floppy",
+    // round 16b: Ctrl+S is handled in main.js (js/savekey.js: the .cs / code panel first, then the project), so no keys here
+    { id: "proj.save", icon: "device-floppy", shortcut: "Ctrl+S",
       enabled: c => c.readOnly ? tr("cmd.why.readOnly") : true,
       run: () => saveProject() },
-    { id: "proj.saveAs", icon: "file-arrow-right",
+    { id: "proj.saveAs", icon: "file-arrow-right", shortcut: "Ctrl+Shift+S", keys: ["ctrl+shift+s"],
       run: () => saveProjectAs() },
     { id: "proj.pack", icon: "file-zip",
       run: () => openPack() },
@@ -394,7 +395,7 @@ const Commands = (() => {
   // ---------- ? / F1 shortcut table: command rows take their key from the command, Thai text as before round 9 ----------
   // row: "id" | { ids: [...], text } (keys joined with " / ") | { id, text } | [key, text] (mouse / typing, not a command)
   const HELP = [
-    [tr("help.g.general"), [{ id: "undo", text: "Undo" }, { id: "redo", text: "Redo" }, { id: "finish.save", text: tr("help.saveCs") },
+    [tr("help.g.general"), [{ id: "undo", text: "Undo" }, { id: "redo", text: "Redo" }, { id: "finish.save", text: tr("help.saveCs") }, { id: "proj.saveAs", text: tr("help.saveAs") },
                 { id: "code.edit", text: tr("help.codeEdit") }, { id: "view.fit", text: tr("help.fit") }, { id: "surf.add", text: tr("help.surfAdd") },
                 { id: "file.newWindow", text: tr("help.newWindow") }, { id: "help.keys", text: tr("help.thisTable") }, ["Esc", tr("help.esc")]]],
     [tr("help.g.select"), [[tr("help.k.click"), tr("help.click")], [tr("help.k.dragRight"), tr("help.dragRight")], [tr("help.k.dragLeft"), tr("help.dragLeft")],

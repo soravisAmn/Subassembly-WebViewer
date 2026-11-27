@@ -12,3 +12,6 @@
 
 # git มองว่าเป็น binary อยู่แล้ว — คงไว้ตามเดิม ไม่แปลงบรรทัด
 link-API-Reference.txt -text
+
+# vendored library: kept byte-exact (its SHA-256 is in lib/markdown/VERSION)
+SA.Server/wwwroot/lib/markdown/markdown-it.min.js -text

@@ -148,6 +148,8 @@ public sealed class ClaudeCodeProvider : IAiProvider
             "A text attachment comes in parts: each result states the characters it holds, the total and the next offset. Never guess the unread part; call sa_attachment again with that offset when you need it.",
             "To create a subassembly from a picture: first say in a few lines what you read (points, slopes, visible dimensions, the scale you assume). If the picture shows no reference dimension, ask the user for one before proposing. Then propose, with the numbers that may change as named parameters. Never invent a scale silently.",
             "Answer in the language the user writes in; this replaces the sa-studio server's own note about the answer language. Keep answers short.",
+            // round 16b: the chat renders Markdown (js/mdrender.js); no raw HTML, no images
+            "Your replies are shown as Markdown (GitHub style). Use a table only for real tabular data and keep it narrow (few columns, short cells); otherwise write plain sentences or short lists. Raw HTML and images are not shown.",
             "The UI language of SA Drawing Studio is " + (uiLang == "th" ? "Thai" : "English") + ": the user sees the app's buttons and messages in that language, and the tool results you get are always English.",
         });
     }

@@ -271,7 +271,7 @@ function saveNow(){
   if (ed.kind === "memory") return download();
   if (ed.kind === "generated") return saveDrawing(selItem());
   ed.error = null;
-  save();
+  return save();                                  // round 16b: Ctrl+S waits for it (js/savekey.js)
 }
 function flushSave(){ if (ed.ready && ed.dirty && !ed.conflict) save(); }
 

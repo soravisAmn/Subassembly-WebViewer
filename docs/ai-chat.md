@@ -17,6 +17,18 @@ Design and the check of Anthropic's rules: [prompts/prompt-11-design.md](prompts
 - The conversation continues by Claude Code's own session (`--resume`). If that session is gone (another PC, Claude Code cleaned it up), the chat starts a new session once, with the last 6 messages as plain context, and shows a short note.
 - One conversation per tab and project: opening another project in the tab shows that project's chat.
 
+## Markdown in the answers (round 16b)
+
+- Claude's answers are shown as **Markdown**: tables (GitHub style, with alignment), headings (drawn small), **bold**, *italic*, ~~strike~~, inline code, code blocks, bullet / numbered / nested lists, quotes, rules, links. The user's own messages stay exactly as typed. Status lines, proposal chips, notes and dividers are unchanged.
+- **Code block:** language label + **Copy** (the code only). **Table:** **Copy table** above it (tab-separated text: pastes into Excel as cells); a table wider than the palette scrolls sideways inside its own box (the palette never widens).
+- **⋯ › Copy text** copies the message's raw text (the Markdown as Claude wrote it). The history file keeps the raw text: nothing about the stored format changed.
+- **Links** open in the default browser (desktop app: `saHost.openExternal`; browser: a new tab). The app page never navigates. Only `http:` / `https:` links are links; the tooltip shows the real address. Anything else stays text.
+- **Not shown:** raw HTML (shown as text), images (the alt text and the address as a link; nothing is downloaded), footnotes, math, task-list boxes.
+- **Limits:** an answer over 200 000 characters is shown as plain text with a note; a table over 200 rows or 30 columns is cut, with **Show raw text** (switches that message to its raw text; **Show formatted** switches back; not saved).
+- **Streaming:** the text is formatted again at most every ~100 ms while it arrives. A table appears once its separator line has arrived; an open code block shows as a code block; an unclosed `**` stays as typed until it closes. Only the message that changed is redrawn, so a selection in an earlier answer and the sideways scroll of a table stay.
+- Code: `js/mdrender.js` (`MdRender.render(text, { tr })`, pure, node-tested) with markdown-it 15.0.3 (`wwwroot/lib/markdown/`, `docs/third-party.md`); the DOM part (copy, links, raw view, incremental render) in `js/chat.js`. Security rules: `docs/security.md` "Chat output".
+- The system prompt tells Claude that answers are shown as Markdown and to keep tables narrow (`ClaudeCodeProvider.SystemPrompt`).
+
 ## Attachments (round 11b)
 
 - Attach images (PNG / JPEG / WebP) or text files (`.cs .txt .csv .json .md .dxf`) with the 📎 button, by pasting an image into the input, or by dropping files on the palette. At most 4 per message (5 MB each, 8 MB total; text ≤ 200 KB). Type is checked by content; PDF, DWG, SVG, GIF are refused with a reason.

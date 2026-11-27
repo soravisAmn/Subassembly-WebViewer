@@ -144,5 +144,21 @@ test("every chat.* text used by chat.js exists in the EN table", () => {
   for (const m of src.matchAll(/\bt\("(chat\.[\w.-]+)"/g)) ok(I18N.EN[m[1]] || m[1].endsWith("."), m[1]);   // "chat.err." + code is a prefix
 });
 
+console.log("\nround 16b: Markdown");
+test("index.html loads markdown-it and mdrender.js before chat.js; the library is vendored with its licence", () => {
+  const fs = require("fs"), path = require("path"), www = path.join(__dirname, "../../SA.Server/wwwroot");
+  const html = fs.readFileSync(path.join(www, "index.html"), "utf8");
+  const at = s => html.indexOf(`<script src="${s}"></script>`);
+  ok(at("lib/markdown/markdown-it.min.js") > 0 && at("js/mdrender.js") > at("lib/markdown/markdown-it.min.js") && at("js/chat.js") > at("js/mdrender.js"), "script order");
+  for (const f of ["markdown-it.min.js", "LICENSE", "VERSION"]) ok(fs.existsSync(path.join(www, "lib/markdown", f)), f);
+});
+test("only assistant text goes through MdRender; the user's text stays escaped plain text with its line breaks", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../SA.Server/wwwroot/js/chat.js"), "utf8");
+  const body = src.slice(src.indexOf("function bodyHtml"), src.indexOf("function msgHtml"));
+  ok(body.includes('if (m.role === "user") return `<p>${ChatCore.esc(m.text).replace(/\\n/g, "<br>")}</p>`;'), body.slice(0, 200));
+  ok(body.includes("MdRender.render(m.text, { tr: t })"), "assistant via MdRender");
+  ok(src.includes('if (ev.type === "text") renderSoon(); else render();'), "streamed text throttled");
+});
+
 console.log(`\n${passed} ผ่าน, ${failed} ไม่ผ่าน`);   // summary line read by test-all.js
 process.exitCode = failed ? 1 : 0;

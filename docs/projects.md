@@ -29,8 +29,8 @@ D:\test_cad\SA-Projects\SR03\     ← any folder, any drive; move / copy / zip i
 | Item | Does |
 |---|---|
 | **Open project…** | the web's own file dialog: path box (type / paste + Enter), drives / start folder / recent projects on the left, double-click opens |
-| **Save project** | writes the project file (version 3). The header and the tab title show `*` while there are unsaved project changes |
-| **Save project as…** | any folder + name. Paths to the `.cs` files are rewritten relative to the new place; the `.cs` files stay where they are |
+| **Save project** | writes the project file (version 3). The header and the tab title show `*` while there are unsaved project changes. **`Ctrl+S`** (round 16b) also saves it after the `.cs` / code panel step when it shows `*`; in a scratch project (no file yet) or a read-only tab it only shows a notice (`docs/screen.md` "Shortcut keys") |
+| **Save project as…** (`Ctrl+Shift+S`, round 16b) | any folder + name. Paths to the `.cs` files are rewritten relative to the new place; the `.cs` files stay where they are |
 | **New project…** | choose a parent folder + name → creates `name\name.assembly.json` and opens it (empty) |
 | Recent projects | the last 10 (this machine); missing ones greyed "หาไม่เจอ" |
 | **Pack project… (zip)** | see below |

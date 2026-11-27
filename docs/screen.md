@@ -81,7 +81,8 @@ No shortcut works while typing in a field / the code panel / a dialog. The web's
 | Key | Action |
 |---|---|
 | `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Undo / Redo |
-| `Ctrl+S` | Save (.cs) during Edit · outside Edit: the selected drawn item's `.cs` when it is unsaved (●) and the code panel has no focus · otherwise save the code panel |
+| `Ctrl+S` | Save what is modified (round 16b, `js/savekey.js`): first, as before, the `.cs` during Edit · outside Edit: the selected drawn item's `.cs` when it is unsaved (●) and the code panel has no focus · otherwise the code panel; **then the project file** when it shows `*` (not in a read-only tab, not in a scratch project: a short notice instead, no dialog). One banner names what was saved ("Saved: body.cs, SR03.assembly.json") or says "Nothing to save". Works in a text field and in the chat input too |
+| `Ctrl+Shift+S` | Save project as… (round 16b) |
 | `Ctrl+E` | Code panel |
 | `Ctrl+N` | New window (desktop app Subassembly Drawer only; hidden in a browser) |
 | `M` / `C` | Move / Copy |

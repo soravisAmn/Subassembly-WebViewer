@@ -83,12 +83,12 @@ static class EditionTests
         // ---------- desktop (default: no Edition anywhere) ----------
         using (var d = Host.Start(Array.Empty<string>()))
         {
-            test("desktop (default): /api/info says desktop, all features, version 0.16.0, product; old fields unchanged", () =>
+            test("desktop (default): /api/info says desktop, all features, version 0.16.1, product; old fields unchanged", () =>
             {
                 var i = d.Info();
                 Is(i.GetProperty("edition").GetString() == "desktop", "edition");
                 Is(Feats(i) == "True,True,True", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.16.0", "version " + i.GetProperty("appVersion"));
+                Is(i.GetProperty("appVersion").GetString() == "0.16.1", "version " + i.GetProperty("appVersion"));
                 Is(i.GetProperty("product").GetString() == SaStudio.ProductWeb, "product");
                 foreach (var k in new[] { "buildId", "folder", "project", "readOnly", "projectLost" }) Is(i.TryGetProperty(k, out _), "missing " + k);
             });
@@ -117,7 +117,7 @@ static class EditionTests
                 var i = w.Info();
                 Is(i.GetProperty("edition").GetString() == "web", "edition");
                 Is(Feats(i) == "False,False,False", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.16.0", "version");
+                Is(i.GetProperty("appVersion").GetString() == "0.16.1", "version");
             });
             test("web: /api/build/*, /api/ai/*, /mcp, /mcp-page are not mapped (404)", () =>
             {

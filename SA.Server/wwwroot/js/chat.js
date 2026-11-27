@@ -218,18 +218,29 @@ const Chat = typeof window === "undefined" || !Edition.on("ai") ? null : (() => 
     };
     el("chat-send").onclick = () => st.busy ? stop() : send();
     el("chat-text").addEventListener("keydown", e => {
-      e.stopPropagation();                                   // typing here never triggers drawing shortcuts
+      // typing here never triggers drawing shortcuts; round 16b: Ctrl+S / Ctrl+Shift+S still save (js/savekey.js)
+      if (!((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "s" || e.key === "S"))) e.stopPropagation();
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); if (!st.busy) send(); }
     });
     const list = el("chat-list");
     list.addEventListener("click", e => {
+      if (mdClick(e)) return;                                // round 16b: links, Copy, Copy table, Show raw text
       const b = e.target.closest(".chat-chip"); if (b){ openProposal(b.dataset.pid); return; }
+      const cp = e.target.closest(".chat-copy");            // ⋯ → Copy text: the raw text (Markdown as Claude wrote it)
+      if (cp){
+        const m = st.messages.find(x => x.id === cp.dataset.mid);
+        copyText(m ? m.text : "").then(ok => { cp.closest(".chat-menu-pop").hidden = true; flashBanner(ok ? t("chat.copied") : t("chat.copyFailed")); });
+        return;
+      }
       const th = e.target.closest(".chat-thumb"); if (th){ ChatAttach.view(th.dataset.aid, el("chat-text")); return; }
       const more = e.target.closest(".chat-more");   // ⋯ → a small menu with "Delete message"
       if (more){ const mm = more.nextElementSibling; mm.hidden = !mm.hidden; return; }
       const del = e.target.closest(".chat-del");
       if (del && !st.busy){ st = ChatCore.remove(st, del.dataset.mid); render(); save(); }
     });
+    // middle click / Ctrl+click on a link: same path (the app page never navigates, never opens a popup itself)
+    list.addEventListener("auxclick", e => { const a = e.target.closest(".chat-body a"); if (a){ e.preventDefault(); if (e.button === 1) openLink(a.getAttribute("href")); } });
+    list.addEventListener("dragstart", e => { if (e.target.closest && e.target.closest(".chat-body a")) e.preventDefault(); });
     list.addEventListener("scroll", () => { stuckBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 30; });
   }
 
@@ -264,23 +275,123 @@ const Chat = typeof window === "undefined" || !Edition.on("ai") ? null : (() => 
     el("chat-clear").disabled = st.busy || !st.messages.length;
   }
 
-  function render(){
-    if (!built) return;
-    const list = el("chat-list");
-    list.innerHTML = st.messages.length ? st.messages.map(m => m.role === "note" ? `
-      <div class="chat-divider">${ChatCore.esc(m.text)}${m.local ? "" : menu(m)}</div>` : `
-      <div class="chat-msg ${m.role}">
+  // round 16b: the assistant's text as Markdown (js/mdrender.js); cached per message so finished answers are not
+  // parsed again on every streamed chunk. "Show raw text" (a cut table) switches one message to its raw text (not saved).
+  const mdCache = new Map(), rawShown = new Set();
+  function bodyHtml(m){
+    if (m.role === "user") return `<p>${ChatCore.esc(m.text).replace(/\n/g, "<br>")}</p>`;
+    if (typeof MdRender === "undefined") return ChatCore.md(m.text);
+    if (rawShown.has(m.id)) return MdRender.raw(m.text)
+      + `<p class="md-note"><button type="button" class="ghost md-btn" data-md="formatted">${ChatCore.esc(t("chat.md.showFormatted"))}</button></p>`;
+    const c = mdCache.get(m.id);
+    if (c && c.text === m.text) return c.html;
+    const html = MdRender.render(m.text, { tr: t });
+    mdCache.set(m.id, { text: m.text, html });
+    return html;
+  }
+  function msgHtml(m){
+    return m.role === "note" ? `
+      <div class="chat-divider" data-mid="${ChatCore.esc(m.id)}">${ChatCore.esc(m.text)}${m.local ? "" : menu(m)}</div>` : `
+      <div class="chat-msg ${m.role}" data-mid="${ChatCore.esc(m.id)}">
         ${m.pending || m.local ? "" : menu(m)}
         ${m.note ? `<div class="chat-note">${ChatCore.esc(m.note)}</div>` : ""}
         ${m.tools.map(x => `<div class="chat-tool">${ChatCore.esc(ChatCore.toolText(t, x.name, x.summary))}</div>`).join("")}
-        ${m.text ? `<div class="chat-body">${m.role === "user" ? `<p>${ChatCore.esc(m.text).replace(/\n/g, "<br>")}</p>` : ChatCore.md(m.text)}</div>` : ""}
+        ${m.text ? `<div class="chat-body">${bodyHtml(m)}</div>` : ""}
         ${ChatAttach.messageHtml(m.attachments)}
         ${(m.proposals || []).map(chip).join("")}
         ${m.pending && !m.text && !m.error ? `<div class="chat-wait">${ChatCore.esc(t("chat.thinking"))}</div>` : ""}
         ${m.error ? `<div class="chat-err">${ChatCore.esc(errText(m.error))}</div>` : ""}
-      </div>`).join("") : `<div class="chat-empty">${ChatCore.esc(t("chat.empty"))}</div>`;
+      </div>`;
+  }
+
+  // round 16b: only the messages whose HTML changed are replaced, so a selection in a finished answer and the
+  // horizontal scroll of tables / code blocks survive a streamed chunk; a replaced message gets its scroll back
+  let nodes = new Map();                                     // message id -> { html, node }
+  function render(){
+    if (!built) return;
+    clearTimeout(textTimer); textTimer = null;
+    const list = el("chat-list");
+    if (!st.messages.length){
+      nodes = new Map(); mdCache.clear();
+      list.innerHTML = `<div class="chat-empty">${ChatCore.esc(t("chat.empty"))}</div>`;
+      renderButtons();
+      return;
+    }
+    const next = new Map(), order = [], moved = [];
+    for (const m of st.messages){
+      const html = msgHtml(m).trim();
+      let c = nodes.get(m.id);
+      if (!c || c.html !== html){
+        const tpl = document.createElement("template");
+        tpl.innerHTML = html;
+        const node = tpl.content.firstElementChild;
+        if (c) moved.push([scrollOf(c.node), node]);          // read while the old node is still in the page
+        c = { html, node };
+      }
+      next.set(m.id, c); order.push(c.node);
+    }
+    for (const id of mdCache.keys()) if (!next.has(id)) mdCache.delete(id);
+    const keep = new Set(order);
+    for (const ch of Array.from(list.children)) if (!keep.has(ch)) list.removeChild(ch);
+    order.forEach((n, i) => { if (list.children[i] !== n) list.insertBefore(n, list.children[i] || null); });
+    for (const [a, b] of moved) keepScroll(a, b);
+    nodes = next;
     if (stuckBottom) list.scrollTop = list.scrollHeight;
     renderButtons();
+  }
+  const SCROLLS = ".md-scroll, pre";
+  const scrollOf = node => Array.from(node.querySelectorAll(SCROLLS), x => x.scrollLeft);
+  function keepScroll(lefts, to){
+    const b = to.querySelectorAll(SCROLLS);
+    lefts.forEach((x, i) => { if (b[i] && x) b[i].scrollLeft = x; });
+  }
+  // streamed text: at most one render every ~100 ms (other events render at once)
+  let textTimer = null;
+  function renderSoon(){ if (!textTimer) textTimer = setTimeout(() => { textTimer = null; render(); }, 100); }
+
+  // ---- clipboard and links (desktop shell: saHost; browser: navigator.clipboard / a new tab) ----
+  async function copyText(text){
+    try{
+      if (typeof window !== "undefined" && window.saHost && window.saHost.copyText) return await window.saHost.copyText(text);
+      await navigator.clipboard.writeText(text);
+      return true;
+    }catch{ return false; }
+  }
+  function copied(btn, good){
+    if (!btn) return;
+    const was = btn.textContent;
+    btn.textContent = good ? t("chat.copied") : t("chat.copyFailed");
+    btn.disabled = true;
+    setTimeout(() => { btn.textContent = was; btn.disabled = false; }, 1200);
+  }
+  function openLink(href){
+    const url = typeof MdRender !== "undefined" ? MdRender.safeUrl(href) : null;
+    if (!url) return;
+    if (window.saHost && window.saHost.openExternal) window.saHost.openExternal(url);
+    else window.open(url, "_blank", "noopener");
+  }
+  // clicks on our Markdown controls; true = handled
+  function mdClick(e){
+    const a = e.target.closest("a[data-md='link'], .chat-body a");
+    if (a){ e.preventDefault(); openLink(a.getAttribute("href")); return true; }
+    const b = e.target.closest("[data-md]");
+    if (!b) return false;
+    const owner = b.closest("[data-mid]"), mid = owner ? owner.dataset.mid : null;
+    switch (b.dataset.md){
+      case "copy-code": {
+        const code = b.closest(".md-code").querySelector("pre code");
+        copyText(code ? code.textContent : "").then(ok => copied(b, ok));
+        return true;
+      }
+      case "copy-table": {
+        const rows = Array.from(b.closest(".md-table").querySelectorAll("tr")).map(r => Array.from(r.children).map(c => c.textContent));
+        copyText(MdRender.tableTsv(rows)).then(ok => copied(b, ok));
+        return true;
+      }
+      case "raw": if (mid){ rawShown.add(mid); render(); } return true;
+      case "formatted": if (mid){ rawShown.delete(mid); render(); } return true;
+    }
+    return false;
   }
 
   function renderTray(){
@@ -294,7 +405,9 @@ const Chat = typeof window === "undefined" || !Edition.on("ai") ? null : (() => 
 
   function menu(m){
     return `<span class="chat-menu"><button class="ghost chat-more" aria-label="${ChatCore.esc(t("chat.more"))}" title="${ChatCore.esc(t("chat.more"))}">⋯</button>`
-         + `<span class="chat-menu-pop" hidden><button class="chat-del" data-mid="${ChatCore.esc(m.id)}">${ChatCore.esc(t("chat.delete"))}</button></span></span>`;
+         + `<span class="chat-menu-pop" hidden>`
+         + (m.role !== "note" ? `<button class="chat-copy" data-mid="${ChatCore.esc(m.id)}">${ChatCore.esc(t("chat.copyText"))}</button>` : "")
+         + `<button class="chat-del" data-mid="${ChatCore.esc(m.id)}">${ChatCore.esc(t("chat.delete"))}</button></span></span>`;
   }
 
   // proposal chip: live status from the AI palette (js/proposal.js); gone = expired (proposals are not saved, round 6)
@@ -314,7 +427,10 @@ const Chat = typeof window === "undefined" || !Edition.on("ai") ? null : (() => 
 
   // known codes get an English line around Claude Code's own words; others show its words as they are
   const errText = e => I18N.EN["chat.err." + e.code] ? t("chat.err." + e.code, { text: e.text || "" }) : (e.text || e.code);
-  function dispatch(ev){ st = ChatCore.reduce(st, ev, new Date().toISOString()); render(); }
+  function dispatch(ev){
+    st = ChatCore.reduce(st, ev, new Date().toISOString());
+    if (ev.type === "text") renderSoon(); else render();     // round 16b: streamed text re-rendered at most every ~100 ms
+  }
 
   async function send(){
     const box = el("chat-text"), text = box.value.trim();

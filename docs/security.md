@@ -23,6 +23,17 @@ Code: `SA.Server/Security/ApiGuard.cs` (server), `api()` in `SA.Server/wwwroot/j
 - Server restarted while a tab is open → the tab's token is old → the first `/api` answer is 403 `tokenStale` → the status bar shows "The server was restarted. Reload the page (F5)." until the page is reloaded. The workspace lives in browser storage, so a reload loses nothing.
 - Text goes through `t()` of `js/i18n.js` (English, round 11 rule).
 
+## Chat output (round 16b)
+
+Claude's answer text is **untrusted data** (it can repeat anything from a file, an attachment or a web page it read).
+
+- markdown-it parses with `html: false`, `linkify: false`; `js/mdrender.js` builds the HTML **from the tokens with an allow-list**. Tags: `p br h1-h4 strong em del code pre ul ol li blockquote hr a table thead tbody tr th td`, plus our own `div` / `span` / `button` wrappers. Attributes: `href` / `title` / `rel` / `target` / `data-md` on links, `start` (integer) on `ol`, our own `class` names (`md-*`), `type` / `data-md` on our buttons. **Every text is escaped**; a token type the renderer does not know renders its text only. No DOM sanitizer is involved, so the rule is tested in node.
+- Never produced: `script`, `style` attributes or tags, `id`, event handlers, `img`, `iframe`, `svg`, `form`, `input`, a class taken from the text. The code-block language is escaped text, never a class.
+- Links: `http:` / `https:` with a host only (`MdRender.safeUrl`); `javascript:`, `data:`, `file:`, `vbscript:`, `mailto:`, relative and `//host` links stay text. A click (also middle click) is intercepted and checked again: desktop app `saHost.openExternal(url)`, browser `window.open(url, "_blank", "noopener")`; `rel="noopener noreferrer"`; the tooltip is the real URL. Links cannot be dragged out.
+- Images are never loaded (no request from model text): alt text + the address as a normal link.
+- Limits: 200 000 characters (plain text above), 200 rows / 30 columns per table, nesting depth 40.
+- Tests: `SA.Tests/js/mdrender.test.js` (attack list: script, handlers, iframe / svg, every bad scheme incl. mixed case, entities and tabs, images, HTML in link text, quotes in titles, style, anchors in table cells, reference links, emphasis / nesting / list / bracket bombs, 1 MB line, 500-row table; every streaming prefix).
+
 ## Desktop bridge (round 13)
 
 The desktop app **Subassembly Drawer** (`..\Subassembly-Drawer`) runs this server in its own process on `http://127.0.0.1:<port>` (5151, else random; IPv4 loopback only) and shows the page in WebView2. The page and the shell talk through `chrome.webview` messages (`js/host.js` on the page side, `SA.Desktop/Logic/HostMessages.cs` in the shell):

@@ -33,6 +33,8 @@ const ProjectV3 = (() => {
     // round 10 M3: annotations between two subassemblies (dims with refs { item, point }); written only when there is one
     const d = ws.display;
     if (d && typeof d === "object" && ["dims", "notes", "slopes"].some(k => Array.isArray(d[k]) && d[k].length)) c.display = d;
+    // round 16: image underlays (js/underlay.js); written only when there is one
+    if (Array.isArray(ws.underlays) && ws.underlays.length) c.underlays = ws.underlays;
     return c;
   }
   // v3 item -> workspace item. draftSpec is applied after the .cs spec is read (applyFileSpec)
@@ -150,7 +152,7 @@ async function toScratch(clear){
   if (clear){
     WS().assemblies = [newAssembly("Assembly 1")];
     WS().name = null; WS().path = null; WS().dir = null; WS().scenarios = []; WS().savedHash = null; resetScenarioState();
-    WS().styleFile = null; WS().styleDraft = null; delete WS().display; projMsgsClear();
+    WS().styleFile = null; WS().styleDraft = null; delete WS().display; delete WS().underlays; projMsgsClear();
     asmRes = {}; state.editing = null; persist();
   }
 }
@@ -182,6 +184,10 @@ async function loadOpened(r, quiet){
   WS().scenarios = c.scenarios || [];
   resetScenarioState();
   if (c.display && typeof c.display === "object") WS().display = c.display; else delete WS().display;   // cross-item annotations (M3)
+  const ul = typeof UnderlayModel !== "undefined" ? UnderlayModel.normalize(c.underlays) : [];   // round 16: image underlays
+  if (ul.length) WS().underlays = ul; else delete WS().underlays;
+  state.ulSel = null;
+  if (typeof Underlay !== "undefined" && Underlay) Underlay.reset();   // pictures are read again (a file may have changed or gone)
   projMsgsClear();
   loadProjContent({ ...c, assemblies: asmList }, ProjectV3.baseName(r.path));
   WS().styleFile = c.styleFile || null; WS().styleDraft = null;
@@ -329,7 +335,8 @@ function openSettings(){
 }
 
 // ---------- web file dialog ----------
-// o = { title, mode: "open" | "save" | "folder" | "dir", exts: [".assembly.json"], name, nameLabel, start }
+// o = { title, mode: "open" | "save" | "folder" | "dir", exts: [".assembly.json"], name, nameLabel, start, images }
+//   images (round 16, Reference › Attach): the server lists folders + image files only
 // open -> full path of a file · save -> folder + name (+ ext) · folder -> { dir, name } · dir -> an existing folder (round 15) · cancel -> null
 function fileDialog(o){
   return new Promise(resolve => {
@@ -340,7 +347,7 @@ function fileDialog(o){
       const top = div("fd-top", null, b);
       const up = btn("↑", () => { if (cur) go(parentOf(cur)); }, false, t("fd.up"));
       const pathIn = document.createElement("input"); pathIn.type = "text"; pathIn.className = "mono fd-pathin"; pathIn.placeholder = t("fd.pathPh");
-      pathIn.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const v = pathIn.value.trim(); if (/\.(assembly\.json|style\.json|cs)$/i.test(v) && o.mode === "open") finish(v); else go(v || null); } };
+      pathIn.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const v = pathIn.value.trim(); if ((o.images ? /\.(png|jpe?g|webp|bmp)$/i : /\.(assembly\.json|style\.json|cs)$/i).test(v) && o.mode === "open") finish(v); else go(v || null); } };
       top.append(up, pathIn);
       const wrap = div("fd", null, b);
       const side = div("fd-side", null, wrap), list = div("flist fd-list", null, wrap);
@@ -396,7 +403,7 @@ function fileDialog(o){
         }
       }
       async function go(p){
-        const r = await getJson("/api/fs/list" + (p ? "?path=" + encodeURIComponent(p) : ""));
+        const r = await getJson("/api/fs/list" + (p ? "?path=" + encodeURIComponent(p) : "") + (o.images && p ? "&images=1" : ""));
         if (!r || !r.ok){ note.textContent = r ? r.message : NO_SERVER; return; }
         note.textContent = "";
         cur = r.path; selected = null; entries = r.entries;
@@ -504,11 +511,12 @@ function missingStyleRow(b, m, list){
 // ---------- Pack project (M4) ----------
 // zip of the project file + referenced .cs (+ .png) + lib\ (+ build\ when ticked); outside files are copied in with
 // rewritten paths in the zip only. Unsaved drawings: Save (.cs) first, or pack them as drafts (they are in the project file).
-async function openPack(includeBuild, includeChat){
+// round 16: noUl = the underlay images are left out (the tick box is on by default)
+async function openPack(includeBuild, includeChat, noUl){
   if (!WS().path){ alert(t("pack.needSave")); return; }
   const post = body => fetch("/api/project/pack", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .then(x => x.json()).catch(() => ({ ok: false, message: NO_SERVER }));
-  const dry = await post({ content: projContentV3(), dryRun: true, includeBuild: !!includeBuild, includeChat: !!includeChat });
+  const dry = await post({ content: projContentV3(), dryRun: true, includeBuild: !!includeBuild, includeChat: !!includeChat, includeUnderlays: !noUl });
   if (!dry.ok){ alert(dry.message); return; }
   const unsaved = allItems().filter(it => it.spec && (it.file ? drawingDirty(it) : true));
   openDialog("Pack project — " + projBaseName(), b => {
@@ -524,7 +532,7 @@ async function openPack(includeBuild, includeChat){
     for (const m of dry.missing) div("pk-miss", t("pack.missing", { v1: esc(m) }), list);
     const bRow = div("row wide-row", t("pack.includeBuild"), b);
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!includeBuild;
-    cb.onchange = () => openPack(cb.checked, includeChat);
+    cb.onchange = () => openPack(cb.checked, includeChat, noUl);
     bRow.appendChild(cb);
     // round 11 M4: the AI chat history is left out unless ticked (English text through t())
     if (dry.chatLeftOut || includeChat){
@@ -532,22 +540,30 @@ async function openPack(includeBuild, includeChat){
       const cRow = div("row wide-row", `<label>${esc(t("pack.includeChat", { file: files }))}</label>`, b);
       cRow.title = t("pack.includeChatTip");
       const cc = document.createElement("input"); cc.type = "checkbox"; cc.checked = !!includeChat;
-      cc.onchange = () => openPack(includeBuild, cc.checked);
+      cc.onchange = () => openPack(includeBuild, cc.checked, noUl);
       cRow.appendChild(cc);
+    }
+    if (dry.underlays){
+      const mb = (dry.underlayBytes / 1048576).toFixed(1) + " MB";
+      const uRow = div("row wide-row", `<label>${esc(t("pack.includeUnderlays", { n: dry.underlays, size: mb }))}</label>`, b);
+      uRow.title = t("pack.includeUnderlaysTip");
+      const uc = document.createElement("input"); uc.type = "checkbox"; uc.checked = !noUl;
+      uc.onchange = () => openPack(includeBuild, includeChat, !uc.checked);
+      uRow.appendChild(uc);
     }
     if (unsaved.length){
       const w = div("hint pk-warn", t("pack.unsaved", { n: unsaved.length, v2: esc(unsaved.map(itemLabel).join(", ")) }), b);
       w.appendChild(btn(t("pack.saveAll"), async () => {
         closeDialog();
         for (const it of unsaved) if (canSaveDrawing(it)) await saveDrawing(it);
-        openPack(includeBuild, includeChat);
+        openPack(includeBuild, includeChat, noUl);
       }));
     }
     div("btns", null, b).append(btn("Pack…", async () => {
       const start = WS().dir.replace(/[\\/][^\\/]+$/, "");
       const out = await SaHost.fileDialog({ title: t("pack.saveTitle"), mode: "save", exts: [".zip"], name: dry.defaultName.replace(/\.zip$/i, ""), start, nameLabel: t("pack.zipName") });
-      if (!out){ openPack(includeBuild, includeChat); return; }
-      const r = await post({ content: projContentV3(), out, includeBuild: !!includeBuild, includeChat: !!includeChat });
+      if (!out){ openPack(includeBuild, includeChat, noUl); return; }
+      const r = await post({ content: projContentV3(), out, includeBuild: !!includeBuild, includeChat: !!includeChat, includeUnderlays: !noUl });
       if (!r.ok){ alert(r.message); return; }
       setStatus("ok", t("pack.done", { zip: r.zip, v2: (r.bytes / 1024).toFixed(0), n: r.entries.length, v4: r.drafts ? t("pack.doneDrafts", { drafts: r.drafts }) : "" }));
       alert(t("pack.alert", { zip: r.zip, n: r.entries.length, v3: r.outside.length ? t("pack.alertOutside", { n: r.outside.length }) : "", v4: r.missing.length ? t("pack.alertMissing", { n: r.missing.length }) : "" }));

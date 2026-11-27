@@ -57,6 +57,8 @@ document.addEventListener("keydown", e => {
   // F11 = Object snap tracking (แบบ AutoCAD) — กันเบราว์เซอร์เข้าเต็มจอ (ถ้าเบราว์เซอร์ยอม)
   if (is("bar.track") && !e.target.closest("#ed")){ e.preventDefault(); kc.run(); return; }
   if (["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName) || e.target.closest("#ed") || !$("modal").hidden) return;
+  // round 16: Reference commands (Calibrate picking, Move / Scale / Rotate image) take Esc / Tab / digits first (js/underlaypal.js)
+  if (typeof Underlay !== "undefined" && Underlay && Underlay.key(e)) return;
   const k = e.key.toLowerCase(), editing = !!state.editing;
   // Space ค้าง + ลากปุ่มซ้าย = pan (กันหน้าเลื่อน / กดปุ่มที่ focus อยู่)
   if (e.key === " "){ e.preventDefault(); if (!e.repeat) setSpace(true); return; }
@@ -67,6 +69,8 @@ document.addEventListener("keydown", e => {
   // Undo / Redo ทุกการกระทำ: Ctrl+Z · Ctrl+Y / Ctrl+Shift+Z (ในช่องพิมพ์ / แถบโค้ด = undo ของช่องนั้นเอง)
   if (is("undo") || is("redo")){ e.preventDefault(); kc.run(); return; }
   // คลิปบอร์ด (ในช่องพิมพ์ / แถบโค้ด = copy ข้อความปกติ เพราะ return ไปก่อนแล้ว)
+  // round 16: drawing clipboard empty = leave Ctrl+V to the browser, so its paste event can bring an image (js/underlaypal.js)
+  if (is("clip.paste") && !clip && !cmd.name && Edition.on("underlay")) return;
   if (is("clip.copy") || is("clip.cut") || is("clip.paste")){ e.preventDefault(); kc.run(); return; }
   // Move / Copy / Paste: Tab = snap ตัวถัดไป / พิมพ์ระยะ · พิมพ์ตัวเลข = พิมพ์ระยะ · Enter = จบการเลือก / จบ Copy
   if (cmdPlacing() && e.key === "Tab"){ e.preventDefault(); if (!cycleSnap()) openCmdTyping(); return; }

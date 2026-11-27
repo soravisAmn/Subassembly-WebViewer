@@ -47,7 +47,7 @@ const errors = [];
     await ev(`document.querySelector('.rb-tab[data-tab="${t}"]').click()`); await sleep(150);
     check(`tab ${t} switches`, await ev(`!document.querySelector('[data-page="${t}"]').hidden && document.querySelector('.rb-tab[data-tab="${t}"]').classList.contains("cur")`));
   }
-  check("contextual tabs hidden outside Edit", (await ev(tabs)) === "home,view,annotate,output,browser,ai*");
+  check("contextual tabs hidden outside Edit", (await ev(tabs)) === "home,view,annotate,reference,output,browser,ai*");
   if (!(await ev(`allItems().length`)) && (await ev(`fetch("/api/files").then(r => r.json()).then(i => i.files.some(f => f.name === "pavement-assembly.cs"))`))){
     await ev(`loadSpecFromFile(addItem({ file: "pavement-assembly.cs" }, asms()[0] || null))`); await sleep(3000);
   }
@@ -55,7 +55,7 @@ const errors = [];
     await ev(`setSel({ type: "item", item: allItems()[0].id })`);
     await ev(`document.querySelector('.rb-tab[data-tab="home"]').click()`);
     await ev(`document.querySelector('[data-page="home"] [data-cmd="edit.enter"]').click()`); await sleep(400);
-    check("Home › Edit shows Draw / Modify / Logic and switches to Draw", (await ev(tabs)) === "home,view,annotate,output,browser,ai,draw*,modify,logic", await ev(tabs));
+    check("Home › Edit shows Draw / Modify / Logic and switches to Draw", (await ev(tabs)) === "home,view,annotate,reference,output,browser,ai,draw*,modify,logic", await ev(tabs));
     await ev(`document.querySelector('[data-page="draw"] [data-cmd="draw.point"]').click()`);
     check("Draw › Point starts the tool", (await ev(`draw.tool`)) === "point");
     await ev(`document.querySelector('[data-page="draw"] [data-cmd="finish.exit"]').click()`); await sleep(300);

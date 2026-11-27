@@ -801,3 +801,65 @@ header .proj .ro{background:var(--warn-soft);color:var(--warn);border-radius:4px
 .br-set-path{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .br-set-path .warn{color:var(--warn)}
 .br-set .btns{justify-content:flex-start}
+
+/* round 16: image underlays (js/underlaypal.js). svg#underlay sits under svg#view inside #main (own stacking context), with its
+   own paper rectangle so "Make white transparent" (mix-blend-mode) blends with the paper; it never takes pointer events */
+#main{isolation:isolate}
+svg#underlay{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:block}
+svg#underlay *{pointer-events:none}
+.ul-paper{fill:var(--paper)}
+.ul-miss,.ul-load{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4}
+.ul-load{stroke-opacity:.35}
+.ul-miss-lbl{fill:var(--warn);font:12px "IBM Plex Mono",monospace}
+.ul-pane{display:flex;flex-direction:column;gap:6px;height:100%;min-height:0;overflow:auto;padding:6px 8px;font-size:12.5px}
+.ul-bar{display:flex;gap:6px;flex-wrap:wrap}
+.ul-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:4px;min-height:28px}
+.ul-row{display:flex;align-items:center;gap:4px;padding:2px 4px;cursor:default;border-bottom:1px solid var(--line)}
+.ul-row:last-child{border-bottom:0}
+.ul-row.on{background:var(--accent-soft)}
+.ul-row.miss .ul-name{color:var(--warn)}
+.ul-ic{padding:2px;width:24px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-color:transparent;background:none}
+.ul-ic svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ul-ic.on{color:var(--warn)}
+.ul-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ul-op{color:var(--muted);font:11.5px "IBM Plex Mono",monospace}
+.ul-warn{color:var(--warn)}
+.ul-loc{padding:1px 6px;font-size:11.5px}
+.ul-empty{padding:4px 2px}
+.ul-det{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:6px}
+.ul-dname small{color:var(--muted);overflow-wrap:anywhere}
+.ul-stale{color:var(--warn)}
+.ul-oprow{display:flex;align-items:center;gap:6px}
+.ul-oprow input[type=range]{flex:1;min-width:60px}
+.ul-oprow .ul-opn{width:58px}
+.ul-chk{display:flex;align-items:center;gap:6px}
+.ul-chk input{width:auto}
+.ul-btns{display:flex;flex-wrap:wrap;gap:4px}
+.ul-btns button{padding:3px 7px}
+/* round 16 M3: Calibrate section and the overlay of Reference commands (drawn in svg#view, never clickable) */
+.ul-ov,.ul-ov *{pointer-events:none}
+.ul-outline{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:5 4}
+.ul-corner{fill:var(--paper);stroke:var(--accent);stroke-width:1.5}
+.ul-x{stroke:var(--hot);stroke-width:2;fill:none}
+.ul-x.bad,.ul-x-lbl.bad{stroke:var(--err);fill:var(--err)}
+.ul-x-lbl{fill:var(--hot);font:12px "IBM Plex Mono",monospace;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.ul-real{fill:none;stroke:var(--ok);stroke-width:1.5}
+.ul-snap{fill:none;stroke:var(--hot);stroke-width:2}
+.ul-base{fill:var(--hot)}
+.ul-rub{stroke:var(--hot);stroke-width:1.2;stroke-dasharray:4 3}
+.ul-rub.ref{stroke:var(--muted)}
+.ul-cal{display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:6px}
+.ul-modes{display:flex;flex-wrap:wrap;gap:4px 12px}
+.ul-ctab{width:100%;border-collapse:collapse}
+.ul-ctab td{vertical-align:top;padding:3px 3px}
+.ul-ctab tr.pk{background:var(--accent-soft)}
+.ul-ctab label{display:flex;align-items:center;gap:4px;margin-bottom:2px}
+.ul-ctab input:not([type=checkbox]){width:90px}
+.ul-ctab input.bad{border-color:var(--err)}
+.ul-ctab button{padding:1px 6px;font-size:11.5px;margin-top:2px}
+.ul-ctab button.on{border-color:var(--accent);color:var(--accent)}
+.ul-px{font-size:11.5px;white-space:nowrap}
+.ul-err{font-size:11.5px;white-space:nowrap}
+.ul-err.bad{color:var(--err);font-weight:600}
+.ul-rel{font-size:11.5px}
+.ul-res .hint{line-height:1.5}

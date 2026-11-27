@@ -145,6 +145,8 @@ public static class ProjectFile
             if (it.ContainsKey("origin") && !BrowserCopy.ValidOrigin(it["origin"])) { it.Remove("origin"); r.Changed = true; }
             if (draft != null && !ReferenceEquals(draft, it["draft"])) { it["draft"] = draft; r.Changed = true; }
         }
+        // round 16: underlay ids present and unique (a missing image is shown by the page, never listed as missing here)
+        if (Underlay.Normalize(v3)) r.Changed = true;
         // the style file is not an item: a missing one is listed (kind "style") but never blocks opening — automatic colours then
         if (Str(v3["styleFile"]) is { } sf && (ProjectPaths.Entry(dir, sf) is not { } sp || !File.Exists(sp)))
             r.Missing.Add(new("", null, sf, "style"));
@@ -186,6 +188,7 @@ public static class ProjectFile
             if (Str(c["chatFile"]) is not { } cf || Path.IsPathRooted(cf) || cf.Contains(':') || !cf.EndsWith(ChatExt, StringComparison.OrdinalIgnoreCase))
                 return "chatFile must be a relative path of a *.chat.json file";
         }
+        if (Underlay.Validate(c) is { } uerr) return uerr;   // round 16
         foreach (var it in Items(c))
         {
             if (Str(it["file"]) is { } f && (Path.IsPathRooted(f) || f.Contains(':'))) return $"file paths must be relative: {f}";
@@ -214,10 +217,12 @@ public static class ProjectFile
             styleRel = ProjectPaths.ToRelative(newDir, sfull, sep);
             if (styleRel == null) bad.Add(sf);
         }
+        bad.AddRange(Underlay.Rebase(c, oldDir, newDir, sep, apply: false));   // round 16: underlay images follow like .cs files
         if (bad.Count == 0)
         {
             foreach (var (it, rel) in map) it["file"] = rel;
             if (styleRel != null) c["styleFile"] = styleRel;
+            Underlay.Rebase(c, oldDir, newDir, sep);
         }
         return bad;
     }
@@ -228,6 +233,7 @@ public static class ProjectFile
         var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in Files(c)) if (ProjectPaths.Entry(dir, f) is { } full) set.Add(full);
         if (StylePath(c, dir) is { } style) set.Add(style);
+        foreach (var full in Underlay.Paths(c, dir).Values) set.Add(full);   // round 16: images the project names (outside the folder too)
         return set;
     }
 }

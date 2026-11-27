@@ -16,6 +16,7 @@ const DockLayout = (() => {
     { id: "props",     title: "Properties", home: "right",  on: true },
     { id: "style",     title: "Style",      home: "right",  on: true },     // round 10: tabbed with Properties (Properties stays in front)
     { id: "chat",      title: "Chat",       home: "right",  on: true, needs: "ai" },     // round 11: tabbed with Properties (Properties stays in front)
+    { id: "underlay",  title: "Underlays",  home: "right",  on: false, needs: "underlay" },   // round 16: opens by itself on the first Attach / Paste
     { id: "code",      title: "Code",       home: "right",  on: false },    // opened by Ctrl+E
     { id: "msg",       title: "Messages",   home: "bottom", on: true },
     { id: "log",       title: "Log",        home: "bottom", on: true },
@@ -78,6 +79,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
     else if (id === "tree") renderTree();
     else if (id === "scenarios") renderScenarios();
     else if (id === "browser"){ if (typeof Browser !== "undefined" && Browser) Browser.render(); }
+    else if (id === "underlay"){ if (typeof Underlay !== "undefined" && Underlay) Underlay.renderList(true); }
     else if (id === "main") render();
   }
   function contentRenderer(id){

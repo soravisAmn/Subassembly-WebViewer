@@ -39,7 +39,18 @@ const Commands = (() => {
     // round 10 M3: note (text lines), note with leader (arrow to a point), point names (P1 beside a point)
     note: "<path d=\"M6 6H22M6 11H22M6 16H16\"/>",
     noteL: "<path d=\"M12 6H25M12 11H22\"/><path d=\"M11 9L4 18\"/><path d=\"M4 18L5 13.8L7.6 15.8Z\" class=\"fill\"/>",
-    ptnames: "<path d=\"M3 13H8V18H3Z\" class=\"fill\"/><text x=\"10\" y=\"11\">P1</text>"
+    ptnames: "<path d=\"M3 13H8V18H3Z\" class=\"fill\"/><text x=\"10\" y=\"11\">P1</text>",
+    // Reference tab (round 16): image underlays
+    refAttach: "<path d=\"M4 4H20V18H4Z\" class=\"tint\"/><path d=\"M4 15L9 10L13 14L16 11L20 15\"/><circle cx=\"15\" cy=\"7.5\" r=\"1.5\" class=\"fill\"/><path d=\"M23 8V16M19 12H27\" class=\"warm\"/>",
+    refCal: "<path d=\"M3 3H25V19H3Z\" class=\"tint\"/><path d=\"M6 15H10M8 13V17M18 5H22M20 3V7\" class=\"warm\"/><path d=\"M8 15L20 5\" stroke-dasharray=\"2 2\"/>",
+    refScale: "<path d=\"M3 9H13V19H3Z\"/><path d=\"M3 3H25V19\" stroke-dasharray=\"2 2\"/><path d=\"M13 9L22 4M22 4H18M22 4V8\" class=\"warm\"/>",
+    refRot90cw: "<path d=\"M6 6H14V18H6Z\" class=\"tint\"/><path d=\"M17 6A8 8 0 0 1 24 13M24 13L21 12M24 13L25 10\" class=\"warm\"/><text x=\"16\" y=\"21\">90</text>",
+    refRot90ccw: "<path d=\"M14 6H22V18H14Z\" class=\"tint\"/><path d=\"M11 6A8 8 0 0 0 4 13M4 13L7 12M4 13L3 10\" class=\"warm\"/><text x=\"2\" y=\"21\">90</text>",
+    refRot180: "<path d=\"M9 5H19V17H9Z\" class=\"tint\"/><path d=\"M5 9A9 9 0 0 1 23 9M23 9L20 8M23 9L24 6\" class=\"warm\"/><text x=\"8\" y=\"15\">180</text>",
+    refShow: "<path d=\"M2 11C6 4 22 4 26 11C22 18 6 18 2 11Z\"/><circle cx=\"14\" cy=\"11\" r=\"3\" class=\"fill\"/>",
+    refLock: "<path d=\"M8 10H20V20H8Z\" class=\"tint\"/><path d=\"M10 10V7A4 4 0 0 1 18 7V10\"/>",
+    refWhite: "<path d=\"M4 4H24V18H4Z\" stroke-dasharray=\"2 2\"/><path d=\"M7 15L12 8L16 13L21 6\" class=\"warm\"/>",
+    refLocate: "<path d=\"M3 4H15V17H3Z\" stroke-dasharray=\"2 2\"/><circle cx=\"18\" cy=\"11\" r=\"4.5\"/><path d=\"M21.5 14.5L25 18\"/>"
   };
   const IN_EDIT = tr("cmd.why.leaveEdit");
 
@@ -192,9 +203,33 @@ const Commands = (() => {
     { id: "browser.update", icon: "download", needs: "browser",
       enabled: c => c.editing ? IN_EDIT : c.originCount ? true : tr("cmd.why.noOrigin"),
       run: () => { const it = selItem(); Browser.update(it && it.origin ? [it.id] : null); } },
+    // ---------- Reference (round 16, js/underlaypal.js; feature "underlay" — on in both editions) ----------
+    //   c.ulSel = the image selected in the Underlays list (null = none) · c.ulLocked / c.ulVisible / c.ulWhite of that image
+    ...(() => {
+      const NEED = c => c.ulSel ? true : tr("cmd.why.pickImage");
+      const GEO = c => !c.ulSel ? tr("cmd.why.pickImage") : c.ulLocked ? tr("cmd.why.imageLocked") : true;
+      const RO = c => c.readOnly ? tr("cmd.why.readOnly") : true;
+      return [
+        { id: "ref.attach", svg: TOOL_SVG.refAttach, enabled: RO, run: () => Underlay.attach() },
+        { id: "ref.paste", icon: "clipboard", enabled: RO, run: () => Underlay.pasteButton() },
+        { id: "ref.calibrate", svg: TOOL_SVG.refCal, enabled: GEO, active: c => !!c.ulCal, run: () => Underlay.calibrate() },
+        { id: "ref.move", icon: "arrows-move", enabled: GEO, active: c => c.ulTool === "move", run: () => Underlay.startTool("move") },
+        { id: "ref.scale", svg: TOOL_SVG.refScale, enabled: GEO, active: c => c.ulTool === "scale", run: () => Underlay.startTool("scale") },
+        { id: "ref.rotate", icon: "rotate-clockwise", enabled: GEO, active: c => c.ulTool === "rotate", run: () => Underlay.startTool("rotate") },
+        { id: "ref.rot90cw", svg: TOOL_SVG.refRot90cw, enabled: GEO, run: () => Underlay.rotateQuarter(-90) },
+        { id: "ref.rot90ccw", svg: TOOL_SVG.refRot90ccw, enabled: GEO, run: () => Underlay.rotateQuarter(90) },
+        { id: "ref.rot180", svg: TOOL_SVG.refRot180, enabled: GEO, run: () => Underlay.rotateQuarter(180) },
+        { id: "ref.show", svg: TOOL_SVG.refShow, enabled: NEED, active: c => !!c.ulSel && c.ulVisible, run: () => Underlay.setVisible() },
+        { id: "ref.lock", svg: TOOL_SVG.refLock, enabled: NEED, active: c => !!c.ulLocked, run: () => Underlay.setLocked() },
+        { id: "ref.white", svg: TOOL_SVG.refWhite, enabled: NEED, active: c => !!c.ulWhite, run: () => Underlay.setWhite() },
+        { id: "ref.zoom", icon: "zoom-in-area", enabled: NEED, run: () => Underlay.zoomTo() },
+        { id: "ref.locate", svg: TOOL_SVG.refLocate, enabled: c => c.readOnly ? tr("cmd.why.readOnly") : NEED(c), run: () => Underlay.locate() },
+        { id: "ref.remove", icon: "trash", enabled: NEED, run: () => Underlay.remove() }
+      ].map(x => ({ ...x, needs: "underlay" }));
+    })(),
     // View › Palettes: one toggle per palette (js/dock.js) + Reset layout
     ...[["tree"], ["scenarios"], ["props"], ["style"], ["code"], ["msg"], ["log"],
-        ["pts"], ["logic"], ["ai", "mcp"], ["chat", "ai"], ["browser", "browser"]].map(([p, needs]) => ({ id: "pal." + p,
+        ["pts"], ["logic"], ["ai", "mcp"], ["chat", "ai"], ["browser", "browser"], ["underlay", "underlay"]].map(([p, needs]) => ({ id: "pal." + p,
       ...(needs ? { needs } : {}),
       active: c => (c.pals || []).includes(p),
       run: () => Dock.toggle(p) })),
@@ -282,12 +317,19 @@ const Commands = (() => {
       { title: "VE", items: [["view.ve1", "s"], ["view.ve2", "s"], ["view.ve5", "s"]] },
       { title: "Scenario", items: [{ widget: "scenario" }] },
       { title: "Palettes", items: [["pal.tree", "s"], ["pal.scenarios", "s"], ["pal.props", "s"], ["pal.style", "s"], ["pal.code", "s"], ["pal.msg", "s"], ["pal.log", "s"],
-                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.browser", "s"], ["pal.reset", "s"]] }] },
+                                   ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.browser", "s"], ["pal.underlay", "s"], ["pal.reset", "s"]] }] },
     { id: "annotate", label: "Annotate", panels: [
       { title: "Note", items: ["annot.note", ["annot.noteL", "s"]] },
       { title: "Dimension", items: ["annot.dimH", ["annot.dimV", "s"], ["annot.dimA", "s"]] },
       { title: "Slope", items: ["annot.slope"] },
       { title: "Style", items: [["pal.style", "s", tr("cmd.pal.style.short")], ["style.fromColours", "s"], ["style.open", "s"]] }] },
+    // round 16: Reference tab (image underlays; ids ref.* so a command can move to another tab by editing this table)
+    { id: "reference", label: "Reference", panels: [
+      { title: "Add", items: ["ref.attach", ["ref.paste", "s"], ["pal.underlay", "s"]] },
+      { title: "Pin", items: ["ref.calibrate"] },
+      { title: "Adjust", items: [["ref.move", "s"], ["ref.scale", "s"], ["ref.rotate", "s"], ["ref.rot90cw", "s"], ["ref.rot90ccw", "s"], ["ref.rot180", "s"]] },
+      { title: "Display", items: [["ref.show", "s"], ["ref.lock", "s"], ["ref.white", "s"], { widget: "refopacity", needs: "underlay" }, ["ref.zoom", "s"]] },
+      { title: "Manage", items: [["ref.locate", "s"], ["ref.remove", "s"]] }] },
     { id: "output", label: "Output", panels: [
       { title: "Build", items: ["build"] },
       { title: "Code", items: ["code.edit", ["code.generated", "s"]] },

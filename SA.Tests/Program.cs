@@ -119,6 +119,7 @@ McpTests.Run(Test);
 SecurityTests.Run(Test);
 EditionTests.Run(Test);
 BrowserTests.Run(Test);
+UnderlayTests.Run(Test);
 AiTests.Run(Test);
 ChatHistoryTests.Run(Test);
 ChatFilesTests.Run(Test);

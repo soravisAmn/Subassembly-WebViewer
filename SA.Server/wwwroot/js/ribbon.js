@@ -28,6 +28,12 @@ function ctxNow(){
     // round 15: Browser commands (js/browser.js)
     itemFile: !!(it && it.file), originCount: allItems().filter(i => i.origin).length,
     brRoot: typeof Browser !== "undefined" && Browser ? Browser.selectedStoredRoot() : null,
+    // round 16: Reference commands (js/underlaypal.js)
+    ...(() => {
+      const U = typeof Underlay !== "undefined" && Underlay, u = U ? U.get(U.selId()) : null;
+      return { ulSel: u ? u.id : null, ulLocked: !!(u && u.locked), ulVisible: !!(u && u.visible), ulWhite: !!(u && u.whiteTransparent),
+               ulTool: U && U.tool ? U.tool.name : null, ulCal: !!(U && U.cal) };
+    })(),
     saveReason: !ei ? "" : !ei.spec ? t("ribbon.why.nothingDrawn") : t("ribbon.why.noBlock")
   };
 }
@@ -83,6 +89,15 @@ function ribbonWidget(w){
     l.appendChild(s); return l;
   }
   if (w === "aistatus"){ const s = document.createElement("span"); s.className = "rb-status"; s.id = "rb-ai-status"; return s; }
+  // round 16: opacity of the selected underlay (live while dragging, one undo step on release)
+  if (w === "refopacity"){
+    const l = document.createElement("label"); l.className = "rb-sc rb-op";
+    l.innerHTML = `<span class="rl">${esc(t("ribbon.opacity"))}</span>`;
+    const r = document.createElement("input"); r.type = "range"; r.min = 0; r.max = 100; r.step = 1; r.id = "rb-ul-op"; r.title = t("ribbon.opacityTip");
+    r.oninput = () => { const id = Underlay.selId(), c = id && Underlay.cache.get(id); if (c && c.img) c.img.style.opacity = String(r.value / 100); };
+    r.onchange = () => Underlay.setOpacity(+r.value);
+    l.appendChild(r); return l;
+  }
 }
 function ribbonPanel(p, cls){
   const pn = document.createElement("div"); pn.className = "rb-panel" + (cls ? " " + cls : "");
@@ -215,6 +230,8 @@ function updateRibbon(){
       sel.value = act; sel.dataset.sig = sig;
     }
   }
+  const op = $("rb-ul-op");
+  if (op && document.activeElement !== op){ const u = Underlay.get(Underlay.selId()); op.disabled = !u; op.value = u ? u.opacity : 55; }
   const n = Proposals.pending().length, badge = $("rb-n-ai");
   if (badge) badge.textContent = n ? String(n) : "";
   const st = $("rb-ai-status");

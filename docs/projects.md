@@ -12,12 +12,14 @@ D:\test_cad\SA-Projects\SR03\     ← any folder, any drive; move / copy / zip i
 ├─ base_rock-pitching-web.cs
 ├─ SR03.style.json                ← style by code (round 10, optional; docs/display.md)
 ├─ lib\                           ← objects copied from the Browser (round 15); lib\.backup\ = old versions
+├─ underlay\                      ← reference images: pasted pictures, copies from another drive (round 16)
 └─ build\                         ← Build output (round 7), can be rebuilt
 ```
 
 - **The `.cs` is the only place a saved drawing lives.** The project file keeps file names, parameters, attachments, ground line, scenarios, bottom-bar values, `styleFile` (the style file it uses, relative path; written only after Save style / Open style file…; no key = `{name}.style.json` if it exists, else automatic colours) and `display` (round 10 M3: dimensions between two subassemblies, refs `{ item, point }`; written only when there is one; see [display.md](display.md)). Both are optional keys: the version stays 3. The server carries `display` through open, Save, Save as (item ids do not change, so the refs stay valid) and Pack unchanged.
 - **Drafts:** work that is not in a `.cs` yet is kept in the project file as `draft`, so nothing is lost: a drawing not saved to its `.cs` (●), a drawn item with no file yet, inline code from "เปิดจากเครื่อง…". Opening restores the ● state; Save (.cs) clears it.
 - **Objects from a library (round 15, [browser.md](browser.md)):** dragging a `.cs` from the Browser palette copies it (+ its `.png`) into `lib\`; the item gets `origin: { root, path, sha }` = the Browser folder's **display name**, the path **relative to that folder** and the SHA-256 of the copied file (an optional key: version stays 3; an invalid one is dropped on open and refused on save). Update from library replaces the `lib\` copy and keeps the old one in `lib\.backup\<name>.<yyyyMMdd-HHmmss>.cs` (never packed, never built).
+- **Reference images (round 16, [underlay.md](underlay.md)):** the key `underlays` (written only when there is one) keeps each image's relative `path`, matrix `m`, calibration points and display settings. Never in a `.cs`. Pack includes the images by default (tick box); an image outside the folder goes to `underlay\` in the zip.
 - **Paths are relative to the project file** (`pavement.cs`, `lib\x.cs`, `..\shared\x.cs`); no `D:\…` is written. A file outside the folder is allowed (Pack copies it in).
 - **Machine values are not in the project**: Copy-to, Civil 3D install folder, recent projects, start folder (app settings, below), window / panel layout (browser).
 - Your projects (since 15 Nov 2026): `D:\test_cad\SA-Projects\SR03\`, `D:\test_cad\SA-Projects\rock-pitching-compare\`. The repo keeps only test copies (`SA.Tests/fixtures/`, `tests-civil3d/round6/`).

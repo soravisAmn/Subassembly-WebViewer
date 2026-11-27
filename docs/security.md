@@ -44,6 +44,16 @@ The Browser palette lists library folders (`/api/browser/*`, feature `browser`; 
 - **UNC / offline shares.** Every file-system call has a 5 s limit (`BrowserFs.Timeout`); a timeout is an error row, never a blocked page. Folder counts have a 2 s budget per request (count `null` after it), search a 10 s budget and a cap of 500 results (`truncated`).
 - **Writes (M3 / M4), the only ones:** `copy-in` writes `<project>\lib\` of a saved, writable project (never next to a scratch project); `save-to` writes a stored library / shared root (not the project root); `update` (accept) writes the `lib\` copy of a writable project. Same path rules; byte copies written atomically (temp file + move); the source is never changed; old versions go to `lib\.backup\`; a different existing file is never overwritten without the user's choice. `origin` in the project file holds a root **name** and a **relative** path only (absolute or bad ones are refused on save, dropped on open). Token and Origin rules as for every `/api`; thumbnails are fetched with the token header and shown as blob URLs (no token in a URL).
 
+## Underlay (round 16)
+
+Reference images pinned behind the drawing (`/api/underlay/*`, feature `underlay`; code `SA.Engine/Projects/Underlay.cs`, `SA.Server/Projects/UnderlayApi.cs`; `docs/underlay.md`). The image endpoint must not become a way to read any file:
+
+- **Registered images only.** Each project handle keeps the images it may serve (`ctx.Underlays`, id → full path), filled from the `underlays` of the project file when it opens or is saved, and by `attach` / `paste` / `register`. `GET /api/underlay/image?id=` takes an **id** (letters, digits, `_`, `-`), never a path; an unknown id is 404. Ids of an earlier handle are gone after the project is opened again.
+- **Where a path may come from.** `attach` takes a full path the user picked in a file dialog (web or native), like Open project. `register` (after a server restart) takes a **relative** path resolved like a `.cs`: inside the project folder, or a file the project file names (`..` allowed only then). Absolute paths are never written into a project file (`Validate` refuses them on save).
+- **Extensions and size.** `.png .jpg .jpeg .webp .bmp` only; at most 50 MB; on attach / paste the first bytes must be a PNG / JPEG / WEBP / BMP signature (a text file renamed `.png` is refused). Served with the content type of its extension, `nosniff`, `no-store`.
+- **Writes, the only ones:** `paste` writes a new `<project>\underlay\pasted-yyyyMMdd-HHmmss[-n].png|.jpg` (never overwrites; the body must be `image/png` or `image/jpeg` and match its signature); `attach` of a file on another drive copies it into `<project>\underlay\` (never overwrites). Both need a saved, writable project (scratch = `needProject`). Remove never deletes a file.
+- **Page side.** Images are fetched with the token header and shown as blob URLs (no token in a URL). Nothing about an image goes into the `.cs`, Build, `.atc` or MCP `sa_get_spec`.
+
 ## Checking by hand
 
 ```powershell

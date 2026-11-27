@@ -1,5 +1,6 @@
 // Round 8: endpoints for project folders (design section 2.2). Localhost only, like the rest of the server.
 //   GET  /api/fs/list?path=        drives + recent folders, or one folder: sub-folders + *.assembly.json / *.style.json / *.cs / *.png / *.zip
+//                                  (&images=1, round 16: sub-folders + *.png *.jpg *.jpeg *.webp *.bmp)
 //   POST /api/project/open         {path, tab}         -> handle (header X-SA-Project from then on), v3 content, migration report
 //   POST /api/project/new          {parent, name, tab} -> parent\name\name.assembly.json, opened
 //   POST /api/project/save         {content, path?}    -> writes v3 (path = Save as; item paths rebased to the new folder)
@@ -47,8 +48,10 @@ public static class ProjectHttp
         && n.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
 
     // GET /api/fs/list
-    public static object List(string? path, MachineSettings settings, string startFolder)
+    //   images = true (round 16, Reference › Attach): folders + *.png *.jpg *.jpeg *.webp *.bmp only
+    public static object List(string? path, MachineSettings settings, string startFolder, bool images = false)
     {
+        var exts = images ? Underlay.Exts : ListExts;
         if (string.IsNullOrWhiteSpace(path))
         {
             var drives = DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => new { name = d.Name.TrimEnd('\\'), path = d.Name, kind = "drive" });
@@ -64,7 +67,7 @@ public static class ProjectHttp
             var folders = dir.EnumerateDirectories().Where(d => (d.Attributes & hidden) == 0 && !d.Name.StartsWith('.'))
                 .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(d => new { name = d.Name, path = d.FullName, kind = "folder", size = (long?)null, mtime = (string?)null });
-            var files = dir.EnumerateFiles().Where(f => (f.Attributes & hidden) == 0 && !f.Name.StartsWith('.') && ListExts.Any(e => f.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+            var files = dir.EnumerateFiles().Where(f => (f.Attributes & hidden) == 0 && !f.Name.StartsWith('.') && exts.Any(e => f.Name.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
                 .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(f => new { name = f.Name, path = f.FullName, kind = f.Name.EndsWith(ProjectFile.Ext, StringComparison.OrdinalIgnoreCase) ? "project" : f.Name.EndsWith(ProjectFile.StyleExt, StringComparison.OrdinalIgnoreCase) ? "style" : f.Extension.TrimStart('.').ToLowerInvariant(),
                                    size = (long?)f.Length, mtime = (string?)f.LastWriteTimeUtc.Ticks.ToString() });
@@ -94,6 +97,7 @@ public static class ProjectHttp
         try { r = ProjectFile.Open(FileUtil.ReadShared(path), Path.GetDirectoryName(path)!); }
         catch (Exception e) when (e is JsonException or FormatException) { return new { ok = false, message = $"{Path.GetFileName(path)} cannot be read: {e.Message}" }; }
         var ctx = reg.Open(path, req.Tab, ProjectFile.Referenced(r.Content, Path.GetDirectoryName(path)!));
+        Underlay.Register(ctx, r.Content, replace: true);   // round 16: the images this tab may load
         MachineSettings.Update(machineDir, s => s.AddRecent(path));
         return Opened(ctx, r);
     }
@@ -154,6 +158,7 @@ public static class ProjectHttp
             SA.Ai.ChatFiles.CopyFolder(SA.Ai.ChatFiles.FolderOf(oldChat), SA.Ai.ChatFiles.FolderOf(newChat));   // round 11b: attachments too
         }
         ctx.Referenced = ProjectFile.Referenced(req.Content, ctx.ProjectDir);
+        Underlay.Register(ctx, req.Content, replace: false);   // round 16: ids of this session stay (Undo of Remove)
         MachineSettings.Update(machineDir, s => s.AddRecent(path));
         return new { ok = true, path, dir = ctx.ProjectDir, name = ctx.Name, content = req.Content };
     }
@@ -214,7 +219,7 @@ public static class ProjectHttp
 
     public static void MapProjectApi(this WebApplication app, string startFolder)
     {
-        app.MapGet("/api/fs/list", (string? path, MachineFolder machine) => List(path, MachineSettings.Load(machine.Dir), startFolder));
+        app.MapGet("/api/fs/list", (string? path, string? images, MachineFolder machine) => List(path, MachineSettings.Load(machine.Dir), startFolder, images == "1"));
 
         app.MapPost("/api/project/open", (OpenReq req, ProjectRegistry reg, MachineFolder machine) => Open(reg, machine.Dir, req));
         app.MapPost("/api/project/new", (NewProjectReq req, ProjectRegistry reg, MachineFolder machine) => New(reg, machine.Dir, req));

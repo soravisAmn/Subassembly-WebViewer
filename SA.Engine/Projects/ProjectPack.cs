@@ -3,6 +3,7 @@
 //   <name>/<file>.cs (+ .png)     every referenced .cs at its relative path; a .png with the same name beside it too
 //   <name>/ext/<file>.cs          files referenced from outside the project folder, copied in; paths rewritten in the zip only
 //   <name>/lib/…                  the whole lib\ folder (round 12)
+//   <name>/<image> | underlay/…   underlay images (round 16, default on): inside the folder at their path, outside copied to underlay/
 //   <name>/build/…                only when asked (default off)
 // The open project is never changed. Missing files are listed and skipped. There is no "open zip": unzip, then Open project.
 
@@ -13,7 +14,8 @@ using System.Text.Json.Nodes;
 namespace SA.Projects;
 
 // IncludeChat (round 11 M4): the AI chat history file goes in only when ticked (default off: it may be private)
-public record PackReq(JsonObject? Content, string? Out, bool IncludeBuild = false, bool DryRun = false, bool IncludeChat = false);
+// IncludeUnderlays (round 16): the underlay images of the project (default on); off = the entries stay, the files are left out
+public record PackReq(JsonObject? Content, string? Out, bool IncludeBuild = false, bool DryRun = false, bool IncludeChat = false, bool IncludeUnderlays = true);
 public record PackOutside(string File, string PackedAs);
 
 public class PackResult
@@ -29,6 +31,9 @@ public class PackResult
     public bool ChatLeftOut { get; set; }   // there is a chat history file and it was not included (the dialog shows the tick box)
     public int ChatFiles { get; set; }      // round 11b: attachment files in {chat}.chat-files\ (in the zip only with the tick box)
     public long Bytes { get; set; }
+    public int Underlays { get; set; }          // round 16: underlay images found on disk (packed only with IncludeUnderlays)
+    public long UnderlayBytes { get; set; }
+    public bool UnderlaysLeftOut { get; set; }
 }
 
 public static class ProjectPack
@@ -114,6 +119,23 @@ public static class ProjectPack
         }
         // no key: the default {project}.style.json beside the project file goes in too (same folder, path unchanged)
         else if (File.Exists(Path.Combine(dir, name + ProjectFile.StyleExt))) Add(name + ProjectFile.StyleExt, Path.Combine(dir, name + ProjectFile.StyleExt));
+        // round 16: underlay images. Inside the folder: same path; outside: underlay/<name> (path rewritten in the zip only)
+        foreach (var e in Underlay.Entries(content))
+        {
+            if (ProjectFile.Str(e["path"]) is not { } up) continue;
+            var ufull = ProjectPaths.Entry(dir, up);
+            if (ufull == null || !File.Exists(ufull)) { r.Missing.Add(up); continue; }
+            r.Underlays++; r.UnderlayBytes += new FileInfo(ufull).Length;
+            if (!req.IncludeUnderlays) { r.UnderlaysLeftOut = true; continue; }
+            if (ProjectPaths.IsInside(dir, ufull)) { Add(ProjectPaths.ToRelative(dir, ufull)!, ufull); continue; }
+            var ubase = Path.GetFileName(ufull);
+            var urel = Underlay.Folder + "/" + ubase;
+            for (int i = 2; used.Contains(urel); i++) urel = $"{Underlay.Folder}/{Path.GetFileNameWithoutExtension(ubase)}-{i}{Path.GetExtension(ubase)}";
+            Add(urel, ufull);
+            var upacked = sep == '/' ? urel : urel.Replace('/', '\\');
+            e["path"] = upacked;
+            r.Outside.Add(new(up, upacked));
+        }
         void AddDir(string sub)
         {
             var d = Path.Combine(dir, sub);

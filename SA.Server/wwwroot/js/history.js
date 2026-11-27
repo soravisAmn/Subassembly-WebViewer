@@ -57,7 +57,9 @@ const KEEP = ["file", "fileName", "sourceName", "source", "savedSpec", "generate
 // projDisplay = the project file's cross-item annotations (round 10 M3; undefined = none, so older snapshots compare the same)
 function docOf(){
   return { assemblies: state.ws.assemblies, surface: state.surface, surfaceOn: state.surfaceOn, layout: state.layout,
-           originElevation: state.originElevation, extendEnds: state.extendEnds, projDisplay: state.ws.display };
+           originElevation: state.originElevation, extendEnds: state.extendEnds, projDisplay: state.ws.display,
+           // round 16: image underlays (js/underlay.js); undefined when there are none, so older snapshots compare the same
+           underlays: state.ws.underlays && state.ws.underlays.length ? state.ws.underlays : undefined };
 }
 function docSnap(){
   const d = docOf();
@@ -79,6 +81,7 @@ function applyDoc(full){
   }
   state.ws.assemblies = d.assemblies;
   if (d.projDisplay) state.ws.display = d.projDisplay; else delete state.ws.display;
+  if (d.underlays) state.ws.underlays = d.underlays; else delete state.ws.underlays;
   for (const k of ["surface", "surfaceOn", "layout", "originElevation", "extendEnds"]) state[k] = d[k];
   // ตัวที่แก้อยู่หายไป / ไม่มีส่วนที่วาดแล้ว = ออกจาก Edit · เส้นที่วาดค้างอยู่อ้างจุดที่อาจหายไป = เริ่มใหม่
   const ed_ = itemById(state.editing);

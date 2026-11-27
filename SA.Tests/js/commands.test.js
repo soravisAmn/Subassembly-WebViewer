@@ -63,11 +63,29 @@ test("ribbon, ไฟล์ menu and Quick Access name existing commands", () => 
   for (const id of [...ribbonIds(), ...Commands.QUICK, ...Commands.FILE_MENU.filter(x => x !== "-" && x !== "recent")])
     ok(Commands.get(id), "unknown command " + id);
 });
-test("always-visible tabs Home, View, Annotate, Output, Browser (round 15), AI + contextual Draw, Modify, Logic (no empty tabs)", () => {
-  eq("home,view,annotate,output,browser,ai", Commands.RIBBON.filter(t => !t.contextual).map(t => t.id).join(","), "tabs");
+test("always-visible tabs Home, View, Annotate, Reference (round 16), Output, Browser (round 15), AI + contextual Draw, Modify, Logic (no empty tabs)", () => {
+  eq("home,view,annotate,reference,output,browser,ai", Commands.RIBBON.filter(t => !t.contextual).map(t => t.id).join(","), "tabs");
   eq("draw,modify,logic", Commands.RIBBON.filter(t => t.contextual).map(t => t.id).join(","), "contextual tabs");
   for (const t of Commands.RIBBON) ok(t.panels.length && t.panels.every(p => p.items.length), t.id + ": empty panel");
   eq("finish.save,finish.exit", Commands.FINISH.items.join(","), "Finish panel");
+});
+test("round 16: Reference tab = Add / Pin / Adjust / Display / Manage, ref.* commands need underlay, enable rules, hidden when the feature is off", () => {
+  const tab = Commands.RIBBON.find(t => t.id === "reference");
+  eq("Add,Pin,Adjust,Display,Manage", tab.panels.map(p => p.title).join(","), "panels");
+  const ids = tab.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x));
+  for (const id of ["ref.attach", "ref.paste", "ref.calibrate", "ref.move", "ref.scale", "ref.rotate", "ref.rot90cw", "ref.rot90ccw", "ref.rot180", "ref.show", "ref.lock", "ref.white", "ref.zoom", "ref.locate", "ref.remove"]){
+    ok(ids.includes(id), id + " on the tab"); eq("underlay", Commands.get(id).needs, id + " needs");
+  }
+  ok(tab.panels.find(p => p.title === "Display").items.some(x => x.widget === "refopacity"), "opacity slider");
+  const c = { ulSel: null }, s = { ulSel: "U1" }, l = { ulSel: "U1", ulLocked: true };
+  ok(Commands.enabled("ref.move", c) !== true && Commands.enabled("ref.move", s) === true && Commands.enabled("ref.move", l) !== true, "move: selected, not locked");
+  ok(Commands.enabled("ref.calibrate", l) !== true && Commands.enabled("ref.lock", l) === true && Commands.enabled("ref.show", l) === true, "locked: display ok, geometry off");
+  ok(Commands.enabled("ref.attach", {}) === true && Commands.enabled("ref.attach", { readOnly: true }) !== true, "attach: not in a read-only tab");
+  const Ed = require("../../SA.Server/wwwroot/js/edition.js");
+  Ed.set({ features: { underlay: false } });
+  try{ ok(!Commands.ribbon().some(t => t.id === "reference"), "tab hidden when off"); ok(!Commands.shown("pal.underlay"), "palette toggle hidden"); }
+  finally { Ed.set(null); }
+  ok(Commands.ribbon().some(t => t.id === "reference"), "tab back");
 });
 test("every Edit-only command is on a contextual tab; contextual tabs hold only Edit commands (+ Move / Copy / Rotate / Delete)", () => {
   const onCtx = new Set(Commands.RIBBON.filter(t => t.contextual).flatMap(t => t.panels.flatMap(p => p.items.map(x => Array.isArray(x) ? x[0] : x))).concat(Commands.FINISH.items));
@@ -205,9 +223,10 @@ console.log("editions");
 const Edition = require("../../SA.Server/wwwroot/js/edition.js");
 const WEB = { edition: "web", features: { build: false, ai: false, mcp: false }, appVersion: "0.12.0", product: "SA Drawing Studio" };
 const idsOf = tabs => tabs.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
-test("needs is build | ai | mcp | host | browser; Build, Chat, Proposals, Claude connect, Browser and their palettes carry it", () => {
-  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp", "host", "browser"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+test("needs is build | ai | mcp | host | browser | underlay; Build, Chat, Proposals, Claude connect, Browser, Reference and their palettes carry it", () => {
+  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp", "host", "browser", "underlay"].includes(c.needs), `${c.id}: needs ${c.needs}`);
   eq("browser", Commands.get("pal.browser").needs, "pal.browser");
+  eq("underlay", Commands.get("pal.underlay").needs, "pal.underlay");
   eq("host", Commands.get("file.newWindow").needs, "new window");
   const n = id => Commands.get(id).needs;
   eq("build", n("build"), "build"); eq("ai", n("ai.chat"), "chat"); eq("ai", n("pal.chat"), "pal.chat");

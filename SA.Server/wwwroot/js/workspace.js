@@ -217,10 +217,12 @@ function render(){
   renderCmdOverlay();
   renderAnnOverlay();
   renderSelBox();
-  $("welcome").style.display = allItems().length ? "none" : "flex";
+  // round 16: the welcome note would cover a reference image, so it goes once there is one
+  $("welcome").style.display = allItems().length || (WS().underlays || []).length ? "none" : "flex";
   renderLegend();
   updateLogicLive();           // แผง Logic: ค่าจริง / เท็จ สดตอนลากผิวดิน
   updateTreeLive();            // ต้นไม้ Conditions: ชิปค่าสด (condtree.js)
+  if (typeof Underlay !== "undefined" && Underlay) Underlay.place();   // round 16: image underlays follow the view (js/underlaypal.js)
 }
 
 // ส่วนที่วาด (DrawingSpec) ของ item: เส้นทึบหนากว่าของโค้ด จุดเป็นสี่เหลี่ยม ป้าย P1/L1 แสดงตอนแก้อยู่

@@ -70,6 +70,8 @@
 ### [idea] คิวไอเดีย (ยังไม่จัดรอบ — ตัดสินใจเมื่อถึงเวลา)
 - **Sketch polyline → แปลงเป็น point/link** (19 พ.ย.): วาดเส้นร่าง (aux) แล้วแปลงเป็นความหมาย (slopeLength / delta) พร้อมหน้าต่างทบทวน + ปุ่ม "ทำเป็น parameter"; รับ polyline จาก DXF/CAD ด้วย — แนะนำทำหลัง Browser เพราะใช้ร่วมกันได้
 - **ฉากหลังรูปใต้ workspace + วาดทับ** (27 พ.ย.): วางรูป CAD เป็น underlay (ตำแหน่ง/ขนาด/ความโปร่งใส) แล้วลาก polyline ทับตามรูปและแปลงเป็น point/link — แม่นกว่าให้ AI เดาจากรูป; ทำคู่กับ Sketch polyline เป็นรอบเดียว หลังเปลือก desktop (กระทบรูปแบบไฟล์โปรเจกต์ + Pack)
+- **AI วาด subassembly จากรูปที่แนบใน chat** (28 พ.ย.): ให้ AI สร้างเป็น proposal ลง workspace (user กด Save .cs ทีหลัง) · พึ่งรอบ 16 (Reference): ให้ MCP อ่านรูป + ค่า calibrate เพื่อได้สเกลจริง · ลองกับ chat ปัจจุบันก่อนเพื่อดูว่าขาดอะไร
+- **Annotate tab ปรับใหญ่** (28 พ.ย.): Dimension เป็นแบบอิสระเหมือน CAD (ไม่แยก vertical / horizontal / aligned, ทิศตามเมาส์) · รอรายการอื่นจากผู้ใช้ แล้วค่อยปรึกษาก่อนเขียน prompt
 - วาดจากภาพ CAD ผ่าน MCP · SAC-style flowchart (`docs/prompts/prompt-flowchart-later.md`) · หน้าจอหลายภาษา (ข้อ 4.2)
 
 ---

@@ -20,6 +20,8 @@ public sealed class ProjectContext
     public HashSet<string> Referenced { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public DateTime LastSeen { get; set; }
     public long Focus { get; set; }                        // larger = focused more recently (MCP default target)
+    // round 16: underlay images this handle may serve (id -> full path; SA.Projects.Underlay, docs/security.md "Underlay")
+    public ConcurrentDictionary<string, string> Underlays { get; } = new(StringComparer.Ordinal);
 
     public string Name => ProjectFile == null ? "" : Path.GetFileName(ProjectFile)[..^SA.Projects.ProjectFile.Ext.Length];
 

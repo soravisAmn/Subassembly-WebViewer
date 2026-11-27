@@ -72,6 +72,7 @@
     <span data-i18n-html="page.editing">✎ Editing <b id="edit-name"></b>: the rest is dimmed and cannot be edited</span>
   </div>
   <div id="main">
+    <svg id="underlay" aria-hidden="true"></svg>
     <svg id="view" aria-label="workspace"></svg>
     <div class="mode-banner" id="banner"></div>
     <div class="problem" id="problem"></div>
@@ -92,6 +93,7 @@
 <div class="pal cad" data-pal="logic"><div class="dock-of"></div><div id="logic-pane" class="lg-tab"></div></div>
 <div class="pal" data-pal="chat"><div id="chat-pane" class="chat-pane"></div></div>
 <div class="pal" data-pal="browser"><div id="br-pane" class="br-pane"></div></div>
+<div class="pal" data-pal="underlay"><div id="ul-pane" class="ul-pane"></div></div>
 <div class="pal cad" data-pal="ai"><div class="dock-of"></div><div id="ai-pane" class="ai-tab"></div></div>
 <!-- palette tab labels (badges keep their ids) -->
 <span class="pal-tab" data-tab="tree">Workspace</span>
@@ -105,6 +107,7 @@
 <span class="pal-tab" data-tab="logic" data-i18n-title="page.tabLogic">Logic <span class="badge" id="n-logic"></span></span>
 <span class="pal-tab" data-tab="chat">Chat</span>
 <span class="pal-tab" data-tab="browser">Browser</span>
+<span class="pal-tab" data-tab="underlay">Underlays</span>
 <span class="pal-tab" data-tab="ai" data-i18n-title="page.tabAi">AI <span class="badge" id="n-ai"></span></span>
 </div>
 
@@ -173,6 +176,8 @@
 <script src="js/chat.js"></script>
 <script src="js/mcp.js"></script>
 <script src="js/browser.js"></script>
+<script src="js/underlay.js"></script>
+<script src="js/underlaypal.js"></script>
 <script src="js/dock.js"></script>
 <script src="js/ribbon.js"></script>
 <script src="js/main.js"></script>

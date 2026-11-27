@@ -39,9 +39,11 @@ test("a tab in the grid / a floating group without its panel → default", () =>
 });
 
 console.log("palettes");
-test("palettes of prompt-9 §3 + Style (round 10) + Chat (round 11) + Browser (round 15), each with a View › Palettes toggle; Code is not in the default layout", () => {
+test("palettes of prompt-9 §3 + Style (round 10) + Chat (round 11) + Browser (round 15) + Underlays (round 16), each with a View › Palettes toggle; Code is not in the default layout", () => {
   const ids = DockLayout.PALETTES.map(p => p.id).join(",");
-  ok(ids === "tree,scenarios,browser,props,style,chat,code,msg,log,pts,logic,ai", ids);
+  ok(ids === "tree,scenarios,browser,props,style,chat,underlay,code,msg,log,pts,logic,ai", ids);
+  const u = DockLayout.PALETTES.find(p => p.id === "underlay");
+  ok(!u.on && u.home === "right" && u.needs === "underlay", "round 16: Underlays beside Properties, not in the default layout");
   const b = DockLayout.PALETTES.find(p => p.id === "browser");
   ok(b.on && b.home === "left" && b.title === "Browser", "Browser beside Workspace in the default layout");
   for (const p of DockLayout.PALETTES) ok(Commands.get("pal." + p.id), "no toggle for " + p.id);
@@ -54,14 +56,14 @@ test("palettes of prompt-9 §3 + Style (round 10) + Chat (round 11) + Browser (r
 console.log("editions");
 const eqd = (exp, act, what) => { if (exp !== act) throw new Error(`${what}: expected ${JSON.stringify(exp)}, got ${JSON.stringify(act)}`); };
 const none = () => false, all = () => true;
-test("Chat, AI and Browser palettes depend on a feature; the others never", () => {
+test("Chat, AI, Browser and Underlays palettes depend on a feature; the others never", () => {
   eqd("ai", DockLayout.PALETTES.find(p => p.id === "chat").needs, "chat");
   eqd("mcp", DockLayout.PALETTES.find(p => p.id === "ai").needs, "ai");
   for (const p of DockLayout.PALETTES) ok(DockLayout.allowed(p.id, all), p.id + " desktop");
   eqd("browser", DockLayout.PALETTES.find(p => p.id === "browser").needs, "browser");
-  eqd("browser,chat,ai", DockLayout.PALETTES.filter(p => !DockLayout.allowed(p.id, none)).map(p => p.id).join(), "every feature off");
-  // round 15: the web edition keeps the Browser (feature on in both editions)
-  eqd("chat,ai", DockLayout.PALETTES.filter(p => !DockLayout.allowed(p.id, n => n === "browser")).map(p => p.id).join(), "web hides");
+  eqd("browser,chat,underlay,ai", DockLayout.PALETTES.filter(p => !DockLayout.allowed(p.id, none)).map(p => p.id).join(), "every feature off");
+  // round 15 / 16: the web edition keeps the Browser and the Underlays (features on in both editions)
+  eqd("chat,ai", DockLayout.PALETTES.filter(p => !DockLayout.allowed(p.id, n => n === "browser" || n === "underlay")).map(p => p.id).join(), "web hides");
   ok(DockLayout.allowed("main", none), "workspace");
 });
 test("a saved layout with a hidden palette (AI) is still accepted; only that palette is closed after restoring", () => {

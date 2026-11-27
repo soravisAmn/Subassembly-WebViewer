@@ -2,10 +2,11 @@
 // รัน: node SA.Tests/js/slope.test.js
 // (ผล JS = C# ของช่อง slope 3 แบบ + ข้อความเตือนตามชนิดค่า อยู่ใน drawing-cases.json → DrawingTests.cs)
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const { Expr, Spec } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-  const ctx = vm.createContext({ console });
+  const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
   vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\nthis.Expr = Expr; this.Spec = Spec;", ctx);
   return ctx;
 })() : globalThis.SA_LIB;

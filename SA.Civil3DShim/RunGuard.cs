@@ -14,7 +14,7 @@ namespace SA.Shim
     public sealed class ViewerTimeoutException : Exception
     {
         public ViewerTimeoutException(double seconds)
-            : base($"โค้ดทำงานเกิน {seconds:0.#} วินาที (loop หรือ recursion ไม่จบ?) เว็บหยุดการรันให้แล้ว") { }
+            : base($"the code ran for more than {seconds:0.#} seconds (endless loop or recursion?): the web app stopped the run") { }
     }
 
     public static class RunGuard
@@ -69,7 +69,7 @@ namespace SA.Shim
             if (Math.Abs(_stackBase - (long)&marker) > MaxStackBytes)
             {
                 Trip("stack");
-                throw new InsufficientExecutionStackException("เรียกฟังก์ชันซ้อนกันลึกเกินไป (recursion ไม่จบ?)");
+                throw new InsufficientExecutionStackException("calls nested too deep (endless recursion?)");
             }
             if ((++_count & 0xFF) == 0 && Environment.TickCount64 > _deadline)
             {

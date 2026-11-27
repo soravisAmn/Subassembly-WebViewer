@@ -5,6 +5,8 @@
 //   Overrides merge field by field. Web only: nothing here reaches the generated C#.
 //   Runs in node (SA.Tests/js/style.test.js) and in the page (plain script, before workspace.js).
 "use strict";
+// round 14: tx() of js/i18n.js (node tests that require this file get it from there; the page and vm tests already have it)
+if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis.tx, tAll: globalThis.tAll } = require("./i18n.js"));
 const Style = (() => {
   const LINETYPES = ["solid", "dashed", "center", "hidden"];
   const MARKERS = ["square", "circle", "cross", "triangle", "none"];
@@ -42,18 +44,18 @@ const Style = (() => {
   const diag2 = s => `M0 0 L${s} ${s} M${-s / 2} ${s / 2} L${s / 2} ${s * 1.5} M${s / 2} ${-s / 2} L${s * 1.5} ${s / 2}`;
   const HATCHES = {
     SOLID:   { label: "SOLID", build: (c, s) => ({ w: s, h: s, body: `<rect width="${s}" height="${s}" fill="${q(c)}"/>` }) },
-    ANSI31:  { label: "ANSI31 (เส้นเฉียง 45°)", build: (c, s) => ({ w: s, h: s, body: line(diag(s), c) }) },
-    ANSI37:  { label: "ANSI37 (เส้นเฉียงไขว้)", build: (c, s) => ({ w: s, h: s, body: line(diag(s) + diag2(s), c) }) },
-    "AR-CONC": { label: "AR-CONC (คอนกรีต)", build: (c, s) => {
+    ANSI31:  { label: tx("style.hatch.ansi31"), build: (c, s) => ({ w: s, h: s, body: line(diag(s), c) }) },
+    ANSI37:  { label: tx("style.hatch.ansi37"), build: (c, s) => ({ w: s, h: s, body: line(diag(s) + diag2(s), c) }) },
+    "AR-CONC": { label: tx("style.hatch.arConc"), build: (c, s) => {
       const t = 2 * s, p = (x, y) => [x * t, y * t];
       const dots = [[.12, .18], [.55, .1], [.82, .4], [.3, .55], [.68, .78], [.1, .85], [.92, .92], [.45, .35]].map(([x, y]) => dot(...p(x, y), Math.max(.6, s * .05), c));
       const tri = [[.2, .4, .26, .47, .16, .47], [.75, .15, .8, .22, .7, .22], [.5, .7, .56, .78, .45, .78], [.88, .65, .93, .72, .83, .72]]
         .map(a => `<path d="M${a.slice(0, 2).map(v => +(v * t).toFixed(2)).join(" ")} L${a.slice(2, 4).map(v => +(v * t).toFixed(2)).join(" ")} L${a.slice(4).map(v => +(v * t).toFixed(2)).join(" ")} Z" fill="none" stroke="${q(c)}" stroke-width="1"/>`).join("");
       return { w: t, h: t, body: dots.join("") + tri };
     } },
-    EARTH:   { label: "EARTH (ดิน)", build: (c, s) => ({ w: s, h: s, body:
+    EARTH:   { label: tx("style.hatch.earth"), build: (c, s) => ({ w: s, h: s, body:
       line(`M0 ${s * .75} L${s * .5} ${s * .75} M${s * .25} ${s * .6} L${s * .25} ${s * .9}`, c) + line(`M${s * .5} ${s * .25} L${s} ${s * .25} M${s * .75} ${s * .1} L${s * .75} ${s * .4}`, c) }) },
-    GRAVEL:  { label: "GRAVEL (กรวด)", build: (c, s) => {
+    GRAVEL:  { label: tx("style.hatch.gravel"), build: (c, s) => {
       const t = 2 * s, P = a => a.map(v => +(v * t).toFixed(2)).join(" ");
       const stones = [[.1, .2, .3, .1, .35, .3, .15, .38], [.55, .15, .8, .2, .75, .4, .5, .35], [.2, .65, .42, .6, .46, .85, .22, .9], [.65, .62, .9, .7, .8, .92, .62, .85]]
         .map(a => `<path d="M${P(a.slice(0, 2))} L${P(a.slice(2, 4))} L${P(a.slice(4, 6))} L${P(a.slice(6))} Z" fill="none" stroke="${q(c)}" stroke-width="1"/>`).join("");

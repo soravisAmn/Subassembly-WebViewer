@@ -95,7 +95,7 @@ namespace Autodesk.Civil.Runtime
         public T Value(string key)
         {
             var p = Find(key);
-            if (p == null) throw new ArgumentException($"ไม่พบ parameter '{key}'");
+            if (p == null) throw new ArgumentException($"parameter '{key}' not found");
             return p.Value;
         }
 
@@ -131,7 +131,7 @@ namespace Autodesk.Civil.Runtime
         public ObjectId Value(string key)
         {
             if (!_map.TryGetValue(key, out var id))
-                throw new ArgumentException($"ยังไม่ได้กำหนด {_kind} target '{key}'");
+                throw new ArgumentException($"{_kind} target '{key}' is not assigned");
             return id;
         }
 
@@ -215,9 +215,9 @@ namespace Autodesk.Civil.Runtime
         public Point Add(double offset, double elevation, string code)
         {
             if (_readOnly)
-                throw new NotSupportedException("Link.Points.Add: ตัวจำลองไม่รองรับการเพิ่มจุดเข้า link ที่สร้างแล้ว");
+                throw new NotSupportedException("Link.Points.Add: the simulator does not support adding points to a link that exists already");
             if (double.IsNaN(offset) || double.IsNaN(elevation) || double.IsInfinity(offset) || double.IsInfinity(elevation))
-                throw new ArgumentException($"Points.Add: ค่าพิกัดไม่ถูกต้อง ({offset}, {elevation})");
+                throw new ArgumentException($"Points.Add: invalid coordinates ({offset}, {elevation})");
             var p = new Point(_items.Count, offset, elevation);
             p.Codes.Add(code);
             _items.Add(p);
@@ -238,7 +238,7 @@ namespace Autodesk.Civil.Runtime
         public Link Add(Point[] points, string code)
         {
             if (points == null || points.Length < 2 || points.Any(p => p == null))
-                throw new ArgumentException("Links.Add: ต้องมีอย่างน้อย 2 จุด และห้ามเป็น null");
+                throw new ArgumentException("Links.Add: needs at least 2 points, none of them null");
             var l = new Link(_items.Count, points.ToArray());
             l.Codes.Add(code);
             _items.Add(l);
@@ -259,7 +259,7 @@ namespace Autodesk.Civil.Runtime
         public Shape Add(Link[] links, string code)
         {
             if (links == null || links.Length < 1 || links.Any(l => l == null))
-                throw new ArgumentException("Shapes.Add: ต้องมีอย่างน้อย 1 link และห้ามเป็น null");
+                throw new ArgumentException("Shapes.Add: needs at least 1 link, none of them null");
             var s = new Shape(_items.Count, links.ToArray());
             s.Codes.Add(code);
             _items.Add(s);
@@ -371,7 +371,7 @@ namespace Autodesk.Civil.Runtime
             CheckSurface(surfaceId);
             var hit = World.Intersect(start.Offset, start.Elevation, lookRight ? 1.0 : -1.0, slope);
             if (hit == null)
-                throw new InvalidOperationException("IntersectSurface: เส้น slope ไม่ชน surface ภายในขอบเขตของเส้น surface");
+                throw new InvalidOperationException("IntersectSurface: the slope line does not meet the surface within the surface line");
             return new PointInMem { Station = start.Station, Offset = hit.Value.O, Elevation = hit.Value.E };
         }
 
@@ -402,7 +402,7 @@ namespace Autodesk.Civil.Runtime
         private void CheckSurface(ObjectId id)
         {
             if (id != SimWorld.SurfaceId)
-                throw new ArgumentException($"ตัวจำลอง: ObjectId {id} ไม่ใช่ surface ของเว็บ");
+                throw new ArgumentException($"simulator: ObjectId {id} is not a surface of the web app");
         }
     }
 }

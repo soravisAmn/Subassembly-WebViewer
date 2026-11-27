@@ -5,7 +5,7 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const Style = require("../../SA.Server/wwwroot/js/style.js");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("style.js") + "\n" + js("ops.js") + "\n" + js("logicops.js")
   + "\nthis.Spec = Spec; this.Logic = Logic; this.Style = Style;", ctx);
 const { Spec, Logic } = ctx;

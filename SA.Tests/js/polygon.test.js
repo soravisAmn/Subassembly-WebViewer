@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(["expr.js", "spec.js", "ops.js"].map(js).join("\n") + "\nthis.Spec = Spec; this.Ops = Ops;", ctx);
 const { Spec, Ops } = ctx;
 

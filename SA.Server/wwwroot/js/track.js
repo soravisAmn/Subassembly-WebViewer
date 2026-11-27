@@ -5,6 +5,8 @@
 // เมื่อเมาส์ตรงแนวดิ่ง / แนวราบกับจุดที่จับ = จับบนเส้น tracking ได้ · จุดตัดของแนวดิ่งจากจุดหนึ่งกับแนวราบจากอีกจุด ก็จับได้
 // พิกัดเป็น "พิกัดงาน" (Edit mode = เทียบ origin ของตัวที่แก้ · นอก Edit = พิกัดโลก)
 "use strict";
+// round 14: tx() of js/i18n.js (node tests that require this file get it from there; the page and vm tests already have it)
+if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis.tx, tAll: globalThis.tAll } = require("./i18n.js"));
 
 const Track = (() => {
   const MAX = 7;
@@ -27,14 +29,14 @@ const Track = (() => {
     const r = round || (v => v), out = [];
     for (const p of list){
       const dv = Math.abs(m.x - p.x) * scale.x, dh = Math.abs(m.y - p.y) * scale.y;
-      if (dv <= R && dh > R){ const y = p.y + r(m.y - p.y); out.push({ kind: "trk", dir: "v", x: p.x, y, d: dv, base: p, dist: y - p.y, label: `แนวดิ่งจาก ${p.label}` }); }
-      if (dh <= R && dv > R){ const x = p.x + r(m.x - p.x); out.push({ kind: "trk", dir: "h", x, y: p.y, d: dh, base: p, dist: x - p.x, label: `แนวราบจาก ${p.label}` }); }
+      if (dv <= R && dh > R){ const y = p.y + r(m.y - p.y); out.push({ kind: "trk", dir: "v", x: p.x, y, d: dv, base: p, dist: y - p.y, label: tx("track.vert", { label: p.label }) }); }
+      if (dh <= R && dv > R){ const x = p.x + r(m.x - p.x); out.push({ kind: "trk", dir: "h", x, y: p.y, d: dh, base: p, dist: x - p.x, label: tx("track.horiz", { label: p.label }) }); }
     }
     for (const a of list) for (const b of list){
       if (a === b || Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) continue;
       const d = Math.hypot((a.x - m.x) * scale.x, (b.y - m.y) * scale.y);
       if (d <= R) out.push({ kind: "trk", dir: "x", x: a.x, y: b.y, d, base: a, base2: b, dist: b.y - a.y,
-                             label: `แนวดิ่งจาก ${a.label} × แนวราบจาก ${b.label}` });
+                             label: tx("track.both", { label: a.label, v2: b.label }) });
     }
     return out.sort((p, q) => (p.dir === "x" ? 0 : 1) - (q.dir === "x" ? 0 : 1) || p.d - q.d);
   }

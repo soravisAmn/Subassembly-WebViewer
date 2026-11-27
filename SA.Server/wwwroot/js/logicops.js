@@ -4,6 +4,8 @@
 //   opts (ตัวสุดท้าย ไม่ใส่ก็ได้) = { codeParams } — parameter ของโค้ดเดิม (ไฟล์ที่ import) ที่นิพจน์ใช้ได้
 //   รูปแบบ spec.logic เดิมไม่เปลี่ยน (conditions / decisions / branches — ดู docs/prompts/prompt-4-design.md) · รายละเอียด / ตัวอย่างใน docs/logic-api.md
 "use strict";
+// round 14: tx() of js/i18n.js (node tests that require this file get it from there; the page and vm tests already have it)
+if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis.tx, tAll: globalThis.tAll } = require("./i18n.js"));
 const Logic = (() => {
   // ชื่อที่โค้ด C# ที่สร้างใช้เอง (ตรงกับ CodeGenerator.Reserved) — ตั้งเป็นชื่อ parameter / เงื่อนไข / variable ไม่ได้
   const RESERVED = new Set(("cs F Deg Pt Measure Source surface Math Point Link Shape ObjectId " +
@@ -17,8 +19,8 @@ const Logic = (() => {
   class LogicError extends Error {}
   const fail = msg => { throw new LogicError(msg); };
   // ทำบนสำเนา: fn(สำเนา) คืนผล (object) → แทน key บนสุดของ spec เดิมด้วยของสำเนา (spec ตัวเดิม UI / History ยังถือได้)
-  function tx(spec, fn){
-    if (!spec || typeof spec !== "object") return { ok: false, error: "ไม่มี spec" };
+  function txn(spec, fn){   // round 14: was tx(); the name tx() is now the string table (js/i18n.js)
+    if (!spec || typeof spec !== "object") return { ok: false, error: tx("logicops.noSpec") };
     const work = JSON.parse(JSON.stringify(spec));
     let r;
     try{ r = fn(work); }
@@ -32,27 +34,27 @@ const Logic = (() => {
   const byId = (list, id) => (list || []).find(o => o.id === id);
   const nextId = (list, pre) => { let k = 0; for (const x of list){ const m = new RegExp(`^${pre}(\\d+)$`).exec(x.id); if (m) k = Math.max(k, +m[1]); } return pre + (k + 1); };
   const cond = (spec, name) => ((spec.logic || {}).conditions || []).find(c => c.name === name);
-  const needCond = (spec, name) => cond(spec, name) || fail(`ไม่มีเงื่อนไข ${name}`);
-  const needDec = (spec, id) => byId((spec.logic || {}).decisions, id) || fail(`ไม่มี decision ${id}`);
-  const needBr = (spec, id) => byId((spec.logic || {}).branches, id) || fail(`ไม่มีกิ่ง ${id}`);
+  const needCond = (spec, name) => cond(spec, name) || fail(tx("logicops.noCondition", { name }));
+  const needDec = (spec, id) => byId((spec.logic || {}).decisions, id) || fail(tx("logicops.noDecision", { id }));
+  const needBr = (spec, id) => byId((spec.logic || {}).branches, id) || fail(tx("logicops.noBranch", { id }));
   const brsOf = (spec, did) => LG(spec).branches.filter(b => b.decision === did);
   const isElse = b => b.case === "else";
 
   // ชื่อใช้ได้ไหม — ห้ามซ้ำ parameter / เงื่อนไข / จุด, ห้ามชื่อที่โค้ดใช้เอง / คำสงวน / ชื่อฟังก์ชัน (except = ชื่อเดิมของตัวที่เปลี่ยนชื่อ)
   function nameError(spec, name, opts, except){
-    if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return `ชื่อ "${name}" ใช้ไม่ได้ — ต้องเป็นตัวอังกฤษ / ตัวเลข / _ และไม่ขึ้นต้นด้วยตัวเลข`;
-    if (RESERVED.has(name) || /^([PpLlSsBbDdCcVvRrAa]\d+|surface\d+)$/.test(name)) return `ตั้งชื่อ ${name} ไม่ได้ — โค้ดที่สร้างใช้ชื่อนี้เอง (เช่น F, P1, cs, double)`;
-    if (Expr.KEYWORDS.has(name.toLowerCase()) || Expr.FUNCS[name.toLowerCase()]) return `ตั้งชื่อ ${name} ไม่ได้ — เป็นคำ / ฟังก์ชันในนิพจน์`;
+    if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return tx("logicops.theNameCannotBe", { name });
+    if (RESERVED.has(name) || /^([PpLlSsBbDdCcVvRrAa]\d+|surface\d+)$/.test(name)) return tx("logicops.cannotBeUsedAs", { name });
+    if (Expr.KEYWORDS.has(name.toLowerCase()) || Expr.FUNCS[name.toLowerCase()]) return tx("logicops.cannotBeUsedAs2", { name });
     const used = new Set(Spec.names(spec, (opts || {}).codeParams).concat(((spec.logic || {}).conditions || []).map(c => c.name), spec.points.map(p => p.id)));
-    if (name !== except && used.has(name)) return `มีชื่อ ${name} อยู่แล้ว (parameter / เงื่อนไข / variable / จุด)`;
+    if (name !== except && used.has(name)) return tx("logicops.theNameExistsAlready", { name });
     return null;
   }
   // ตรวจนิพจน์: want = "bool" | "num" → โยน error ไทย
   function checkExpr(spec, src, want, opts, what){
     const s = String(src ?? "").trim();
-    if (!s) fail(`${what || "นิพจน์"}: ว่าง`);
+    if (!s) fail(tx("logicops.empty", { v1: what || tx("logicops.expression") }));
     const r = Expr.check(s, Spec.names(spec, (opts || {}).codeParams), { ...Spec.exprOpts(spec), want, allowI: what && /^A\d+ d[xy]$/.test(what) });
-    if (!r.ok) fail(`${what || "นิพจน์"}: ${r.error}`);
+    if (!r.ok) fail(`${what || tx("logicops.expression")}: ${r.error}`);
     return s;
   }
   // เงื่อนไข / variable อ้างกันเป็นวง (ผ่านชื่อในนิพจน์ — variable: expr + rules)
@@ -92,11 +94,11 @@ const Logic = (() => {
     }
     return null;
   }
-  const noCycle = spec => { const c = condCycle(spec) || varPointCycle(spec); if (c) fail(`อ้างกันเป็นวง: ${c.join(" → ")}`); };
+  const noCycle = spec => { const c = condCycle(spec) || varPointCycle(spec); if (c) fail(tx("logicops.circularReference", { v1: c.join(" → ") })); };
   // object ในกิ่งเหล่านี้ (Set ของ id กิ่ง)
   const objsIn = (spec, B) => [...spec.points, ...spec.links, ...spec.shapes].filter(o => B.has(o.branch));
   const HOW = { parent: 1, always: 1, remove: 1 };
-  const needHow = how => { const h = how || "parent"; if (!HOW[h]) fail(`how ต้องเป็น parent / always / remove (ได้ ${how})`); return h; };
+  const needHow = how => { const h = how || "parent"; if (!HOW[h]) fail(tx("logicops.howMustBeParent", { how })); return h; };
   // ชื่อเริ่มต้น Cond1, Cond2, ...
   function freeCondName(spec, opts, base = "Cond"){
     for (let i = 1; ; i++){ const n = base + i; if (!nameError(spec, n, opts)) return n; }
@@ -104,7 +106,7 @@ const Logic = (() => {
   // ค่า case ของ switch → ตัวเลข
   function caseNum(v){
     const n = typeof v === "number" ? v : Number(String(v ?? "").trim());
-    if (String(v ?? "").trim() === "" || !isFinite(n)) fail(`ค่า case ต้องเป็นตัวเลข (ได้ "${v}")`);
+    if (String(v ?? "").trim() === "" || !isFinite(n)) fail(tx("logicops.aCaseValueMust", { v }));
     return n;
   }
   const sameCase = (a, b) => Math.abs(a - b) <= Expr.EPS;
@@ -114,11 +116,11 @@ const Logic = (() => {
   // o = { name?, expr, note?, parentBranch?, decision (ค่าเริ่ม true), label?, yes?, no? }
   //   decision = true: ได้ decision if + กิ่ง ใช่ / ไม่ใช่ ด้วย (parentBranch = กิ่ง "ไม่ใช่" ของ decision อื่น = elif)
   function addCondition(spec, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const name = o.name == null || o.name === "" ? freeCondName(s, opts) : String(o.name).trim();
       const bad = nameError(s, name, opts); if (bad) fail(bad);
-      const expr = checkExpr(s, o.expr, "bool", opts, `เงื่อนไข ${name}`);
+      const expr = checkExpr(s, o.expr, "bool", opts, tx("logicops.condition", { name }));
       if (o.parentBranch) needBr(s, o.parentBranch);
       if (o.decision === false){
         const lg = LG(s), id = nextId(lg.conditions, "C");
@@ -130,16 +132,16 @@ const Logic = (() => {
     });
   }
   function editCondition(spec, name, ch, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const c = needCond(s, name);
-      if (ch && "expr" in ch) c.expr = checkExpr(s, ch.expr, "bool", opts, `เงื่อนไข ${name}`);
+      if (ch && "expr" in ch) c.expr = checkExpr(s, ch.expr, "bool", opts, tx("logicops.condition", { name }));
       if (ch && "note" in ch){ if (ch.note) c.note = String(ch.note); else delete c.note; }
       noCycle(s);
       return { cond: c.id };
     });
   }
   function renameCondition(spec, oldName, name, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needCond(s, oldName);
       name = String(name ?? "").trim();
       if (name === oldName) return {};
@@ -150,11 +152,11 @@ const Logic = (() => {
   }
   // decision ที่ใช้เงื่อนไขนี้ (test = ชื่อ) ลบด้วยตาม how · นิพจน์อื่นยังใช้ = ไม่ยอม (บอกรายการ)
   function removeCondition(spec, name, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needCond(s, name);
       const how = needHow(o && o.how);
       const users = Spec.condUses(s, name);
-      if (users.length) fail(`ลบ ${name} ไม่ได้ — ยังใช้อยู่ใน ${users.join(", ")} (แก้ที่ใช้ก่อน)`);
+      if (users.length) fail(tx("logicops.cannotBeDeletedIt", { name, v2: users.join(", ") }));
       const touched = [], an0 = annIds(s);
       for (const d of [...LG(s).decisions]) if (d.test === name && byId(LG(s).decisions, d.id)) touched.push(...removeDecisionIn(s, d.id, how));
       const lg = LG(s); lg.conditions = lg.conditions.filter(c => c.name !== name);
@@ -165,47 +167,47 @@ const Logic = (() => {
   // ---------- decision ----------
   // o = { parentBranch?, kind: "if" | "switch", test, label?, cases?: [{ value, label? }], elseLabel? }
   function addDecision(spec, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
-      const kind = o.kind === "switch" ? "switch" : o.kind == null || o.kind === "if" ? "if" : fail(`kind ต้องเป็น if หรือ switch (ได้ ${o.kind})`);
-      const test = checkExpr(s, o.test, kind === "switch" ? "num" : "bool", opts, kind === "switch" ? "นิพจน์ของ switch (ตัวเลข)" : "นิพจน์ของ if (จริง / เท็จ)");
+      const kind = o.kind === "switch" ? "switch" : o.kind == null || o.kind === "if" ? "if" : fail(tx("logicops.kindMustBeIf", { kind: o.kind }));
+      const test = checkExpr(s, o.test, kind === "switch" ? "num" : "bool", opts, kind === "switch" ? tx("logicops.switchExpressionNumber") : tx("logicops.ifExpressionTrueFalse"));
       if (o.parentBranch) needBr(s, o.parentBranch);
       const lg = LG(s), id = nextId(lg.decisions, "D");
       lg.decisions.push({ id, parent: o.parentBranch || null, kind, test, label: o.label || test });
       const branches = [];
       const add = (c, label) => { const b = nextId(lg.branches, "B"); lg.branches.push({ id: b, decision: id, case: c, label }); branches.push(b); };
-      if (kind === "if"){ add(true, o.yes || "ใช่"); add(false, o.no || "ไม่ใช่"); }
+      if (kind === "if"){ add(true, o.yes || tx("logic.yes")); add(false, o.no || tx("logic.no")); }
       else {
         const seen = [];
         for (const c of o.cases || []){
           const v = caseNum(c.value);
-          if (seen.some(x => sameCase(x, v))) fail(`ค่า case ${v} ซ้ำ`);
+          if (seen.some(x => sameCase(x, v))) fail(tx("logicops.caseValueIsRepeated", { v }));
           seen.push(v); add(v, c.label || `= ${v}`);
         }
-        add("else", o.elseLabel || "อื่นๆ");
+        add("else", o.elseLabel || tx("logic.else"));
       }
       return { decision: id, branches };
     });
   }
   // ch = { test?, label?, kind? } — เปลี่ยน kind: if → switch = ใช่ → case 1, ไม่ใช่ → else · switch → if ได้เมื่อมี case เดียว (+ else)
   function editDecision(spec, id, ch, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const d = needDec(s, id); ch = ch || {};
-      const kind = ch.kind == null ? d.kind || "if" : ch.kind === "switch" || ch.kind === "if" ? ch.kind : fail(`kind ต้องเป็น if หรือ switch (ได้ ${ch.kind})`);
+      const kind = ch.kind == null ? d.kind || "if" : ch.kind === "switch" || ch.kind === "if" ? ch.kind : fail(tx("logicops.kindMustBeIf", { kind: ch.kind }));
       if (kind !== (d.kind || "if")){
         const bs = brsOf(s, id);
         if (kind === "switch"){ for (const b of bs){ if (b.case === true || b.case === "true") b.case = 1; else b.case = "else"; } }
         else {
           const cs = bs.filter(b => !isElse(b));
-          if (cs.length > 1) fail(`switch ${d.label || id} มี ${cs.length} case — แปลงเป็น if ได้เมื่อเหลือ case เดียว`);
+          if (cs.length > 1) fail(tx("logicops.switchHasCasesIt", { v1: d.label || id, n: cs.length }));
           for (const b of bs) b.case = !isElse(b);
-          if (!bs.some(b => b.case === true)){ const n = nextId(LG(s).branches, "B"); LG(s).branches.push({ id: n, decision: id, case: true, label: "ใช่" }); }
-          if (!bs.some(b => b.case === false)){ const n = nextId(LG(s).branches, "B"); LG(s).branches.push({ id: n, decision: id, case: false, label: "ไม่ใช่" }); }
+          if (!bs.some(b => b.case === true)){ const n = nextId(LG(s).branches, "B"); LG(s).branches.push({ id: n, decision: id, case: true, label: tx("logic.yes") }); }
+          if (!bs.some(b => b.case === false)){ const n = nextId(LG(s).branches, "B"); LG(s).branches.push({ id: n, decision: id, case: false, label: tx("logic.no") }); }
         }
         d.kind = kind;
       }
       const test = "test" in ch ? ch.test : d.test;
-      d.test = checkExpr(s, test, kind === "switch" ? "num" : "bool", opts, kind === "switch" ? "นิพจน์ของ switch (ตัวเลข)" : "นิพจน์ของ if (จริง / เท็จ)");
+      d.test = checkExpr(s, test, kind === "switch" ? "num" : "bool", opts, kind === "switch" ? tx("logicops.switchExpressionNumber") : tx("logicops.ifExpressionTrueFalse"));
       if ("label" in ch) d.label = String(ch.label || "").trim() || d.test;
       return { decision: id };
     });
@@ -217,15 +219,15 @@ const Logic = (() => {
     return moved.concat(Spec.removeDecision(s, id, how === "remove" ? "remove" : "move"));
   }
   function removeDecision(spec, id, o){
-    return tx(spec, s => { needDec(s, id); const an0 = annIds(s); return { touched: removeDecisionIn(s, id, needHow(o && o.how)), ...annLostWarn(s, an0) }; });
+    return txn(spec, s => { needDec(s, id); const an0 = annIds(s); return { touched: removeDecisionIn(s, id, needHow(o && o.how)), ...annLostWarn(s, an0) }; });
   }
   // ย้าย decision ทั้งก้อนไปซ้อนในกิ่งอื่น (null = ระดับบนสุด) — ห้ามย้ายเข้ากิ่งของตัวเอง / ที่ซ้อนอยู่ข้างใน
   function moveDecision(spec, id, parentBranch){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const d = needDec(s, id);
       if (parentBranch){
         needBr(s, parentBranch);
-        if (Spec.decisionTree(s, id).branches.includes(parentBranch)) fail(`ย้าย ${d.label || id} เข้าไปในกิ่งของตัวเองไม่ได้`);
+        if (Spec.decisionTree(s, id).branches.includes(parentBranch)) fail(tx("logicops.cannotMoveIntoIts", { v1: d.label || id }));
       }
       d.parent = parentBranch || null;
       return { warnings: risksOf(s) };
@@ -233,12 +235,12 @@ const Logic = (() => {
   }
 
   // ---------- case ของ switch ----------
-  const needSwitch = (s, did) => { const d = needDec(s, did); if (d.kind !== "switch") fail(`${d.label || did} ไม่ใช่ switch`); return d; };
+  const needSwitch = (s, did) => { const d = needDec(s, did); if (d.kind !== "switch") fail(tx("logicops.isNotASwitch", { v1: d.label || did })); return d; };
   function addCase(spec, did, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needSwitch(s, did); o = o || {};
       const v = caseNum(o.value), bs = brsOf(s, did);
-      if (bs.some(b => !isElse(b) && sameCase(+b.case, v))) fail(`ค่า case ${v} ซ้ำ`);
+      if (bs.some(b => !isElse(b) && sameCase(+b.case, v))) fail(tx("logicops.caseValueIsRepeated", { v }));
       const lg = LG(s), id = nextId(lg.branches, "B"), nb = { id, decision: did, case: v, label: o.label || `= ${v}` };
       const el = bs.find(isElse);
       if (el) lg.branches.splice(lg.branches.indexOf(el), 0, nb); else lg.branches.push(nb);
@@ -246,23 +248,23 @@ const Logic = (() => {
     });
   }
   function editCase(spec, bid, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const b = needBr(s, bid); needSwitch(s, b.decision); o = o || {};
       if ("value" in o){
-        if (isElse(b)) fail("กิ่ง อื่นๆ (else) ไม่มีค่า case");
+        if (isElse(b)) fail(tx("logicops.theElseBranchHas"));
         const v = caseNum(o.value);
-        if (brsOf(s, b.decision).some(x => x !== b && !isElse(x) && sameCase(+x.case, v))) fail(`ค่า case ${v} ซ้ำ`);
+        if (brsOf(s, b.decision).some(x => x !== b && !isElse(x) && sameCase(+x.case, v))) fail(tx("logicops.caseValueIsRepeated", { v }));
         b.case = v;
       }
-      if ("label" in o){ const l = String(o.label ?? "").trim(); if (!l) fail("ชื่อกิ่งว่างไม่ได้"); b.label = l; }
+      if ("label" in o){ const l = String(o.label ?? "").trim(); if (!l) fail(tx("logicops.aBranchNameCannot")); b.label = l; }
       return { branch: bid };
     });
   }
   // ลบ case: object ในกิ่ง (+ decision ที่ซ้อนในกิ่งนี้) ตาม how · else ลบไม่ได้
   function removeCase(spec, bid, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const b = needBr(s, bid), d = needSwitch(s, b.decision), how = needHow(o && o.how);
-      if (isElse(b)) fail("ลบกิ่ง อื่นๆ (else) ไม่ได้ — switch ต้องมี else เสมอ");
+      if (isElse(b)) fail(tx("logicops.theElseBranchCannot"));
       const lg = LG(s), touched = [], an0 = annIds(s);
       for (const x of [...lg.decisions]) if (x.parent === bid && byId(lg.decisions, x.id)) touched.push(...removeDecisionIn(s, x.id, how));
       for (const ob of objsIn(s, new Set([bid]))){
@@ -277,12 +279,12 @@ const Logic = (() => {
   }
   // เรียง case: index = ลำดับใหม่ในบรรดา case ที่มีค่า (else อยู่ท้ายเสมอ)
   function moveCase(spec, bid, index){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const b = needBr(s, bid); needSwitch(s, b.decision);
-      if (isElse(b)) fail("กิ่ง อื่นๆ (else) อยู่ท้ายเสมอ ย้ายไม่ได้");
+      if (isElse(b)) fail(tx("logicops.theElseBranchIs"));
       const lg = LG(s), cs = brsOf(s, b.decision).filter(x => !isElse(x)), el = brsOf(s, b.decision).filter(isElse);
       const i = Math.max(0, Math.min(cs.length - 1, Math.round(+index)));
-      if (!isFinite(i)) fail("index ต้องเป็นตัวเลข");
+      if (!isFinite(i)) fail(tx("logicops.indexMustBeA"));
       const order = cs.filter(x => x !== b); order.splice(i, 0, b);
       const rest = lg.branches.filter(x => x.decision !== b.decision), at = lg.branches.findIndex(x => x.decision === b.decision);
       rest.splice(at, 0, ...order, ...el);
@@ -291,9 +293,9 @@ const Logic = (() => {
     });
   }
   function renameBranch(spec, bid, label){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const b = needBr(s, bid), l = String(label ?? "").trim();
-      if (!l) fail("ชื่อกิ่งว่างไม่ได้");
+      if (!l) fail(tx("logicops.aBranchNameCannot"));
       b.label = l;
       return { branch: bid };
     });
@@ -302,7 +304,7 @@ const Logic = (() => {
   // ---------- object เข้ากิ่ง ----------
   // ids = id ของ point / link / shape · กลุ่มหมุน (R#) / Array (A#) = สมาชิกทั้งกลุ่ม · branchId null = เกิดเสมอ
   function setBranch(spec, ids, branchId){
-    return tx(spec, s => {
+    return txn(spec, s => {
       if (branchId) needBr(s, branchId);
       const list = Array.isArray(ids) ? ids : [ids], moved = [];
       const put = o => { if (branchId) o.branch = branchId; else delete o.branch; if (!moved.includes(o.id)) moved.push(o.id); };
@@ -317,7 +319,7 @@ const Logic = (() => {
             for (const x of set[k] || []){ const q = byId(list2, x); if (q) put(q); }
           continue;
         }
-        fail(`ไม่มี object ${id}`);
+        fail(tx("logicops.noObject", { id }));
       }
       return { moved, warnings: risksOf(s, moved) };
     });
@@ -330,24 +332,24 @@ const Logic = (() => {
   const VAR_ERRORS = ["ValueTooSmall", "ValueTooLarge", "Failure", "ValueShouldNotBeLessThanOrEqualToZero", "ValueShouldNotBeLessThanZero", "ValueShouldNotBeZero", "ValueInABadPosition"];
   const guessError = when => /</.test(when || "") ? "ValueTooSmall" : />/.test(when || "") ? "ValueTooLarge" : "Failure";
   const VARS = s => { const lg = LG(s); lg.variables = lg.variables || []; return lg.variables; };
-  const needVar = (s, name) => VARS(s).find(v => v.name === name) || fail(`ไม่มี variable ${name}`);
+  const needVar = (s, name) => VARS(s).find(v => v.name === name) || fail(tx("logicops.noVariable", { name }));
   // ตรวจ + จัดรูป variable (v = ของเดิมใน spec · ch = ค่าที่แก้) — ชื่อ placeholder ใน warn ต้องเป็น parameter / variable
   function fixVar(s, v, ch, opts){
-    if ("unit" in ch){ if (ch.unit && ch.unit !== "number" && !Spec.UNITS[ch.unit]) fail(`ไม่มีชนิดค่า ${ch.unit}`); if (ch.unit && ch.unit !== "number") v.unit = ch.unit; else delete v.unit; }
-    if ("kind" in ch && ch.kind && ch.kind !== "double") fail(`variable ชนิด ${ch.kind} ยังไม่รองรับ (bool = ใช้ addCondition)`);
+    if ("unit" in ch){ if (ch.unit && ch.unit !== "number" && !Spec.UNITS[ch.unit]) fail(tx("logicops.noValueType", { unit: ch.unit })); if (ch.unit && ch.unit !== "number") v.unit = ch.unit; else delete v.unit; }
+    if ("kind" in ch && ch.kind && ch.kind !== "double") fail(tx("logicops.variableTypeIsNot", { kind: ch.kind }));
     if ("note" in ch){ if (ch.note) v.note = String(ch.note); else delete v.note; }
-    if ("expr" in ch) v.expr = checkExpr(s, ch.expr, "num", opts, `${v.name} ค่าปกติ`);
+    if ("expr" in ch) v.expr = checkExpr(s, ch.expr, "num", opts, tx("logicops.normalValue", { name: v.name }));
     if ("rules" in ch){
       const names = new Set(Spec.names(s, (opts || {}).codeParams));
       v.rules = (ch.rules || []).map((r, i) => {
-        const when = checkExpr(s, r.when, "bool", opts, `${v.name} ถ้า ข้อ ${i + 1}`), value = checkExpr(s, r.value, "num", opts, `${v.name} ค่า ข้อ ${i + 1}`);
+        const when = checkExpr(s, r.when, "bool", opts, tx("logicops.ifRule", { name: v.name, v2: i + 1 })), value = checkExpr(s, r.value, "num", opts, tx("logicops.valueRule", { name: v.name, v2: i + 1 }));
         const o = { when, value };
         if (r.warn){
           const w = String(r.warn).trim();
-          for (const m of w.matchAll(/\{([^}]*)\}/g)) if (!names.has(m[1])) fail(`${v.name} ข้อความเตือน ข้อ ${i + 1}: {${m[1]}} ไม่ใช่ชื่อ parameter / variable`);
-          if (/["\\]/.test(w)) fail(`${v.name} ข้อความเตือน ข้อ ${i + 1}: ใช้ " หรือ \\ ไม่ได้`);
+          for (const m of w.matchAll(/\{([^}]*)\}/g)) if (!names.has(m[1])) fail(tx("logicops.warningTextRuleIs", { name: v.name, v2: i + 1, v3: m[1] }));
+          if (/["\\]/.test(w)) fail(tx("logicops.warningTextRuleOr", { name: v.name, v2: i + 1 }));
           const e = r.error || guessError(when);
-          if (!VAR_ERRORS.includes(e)) fail(`${v.name}: CorridorError ${e} ไม่มีในรายการ (${VAR_ERRORS.join(", ")})`);
+          if (!VAR_ERRORS.includes(e)) fail(tx("logicops.corridorerrorIsNotIn", { name: v.name, e, v3: VAR_ERRORS.join(", ") }));
           o.warn = w; o.error = e;
         }
         return o;
@@ -358,10 +360,10 @@ const Logic = (() => {
   }
   // o = { name, kind ("double"), unit?, expr, rules?, note?, index? }
   function addVariable(spec, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       if (o.kind === "bool"){
-        if (o.rules && o.rules.length) fail("variable ชนิด bool ยังไม่รองรับ rules — ใช้นิพจน์เดียว");
+        if (o.rules && o.rules.length) fail(tx("logicops.aBoolVariableDoes"));
         const r = addCondition(s, { name: o.name, expr: o.expr, note: o.note, decision: false }, opts);
         if (!r.ok) fail(r.error);
         return { variable: r.cond, name: r.name, kind: "bool" };
@@ -376,10 +378,10 @@ const Logic = (() => {
     });
   }
   function editVariable(spec, name, ch, opts){
-    return tx(spec, s => { const v = needVar(s, name); fixVar(s, v, ch || {}, opts); return { variable: v.id }; });
+    return txn(spec, s => { const v = needVar(s, name); fixVar(s, v, ch || {}, opts); return { variable: v.id }; });
   }
   function renameVariable(spec, oldName, name, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needVar(s, oldName); name = String(name ?? "").trim();
       if (name === oldName) return {};
       const bad = nameError(s, name, opts, oldName); if (bad) fail(bad);
@@ -397,25 +399,25 @@ const Logic = (() => {
     return out;
   }
   function removeVariable(spec, name){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needVar(s, name);
       const users = variableUses(s, name);
-      if (users.length) fail(`ลบ ${name} ไม่ได้ — ยังใช้อยู่ใน ${users.join(", ")} (แก้ที่ใช้ก่อน)`);
+      if (users.length) fail(tx("logicops.cannotBeDeletedIt", { name, v2: users.join(", ") }));
       LG(s).variables = VARS(s).filter(v => v.name !== name);
       return {};
     });
   }
   function moveVariable(spec, name, index){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const list = VARS(s), v = needVar(s, name), i = Math.round(+index);
-      if (!isFinite(i)) fail("index ต้องเป็นตัวเลข");
+      if (!isFinite(i)) fail(tx("logicops.indexMustBeA"));
       list.splice(list.indexOf(v), 1); list.splice(Math.max(0, Math.min(list.length, i)), 0, v);
       return { index: list.indexOf(v) };
     });
   }
 
   // ---------- ห่อฟังก์ชันสร้าง / แก้ของรอบ 4c ให้คืน { ok, error } รูปแบบเดียวกัน ----------
-  const wrap = fn => (spec, ...args) => tx(spec, s => {
+  const wrap = fn => (spec, ...args) => txn(spec, s => {
     const r = fn(s, ...args);
     if (r && typeof r === "object" && !Array.isArray(r) && r.error) fail(r.error);
     return r && typeof r === "object" && !Array.isArray(r) ? r : { result: r };
@@ -428,14 +430,14 @@ const Logic = (() => {
   const addArray = wrap((s, sel, o) => Spec.addArray(s, sel, o));
   // จุด "ชุดสุดท้าย" (lastOf · รอบ 5b) ของจุด pointId ในชุดต้นฉบับของ Array — คืน { result: id ใหม่ }
   const addLastOf = wrap((s, arrayId, pointId, o) => Spec.addLastOf(s, arrayId, pointId, o));
-  const needArr = (s, id) => byId(s.arrays, id) || fail(`ไม่มี Array ${id}`);
+  const needArr = (s, id) => byId(s.arrays, id) || fail(tx("logicops.noArray", { id }));
   // สร้างสมาชิกใหม่ (n / nMax / Loop เปิด-ปิด) — มีของนอก Array อ้างสมาชิกอยู่ = ไม่ยอม (บอกรายการ)
-  const rebuild = (s, g, o) => { const r = Spec.rebuildArray(s, g, o); if (r.error) fail(r.error); if (r.block && r.block.length) fail(`เปลี่ยนจำนวนชุดของ ${g.id} ไม่ได้ — มีของนอก Array อ้างสมาชิกอยู่: ${r.block.join(", ")}`); return r; };
+  const rebuild = (s, g, o) => { const r = Spec.rebuildArray(s, g, o); if (r.error) fail(r.error); if (r.block && r.block.length) fail(tx("logicops.theNumberOfSets", { id: g.id, v2: r.block.join(", ") })); return r; };
   // annotations on Array members that a rebuild removed (fewer sets): { warnings } like removeObjects (round 10 M3)
   const lostWarn = lost => lost && lost.length ? { warnings: [`Annotations removed with them: ${lost.join(", ")}`] } : {};
   // o = { dx?, dy?, n?, nMax?, nRound? } — Loop: n = นิพจน์ / nRound แก้ได้เลย · nMax = สร้างสมาชิกใหม่ · Array N คงที่: n = ตัวเลข (สร้างใหม่)
   function updateArray(spec, id, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const g = needArr(s, id); o = o || {};
       let lost = null;
       if ("dx" in o || "dy" in o){
@@ -444,10 +446,10 @@ const Logic = (() => {
       }
       if (g.loop){
         if ("n" in o) g.loop.n = checkExpr(s, o.n, "num", opts, `${id} N`);
-        if ("nRound" in o){ if (o.nRound && !Spec.LOOP_ROUND.includes(o.nRound)) fail("ปัดเศษ N ต้องเป็น floor / ceil / round"); if (o.nRound) g.loop.nRound = o.nRound; else delete g.loop.nRound; }
+        if ("nRound" in o){ if (o.nRound && !Spec.LOOP_ROUND.includes(o.nRound)) fail(tx("logicops.roundNMustBe")); if (o.nRound) g.loop.nRound = o.nRound; else delete g.loop.nRound; }
         if ("nMax" in o && Math.round(+o.nMax) !== g.loop.nMax) lost = rebuild(s, g, { loop: { ...g.loop, nMax: o.nMax } }).lostDisplay;
       } else {
-        if ("nMax" in o || "nRound" in o) fail(`${id} ไม่ใช่ Loop — เปิด Loop ก่อน (setArrayLoop)`);
+        if ("nMax" in o || "nRound" in o) fail(tx("logicops.isNotALoop", { id }));
         if ("n" in o && Math.round(+o.n) !== g.n) lost = rebuild(s, g, { n: o.n }).lostDisplay;
       }
       return { array: id, ...lostWarn(lost) };
@@ -456,7 +458,7 @@ const Logic = (() => {
   const rebuildArray = wrap((s, id, o) => { const g = needArr(s, id), r = Spec.rebuildArray(s, g, o); return r.error ? r : { ...r, ...lostWarn(r.lostDisplay) }; });
   // เปิด Loop (loop = { n, nMax?, nRound? }) / ปิด (null = Array N คงที่ เท่าจำนวนชุดที่สร้างไว้)
   function setArrayLoop(spec, id, loop, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const g = needArr(s, id);
       let lost = null;
       if (loop){ checkExpr(s, loop.n, "num", opts, `${id} N`); lost = rebuild(s, g, { loop }).lostDisplay; }
@@ -466,10 +468,10 @@ const Logic = (() => {
   }
   // เลิกเป็น Array: object ทุกชิ้นอยู่ต่อ (Loop: ชุดที่เคยไม่เกิดจะเกิดทั้งหมด — แจ้งใน warnings)
   function removeArray(spec, id){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const g = needArr(s, id);
       s.arrays = s.arrays.filter(x => x !== g);
-      return { warnings: g.loop ? [`${id} เคยเป็น Loop — ตอนนี้ทุกชุด (${g.n}) เกิดเสมอ`] : [] };
+      return { warnings: g.loop ? [tx("logicops.wasALoopNow", { id, n: g.n })] : [] };
     });
   }
   const setParamBounds = wrap((s, name, b) => { Spec.setParamBounds(s, name, b); return { param: name }; });
@@ -514,53 +516,53 @@ const Logic = (() => {
     const mem = memberIds(spec), arr = new Set();
     const pick = (list, aux) => list.filter(x => (x.branch || null) === b).filter(x => !(mem.has(x.id) && arr.add(mem.get(x.id)))).map(x => x.id + (aux && Spec.isAux(x) ? " (aux)" : ""));
     const o = [...pick(spec.points, true), ...pick(spec.links, true), ...pick(spec.shapes, false)];
-    for (const id of arr){ const g = byId(spec.arrays, id); o.push(`สมาชิก ${id} (ชุด 2–${g.n})`); }
-    return o.length ? o.join(", ") : "(ว่าง)";
+    for (const id of arr){ const g = byId(spec.arrays, id); o.push(tx("logicops.membersOfSets2", { id, n: g.n })); }
+    return o.length ? o.join(", ") : tx("logicops.empty2");
   };
-  const ROUND_TH = { floor: "ปัดลง", ceil: "ปัดขึ้น", round: "ปัดใกล้สุด" };
+  const ROUND_TH = { floor: tx("logicops.roundDown"), ceil: tx("logicops.roundUp"), round: tx("logicops.roundToNearest") };
   // Array / Loop เป็นบรรทัดเดียว (toText / diffText)
   function arrText(g){
     const src = [...g.source.points, ...g.source.links, ...g.source.shapes].join(", ");
-    const n = g.loop ? `N = ${g.loop.n} สูงสุด ${g.loop.nMax} ${ROUND_TH[g.loop.nRound || "floor"]}${g.loop.nRound ? "" : " (ค่าเริ่ม)"}` : `${g.n} ชุด (คงที่)`;
-    const j = g.join ? ` · ต่อชุด ${g.join.mode === "share" ? "จุดร่วม" : "link"} ${g.join.from} → ${g.join.to}` : "";
-    return `ทำซ้ำ ${g.id} (${src}): ${n} · dx = ${g.dx} · dy = ${g.dy}${j}`;
+    const n = g.loop ? tx("logicops.nMax", { n: g.loop.n, nMax: g.loop.nMax, v3: ROUND_TH[g.loop.nRound || "floor"], v4: g.loop.nRound ? "" : tx("logicops.default") }) : tx("logicops.setsFixed", { n: g.n });
+    const j = g.join ? tx("logicops.joinsSetsBy", { v1: g.join.mode === "share" ? tx("logicops.sharedPoint") : "link", from: g.join.from, to: g.join.to }) : "";
+    return tx("logicops.repeatDxDy", { id: g.id, src, n, dx: g.dx, dy: g.dy, j });
   }
-  const fmtVal = (v, unit) => v === undefined ? "– (กิ่งแม่ไม่เกิด)" : v === null ? "ไม่รู้ค่า" : typeof v === "boolean" ? (v ? "จริง" : "เท็จ") : Spec.fmtUnit(unit || "number", Expr.num(v));
+  const fmtVal = (v, unit) => v === undefined ? tx("logicops.parentBranchNotMade") : v === null ? tx("logicops.unknown") : typeof v === "boolean" ? (v ? tx("logicops.true") : tx("logicops.false")) : Spec.fmtUnit(unit || "number", Expr.num(v));
   function varText(v){
     const rs = v.rules || [];
     if (!rs.length) return `${v.name} = ${v.expr}`;
-    return `${v.name} = ` + rs.map((r, i) => `${i ? "ไม่งั้นถ้า" : "ถ้า"} ${r.when} → ${r.value}${r.warn ? " (เตือน)" : ""}`).join(" · ") + ` · ไม่งั้น → ${v.expr}`;
+    return `${v.name} = ` + rs.map((r, i) => `${i ? tx("logicops.elseIf") : tx("logicops.if")} ${r.when} → ${r.value}${r.warn ? tx("logicops.warning") : ""}`).join(" · ") + tx("logicops.else", { expr: v.expr });
   }
   function toText(spec, evalResult){
     const lg = spec.logic || {}, L = evalResult && evalResult.logic, out = [];
     const decs = lg.decisions || [], brs = lg.branches || [];
-    const now = v => L ? `← ตอนนี้: ${v}` : "";
-    out.push("Variables:" + ((lg.variables || []).length ? "" : " (ไม่มี)"));
+    const now = v => L ? tx("logicops.now", { v }) : "";
+    out.push("Variables:" + ((lg.variables || []).length ? "" : tx("logicops.none")));
     for (const v of lg.variables || []) out.push(pad("  " + varText(v), L && L.vars ? now(fmtVal(L.vars[v.name], v.unit)) : ""));
-    out.push("Conditions:" + ((lg.conditions || []).length ? "" : " (ไม่มี)"));
+    out.push("Conditions:" + ((lg.conditions || []).length ? "" : tx("logicops.none")));
     for (const c of lg.conditions || []) out.push(pad(`  ${c.name} = ${c.expr}`, L ? now(fmtVal(L.conds[c.name])) : ""));
     if ((spec.arrays || []).length){
       out.push("Arrays:");
-      for (const g of spec.arrays) out.push(pad("  " + arrText(g), g.loop && L && L.loops && L.loops[g.id] != null ? now(`${L.loops[g.id]} ชุด`) : ""));
+      for (const g of spec.arrays) out.push(pad("  " + arrText(g), g.loop && L && L.loops && L.loops[g.id] != null ? now(tx("logicops.sets", { v1: L.loops[g.id] })) : ""));
     }
-    out.push(`เกิดเสมอ: ${objList(spec, null)}`);
+    out.push(tx("logicops.alwaysMade", { v1: objList(spec, null) }));
     const walk = (parent, ind) => {
       const sp = " ".repeat(ind);
       for (const d of decs.filter(x => (x.parent || null) === parent)){
         const mine = brs.filter(b => b.decision === d.id), tag = `[${d.id}${d.label && d.label !== d.test ? " " + d.label : ""}]`;
-        const on = b => L && L.branches[b.id] ? "← เกิดตอนนี้" : "";
+        const on = b => L && L.branches[b.id] ? tx("logicops.madeNow") : "";
         if (d.kind === "switch"){
           out.push(pad(`${sp}switch ${d.test}:`, tag + (L ? "   " + now(fmtVal(L.decisions[d.id])) : "")));
           for (const b of mine){
-            out.push(pad(`${sp}    ${b.case === "else" ? "อื่นๆ" : "= " + b.case}  ${b.label || ""} (${b.id}): ${objList(spec, b.id)}`, on(b)));
+            out.push(pad(`${sp}    ${b.case === "else" ? tx("logic.else") : "= " + b.case}  ${b.label || ""} (${b.id}): ${objList(spec, b.id)}`, on(b)));
             walk(b.id, ind + 8);
           }
           continue;
         }
         const yes = mine.find(b => b.case === true || b.case === "true"), no = mine.find(b => !(b.case === true || b.case === "true"));
-        out.push(pad(`${sp}ถ้า ${d.test}:`, tag));
-        if (yes){ out.push(pad(`${sp}    ${yes.label || "ใช่"} (${yes.id}): ${objList(spec, yes.id)}`, on(yes))); walk(yes.id, ind + 4); }
-        if (no){ out.push(`${sp}ไม่ใช่:`); out.push(pad(`${sp}    ${no.label || "ไม่ใช่"} (${no.id}): ${objList(spec, no.id)}`, on(no))); walk(no.id, ind + 4); }
+        out.push(pad(tx("logicops.if2", { sp, test: d.test }), tag));
+        if (yes){ out.push(pad(`${sp}    ${yes.label || tx("logic.yes")} (${yes.id}): ${objList(spec, yes.id)}`, on(yes))); walk(yes.id, ind + 4); }
+        if (no){ out.push(tx("logicops.else2", { sp })); out.push(pad(`${sp}    ${no.label || tx("logic.no")} (${no.id}): ${objList(spec, no.id)}`, on(no))); walk(no.id, ind + 4); }
       }
     };
     walk(null, 0);
@@ -571,7 +573,7 @@ const Logic = (() => {
   function diffText(before, after){
     const A = before || {}, B = after || {}, la = A.logic || {}, lb = B.logic || {}, out = [];
     const by = (list, k) => { const m = new Map(); for (const x of list || []) m.set(x[k], x); return m; };
-    const brName = (lg, id) => { const b = (lg.branches || []).find(x => x.id === id); return b ? `${b.label || b.id} (${b.id})` : "เกิดเสมอ"; };
+    const brName = (lg, id) => { const b = (lg.branches || []).find(x => x.id === id); return b ? `${b.label || b.id} (${b.id})` : tx("logicops.alwaysMade2"); };
     // parameter
     const pa = by(A.params, "name"), pb = by(B.params, "name");
     for (const [n, p] of pb) if (!pa.has(n)) out.push(`+ parameter ${n} = ${Spec.fmtParam(p, p.default)}`);
@@ -584,53 +586,53 @@ const Logic = (() => {
     for (const [id, v] of vb) if (!va.has(id)) out.push(`+ variable ${varText(v)}`);
     for (const [id, v] of va) if (!vb.has(id)) out.push(`- variable ${v.name}`);
     for (const [id, v] of vb){ const o = va.get(id); if (!o) continue;
-      if (o.name !== v.name) out.push(`~ variable ${o.name} เปลี่ยนชื่อเป็น ${v.name}`);
+      if (o.name !== v.name) out.push(tx("logicops.variableRenamedTo", { name: o.name, v2: v.name }));
       if (varText({ ...o, name: v.name }) !== varText(v)) out.push(`~ variable ${v.name}: ${varText({ ...o, name: v.name }).slice(v.name.length + 3)} → ${varText(v).slice(v.name.length + 3)}`); }
     // เงื่อนไข
     const ca = by(la.conditions, "id"), cb = by(lb.conditions, "id");
-    for (const [id, c] of cb) if (!ca.has(id)) out.push(`+ เงื่อนไข ${c.name} = ${c.expr}`);
-    for (const [id, c] of ca) if (!cb.has(id)) out.push(`- เงื่อนไข ${c.name}`);
+    for (const [id, c] of cb) if (!ca.has(id)) out.push(tx("logicops.condition2", { name: c.name, expr: c.expr }));
+    for (const [id, c] of ca) if (!cb.has(id)) out.push(tx("logicops.condition3", { name: c.name }));
     for (const [id, c] of cb){ const o = ca.get(id); if (!o) continue;
-      if (o.name !== c.name) out.push(`~ เงื่อนไข ${o.name} เปลี่ยนชื่อเป็น ${c.name}`);
-      if (o.expr !== c.expr) out.push(`~ เงื่อนไข ${c.name}: ${o.expr} → ${c.expr}`); }
+      if (o.name !== c.name) out.push(tx("logicops.conditionRenamedTo", { name: o.name, v2: c.name }));
+      if (o.expr !== c.expr) out.push(tx("logicops.condition4", { name: c.name, expr: o.expr, v3: c.expr })); }
     // decision + กิ่ง
     const da = by(la.decisions, "id"), db = by(lb.decisions, "id"), ba = by(la.branches, "id"), bb = by(lb.branches, "id");
-    const caseText = (d, b) => d && d.kind === "switch" ? (b.case === "else" ? "อื่นๆ" : `= ${b.case}`) : (b.case === true || b.case === "true" ? "ใช่" : "ไม่ใช่");
+    const caseText = (d, b) => d && d.kind === "switch" ? (b.case === "else" ? tx("logic.else") : `= ${b.case}`) : (b.case === true || b.case === "true" ? tx("logic.yes") : tx("logic.no"));
     for (const [id, d] of db) if (!da.has(id)){
       const kids = (lb.branches || []).filter(b => b.decision === id).map(b => `${b.label || b.id} (${b.id})`).join(" / ");
-      out.push(`+ decision ${id} "${d.label || d.test}" (${d.kind === "switch" ? "switch" : "if"} ${d.test})${d.parent ? " ในกิ่ง " + brName(lb, d.parent) : ""} → กิ่ง ${kids}`);
+      out.push(tx("logicops.decisionBranches", { id, v2: d.label || d.test, v3: d.kind === "switch" ? "switch" : "if", test: d.test, v5: d.parent ? tx("logicops.inBranch") + brName(lb, d.parent) : "", kids }));
     }
-    for (const [id, d] of da) if (!db.has(id)) out.push(`- decision ${id} "${d.label || d.test}" (และกิ่งของมัน)`);
+    for (const [id, d] of da) if (!db.has(id)) out.push(tx("logicops.decisionAndItsBranches", { id, v2: d.label || d.test }));
     for (const [id, d] of db){ const o = da.get(id); if (!o) continue;
       if ((o.kind || "if") !== (d.kind || "if")) out.push(`~ decision ${id}: ${o.kind || "if"} → ${d.kind || "if"}`);
       if (o.test !== d.test) out.push(`~ decision ${id}: ${o.test} → ${d.test}`);
-      if ((o.label || "") !== (d.label || "")) out.push(`~ decision ${id} ป้าย: ${o.label || "-"} → ${d.label || "-"}`);
-      if ((o.parent || null) !== (d.parent || null)) out.push(`~ decision ${id} ย้าย: ${o.parent ? "ในกิ่ง " + brName(la, o.parent) : "ระดับบนสุด"} → ${d.parent ? "ในกิ่ง " + brName(lb, d.parent) : "ระดับบนสุด"}`); }
-    for (const [id, b] of bb) if (!ba.has(id) && da.has(b.decision)) out.push(`+ กิ่ง ${b.label || id} (${id}) ${caseText(db.get(b.decision), b)} ของ ${b.decision}`);
-    for (const [id, b] of ba) if (!bb.has(id) && db.has(b.decision)) out.push(`- กิ่ง ${b.label || id} (${id}) ของ ${b.decision}`);
+      if ((o.label || "") !== (d.label || "")) out.push(tx("logicops.decisionLabel", { id, v2: o.label || "-", v3: d.label || "-" }));
+      if ((o.parent || null) !== (d.parent || null)) out.push(tx("logicops.decisionMoved", { id, v2: o.parent ? tx("logicops.inBranch2") + brName(la, o.parent) : tx("logicops.topLevel"), v3: d.parent ? tx("logicops.inBranch2") + brName(lb, d.parent) : tx("logicops.topLevel") })); }
+    for (const [id, b] of bb) if (!ba.has(id) && da.has(b.decision)) out.push(tx("logicops.branchOf", { v1: b.label || id, id, v3: caseText(db.get(b.decision), b), decision: b.decision }));
+    for (const [id, b] of ba) if (!bb.has(id) && db.has(b.decision)) out.push(tx("logicops.branchOf2", { v1: b.label || id, id, decision: b.decision }));
     for (const [id, b] of bb){ const o = ba.get(id); if (!o) continue;
-      if ((o.label || "") !== (b.label || "")) out.push(`~ กิ่ง ${id} ชื่อ: ${o.label || "-"} → ${b.label || "-"}`);
-      if (JSON.stringify(o.case) !== JSON.stringify(b.case)) out.push(`~ กิ่ง ${id} case: ${caseText(da.get(o.decision), o)} → ${caseText(db.get(b.decision), b)}`); }
+      if ((o.label || "") !== (b.label || "")) out.push(tx("logicops.branchName", { id, v2: o.label || "-", v3: b.label || "-" }));
+      if (JSON.stringify(o.case) !== JSON.stringify(b.case)) out.push(tx("logicops.branchCase", { id, v2: caseText(da.get(o.decision), o), v3: caseText(db.get(b.decision), b) })); }
     // Array / Loop (รอบ 5b): สร้าง / เลิก / แก้ N, สูงสุด, ปัดเศษ, dx, dy, วิธีต่อ, Loop เปิด-ปิด
     const ga = by(A.arrays, "id"), gb = by(B.arrays, "id");
     for (const [id, g] of gb) if (!ga.has(id)) out.push(`+ ${arrText(g)}`);
-    for (const [id] of ga) if (!gb.has(id)) out.push(`- Array ${id} (object ยังอยู่)`);
+    for (const [id] of ga) if (!gb.has(id)) out.push(tx("logicops.arrayTheObjectsStay", { id }));
     for (const [id, g] of gb){ const o = ga.get(id); if (!o) continue;
-      if (!o.loop !== !g.loop) out.push(`~ ${id}: ${g.loop ? `เป็น Loop N = ${g.loop.n} สูงสุด ${g.loop.nMax}` : `เลิก Loop → ${g.n} ชุด (คงที่)`}`);
+      if (!o.loop !== !g.loop) out.push(`~ ${id}: ${g.loop ? tx("logicops.becomesALoopN", { n: g.loop.n, nMax: g.loop.nMax }) : tx("logicops.noLongerALoop", { n: g.n })}`);
       else if (g.loop){
-        for (const [k, name] of [["n", "N"], ["nMax", "สูงสุด"]]) if (o.loop[k] !== g.loop[k]) out.push(`~ ${id} ${name}: ${o.loop[k]} → ${g.loop[k]}`);
-        if ((o.loop.nRound || "") !== (g.loop.nRound || "")) out.push(`~ ${id} ปัดเศษ: ${ROUND_TH[o.loop.nRound] || "ค่าเริ่ม (ปัดลง)"} → ${ROUND_TH[g.loop.nRound] || "ค่าเริ่ม (ปัดลง)"}`);
+        for (const [k, name] of [["n", "N"], ["nMax", tx("logicops.max")]]) if (o.loop[k] !== g.loop[k]) out.push(`~ ${id} ${name}: ${o.loop[k]} → ${g.loop[k]}`);
+        if ((o.loop.nRound || "") !== (g.loop.nRound || "")) out.push(tx("logicops.rounding", { id, v2: ROUND_TH[o.loop.nRound] || tx("logicops.defaultRoundDown"), v3: ROUND_TH[g.loop.nRound] || tx("logicops.defaultRoundDown") }));
       }
-      else if (o.n !== g.n) out.push(`~ ${id} จำนวนชุด: ${o.n} → ${g.n}`);
+      else if (o.n !== g.n) out.push(tx("logicops.numberOfSets", { id, n: o.n, v3: g.n }));
       for (const k of ["dx", "dy"]) if (o[k] !== g[k]) out.push(`~ ${id} ${k}: ${o[k]} → ${g[k]}`);
-      if (JSON.stringify(o.join || null) !== JSON.stringify(g.join || null)) out.push(`~ ${id} ต่อชุด: ${o.join ? o.join.mode + " " + o.join.from + " → " + o.join.to : "ไม่ต่อ"} → ${g.join ? g.join.mode + " " + g.join.from + " → " + g.join.to : "ไม่ต่อ"}`);
+      if (JSON.stringify(o.join || null) !== JSON.stringify(g.join || null)) out.push(tx("logicops.joiningSets", { id, v2: o.join ? o.join.mode + " " + o.join.from + " → " + o.join.to : tx("logicops.notJoined"), v3: g.join ? g.join.mode + " " + g.join.from + " → " + g.join.to : tx("logicops.notJoined") }));
     }
     // object: เพิ่ม / ลบ / ย้ายกิ่ง (รวมเป็นกลุ่มตามทางที่ย้าย) · สมาชิก Array ที่สร้างใหม่ = บรรทัดเดียว
     const all = s => [...(s.points || []), ...(s.links || []), ...(s.shapes || [])];
     const oa = by(all(A), "id"), ob = by(all(B), "id"), ma = memberIds(A), mb = memberIds(B), rebuilt = new Set();
     const isMem = k => (ma.has(k) || mb.has(k)) && rebuilt.add(mb.get(k) || ma.get(k));
     const added = [...ob.keys()].filter(k => !oa.has(k) && !isMem(k)), removed = [...oa.keys()].filter(k => !ob.has(k) && !isMem(k));
-    for (const id of rebuilt) if (ga.has(id) && gb.has(id)) out.push(`~ ${id} สร้างสมาชิกใหม่ (ชุด 2–${gb.get(id).n})`);
+    for (const id of rebuilt) if (ga.has(id) && gb.has(id)) out.push(tx("logicops.membersMadeAgainSets", { id, v2: gb.get(id).n }));
     if (added.length) out.push(`+ object ${added.join(", ")}`);
     if (removed.length) out.push(`- object ${removed.join(", ")}`);
     // Edits to objects that stay: codes, then any other field of the definition (Array members are summarised above)
@@ -638,15 +640,15 @@ const Logic = (() => {
       const p = oa.get(id);
       if (!p || ma.has(id) || mb.has(id)) continue;
       const cA = (p.codes || []).join(", "), cB = (o.codes || []).join(", ");
-      if (cA !== cB) out.push(`~ ${id} code: ${cA || "(ไม่มี)"} → ${cB || "(ไม่มี)"}`);
+      if (cA !== cB) out.push(`~ ${id} code: ${cA || tx("logicops.none2")} → ${cB || tx("logicops.none2")}`);
       const rest = x => { const { codes, branch, ...r } = x; return JSON.stringify(r); };
-      if (rest(p) !== rest(o)) out.push(`~ ${id} แก้นิยาม: ${rest(p)} → ${rest(o)}`);
+      if (rest(p) !== rest(o)) out.push(tx("logicops.definitionChanged", { id, v2: rest(p), v3: rest(o) }));
     }
     const moves = new Map();
     for (const [id, o] of ob){ const p = oa.get(id); if (!p || (p.branch || null) === (o.branch || null)) continue;
       const k = `${brName(la, p.branch || null)} → ${brName(lb, o.branch || null)}`; moves.set(k, (moves.get(k) || []).concat(id)); }
     for (const [k, ids] of moves) out.push(`~ ${ids.join(", ")}: ${k}`);
-    return out.length ? out.join("\n") : "(ไม่มีอะไรเปลี่ยน)";
+    return out.length ? out.join("\n") : tx("logicops.nothingChanged");
   }
 
   // ---------- Drawing from scratch (round 6) ----------
@@ -700,7 +702,7 @@ const Logic = (() => {
   }
   // Round 7 (.atc): description and options (list in Civil 3D) of a parameter. Empty description / null options = remove.
   function setParamInfo(spec, name, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const p = s.params.find(x => x.name === name);
       if (!p) fail(`No parameter ${name}.`);
@@ -738,7 +740,7 @@ const Logic = (() => {
     "typeof uint ulong unchecked unsafe ushort using virtual void volatile while").split(" "));
   const csIdent = s => typeof s === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(s) && !CS_KEYWORDS.has(s);
   function setClassName(spec, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       if (o.className == null && o.namespace == null) fail("Give className and / or namespace.");
       if (o.className != null){
@@ -754,7 +756,7 @@ const Logic = (() => {
     });
   }
   function addParam(spec, p, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       p = p || {};
       const err = nameError(s, p.name, opts); if (err) fail(err);
       const kind = p.kind || "double";
@@ -776,7 +778,7 @@ const Logic = (() => {
     return out;
   };
   function editParam(spec, name, c, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const p = s.params.find(x => x.name === name) || fail(`No parameter ${name}.`);
       c = c || {};
       if ("default" in c){ if (typeof c.default !== "number" || !isFinite(c.default)) fail("default must be a number."); p.default = c.default; }
@@ -799,7 +801,7 @@ const Logic = (() => {
     });
   }
   function removeParam(spec, name){
-    return tx(spec, s => {
+    return txn(spec, s => {
       s.params.find(x => x.name === name) || fail(`No parameter ${name}.`);
       if (s.side && s.side.param === name) fail(`${name} is the Side parameter and cannot be removed.`);
       const used = paramUsers(s, name);
@@ -811,7 +813,7 @@ const Logic = (() => {
     });
   }
   function addPointOp(spec, def, codes, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       def = JSON.parse(JSON.stringify(def || {}));
       checkPointDef(s, def, null, opts);
@@ -821,7 +823,7 @@ const Logic = (() => {
     });
   }
   function editPoint(spec, id, patch, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const p = needPoint(s, id);
       if (["origin", "tangent", "lastOf"].includes(p.def.type)) fail(`Point ${id} (${p.def.type}) cannot be edited directly.`);
       const def = patch && patch.type && patch.type !== p.def.type ? JSON.parse(JSON.stringify(patch)) : { ...p.def, ...JSON.parse(JSON.stringify(patch || {})) };
@@ -831,14 +833,14 @@ const Logic = (() => {
     });
   }
   function setCodes(spec, ids, codes){
-    return tx(spec, s => {
+    return txn(spec, s => {
       for (const id of asList(ids)) needObj(s, id)[1].codes = asList(codes).slice();
       return { result: asList(ids) };
     });
   }
   // o.cascade: also apply the changes the UI asks about (links ending on the points, removal from shapes, real ends)
   function setAuxiliary(spec, ids, on, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const objs = asList(ids).map(id => { const [k] = needObj(s, id); if (k === "shape") fail(`${id} is a shape; only points and links can be auxiliary.`); return { type: k === "point" ? "dpt" : "dlink", id }; });
       if (!on){
         const P = new Set(objs.filter(x => x.type === "dpt").map(x => x.id));
@@ -855,7 +857,7 @@ const Logic = (() => {
     });
   }
   function removeObjects(spec, ids){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const gone = new Set(), want = asList(ids), ov0 = Object.keys((s.display && s.display.overrides) || {}); const an0 = annIds(s);
       for (const id of want){
         if (gone.has(id)) continue;
@@ -873,7 +875,7 @@ const Logic = (() => {
   }
   // o.type: straight (default) | followSurface | arc3 (o.via) | arcR (o.radius, o.sweep, o.large)
   function addLinkOp(spec, a, b, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       if (a === b) fail("A link needs two different points.");
       needPoint(s, a); needPoint(s, b);
@@ -894,7 +896,7 @@ const Logic = (() => {
     });
   }
   function editLink(spec, id, patch, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const l = needLink(s, id);
       for (const k of Object.keys(patch || {})){
         if (!["codes", "codesGround", "codesLine", "optional", "target", "radius", "sweep", "large", "seg", "side", "refLink", "refLevel"].includes(k)) fail(`Link field ${k} cannot be edited here.`);
@@ -907,14 +909,14 @@ const Logic = (() => {
     });
   }
   function addFillet(spec, l1, l2, radius, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const r = Spec.addFillet(s, l1, l2, checkExpr(s, radius, "num", opts, "radius"), o);
       if (r && r.error) fail(r.error);
       return r && typeof r === "object" ? r : { result: r };
     });
   }
   function addShapeOp(spec, linkIds, codes, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const ids = asList(linkIds);
       if (ids.length < 3) fail("A shape needs at least 3 links.");
       for (const id of ids) if (Spec.isAux(needLink(s, id))) fail(`Link ${id} is auxiliary; a shape cannot use it.`);
@@ -927,7 +929,7 @@ const Logic = (() => {
   }
   // Free polygon: a link between consecutive points (closing back to the first) + a shape
   function addPolygon(spec, pointIds, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const pts = asList(pointIds);
       if (pts.length < 3) fail("A polygon needs at least 3 points.");
@@ -946,7 +948,7 @@ const Logic = (() => {
     });
   }
   function addRegularPolygon(spec, o, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       needPoint(s, o.center);
       if (!(Number.isInteger(o.n) && o.n >= 3 && o.n <= 24)) fail("n must be an integer from 3 to 24.");
@@ -956,7 +958,7 @@ const Logic = (() => {
     });
   }
   function addRotateGroup(spec, ids, pivot, angle, opts){
-    return tx(spec, s => {
+    return txn(spec, s => {
       needPoint(s, pivot);
       const a = checkExpr(s, angle, "num", opts, "angle");
       const r = Ops.rotate(s, selection(s, ids).points, pivot, a);
@@ -972,7 +974,7 @@ const Logic = (() => {
     if (failed.length) fail(`Could not compute the position of: ${failed.join(", ")}.`);
   }
   function moveObjects(spec, ids, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const fr = selection(s, ids);
       moveFrag(s, fr.points, o.dx, o.dy, o.convert);
@@ -980,7 +982,7 @@ const Logic = (() => {
     });
   }
   function copyObjects(spec, ids, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const c = Ops.clone(s, selection(s, ids), s, { pos: layoutPos(s).pts });
       moveFrag(s, c.points, o.dx, o.dy, o.convert);
@@ -995,7 +997,7 @@ const Logic = (() => {
   // Web only: the generated C# ignores spec.display. An override is { link | shape | point: { field: value } }, merged field by field
   // over the style of the object's code (js/style.js). Errors are in English (the AI uses these through MCP).
   function setOverride(spec, id, patch){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const [kind] = needObj(s, id);
       if (!patch || typeof patch !== "object" || Array.isArray(patch)) fail(`patch must be { ${kind}: { field: value } }.`);
       const keys = Object.keys(patch);
@@ -1026,7 +1028,7 @@ const Logic = (() => {
   }
   // kind: optional "link" | "shape" | "point" — omitted = every override of the object ("กลับไปใช้ ByCode")
   function clearOverride(spec, id, kind){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const [k] = needObj(s, id);
       if (kind != null && kind !== k) fail(`${id} is a ${k}, not a ${kind}.`);
       const ov = s.display && s.display.overrides;
@@ -1087,7 +1089,7 @@ const Logic = (() => {
     if (!SLOPE_FMT.includes(g.format)) fail(`format must be auto, ratio or percent, got ${JSON.stringify(g.format)}.`);
   }
   function addDim(spec, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       const d = { id: annNext(s, "dim"), kind: o.kind, a: o.a, b: o.b, offset: o.offset ?? 0, label: o.label === undefined ? "auto" : o.label, decimals: o.decimals ?? 2 };
       checkDim(s, d);
@@ -1096,7 +1098,7 @@ const Logic = (() => {
     });
   }
   function addSlopeLabel(spec, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       if (isProjDoc(s)) fail("Slope labels belong to one subassembly; only dimensions can span two.");
       const g = { id: annNext(s, "slope"), link: o.link, format: o.format ?? "auto" };
@@ -1119,7 +1121,7 @@ const Logic = (() => {
   // leader: true = to the anchor point, false / null = none, "P5" = to that point
   const leaderOf = (o, point) => o.leader === true ? point : o.leader === false || o.leader == null ? null : o.leader;
   function addNote(spec, o){
-    return tx(spec, s => {
+    return txn(spec, s => {
       o = o || {};
       if (isProjDoc(s)) fail("Notes belong to one subassembly; only dimensions can span two.");
       const at = o.at && typeof o.at === "object" ? { point: o.at.point, dx: o.at.dx ?? 0, dy: o.at.dy ?? 0 } : o.at;
@@ -1132,7 +1134,7 @@ const Logic = (() => {
   const ANN_FIELDS = { dim: ["kind", "a", "b", "offset", "label", "decimals"], slope: ["link", "format"], note: ["text", "at", "leader"] };
   const ANN_NAME = { dim: "dimension", slope: "slope label", note: "note" };
   function updateAnnotation(spec, id, patch){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const [kind, a] = annFind(s, id) || fail(`No annotation ${id}.`);
       if (!patch || typeof patch !== "object" || Array.isArray(patch) || !Object.keys(patch).length) fail(`patch must be an object of fields: ${ANN_FIELDS[kind].join(", ")}.`);
       for (const k of Object.keys(patch))
@@ -1148,7 +1150,7 @@ const Logic = (() => {
     });
   }
   function removeAnnotation(spec, ids){
-    return tx(spec, s => {
+    return txn(spec, s => {
       const want = asList(ids);
       if (!want.length) fail("No annotation ids given.");
       for (const id of want) annFind(s, id) || fail(`No annotation ${id}.`);
@@ -1189,7 +1191,7 @@ const Logic = (() => {
     if (!Array.isArray(ops)) return { ok: false, error: "ops must be a list of { fn, args, as? }." };
     const named = {}, results = [], warnings = [];
     let at = -1;
-    const r = tx(spec, s => {
+    const r = txn(spec, s => {
       for (at = 0; at < ops.length; at++){
         const op = ops[at] || {};
         const meta = META.find(m => m.fn === op.fn && m.batch);
@@ -1278,7 +1280,7 @@ const Logic = (() => {
     M("Batch", "newSubassembly", "name, { namespace?, sideParam?, targets? }", 2, "New spec. Takes no spec argument; the result is the spec.", "Invalid class name", false),
     M("Reading", "catalog", "", 0, "Functions, point types, link types and key rules.", "", false),
     M("Reading", "describe", "evalResult?", 1, "Short JSON: parameters, conditions (+ current values), decision → branch → object (+ occurs?), always-occurring objects, arrays, risks.", "", false),
-    M("Reading", "toText", "evalResult?", 1, "Text view (variables / conditions / arrays / always occurs / if · elif · switch, any depth). With results, appends \"← ตอนนี้\".", "", false),
+    M("Reading", "toText", "evalResult?", 1, "Text view (variables / conditions / arrays / always occurs / if · elif · switch, any depth). With results, appends \"← now\" (in the page language).", "", false),
     M("Reading", "diffText", "before, after", 2, "What changed between two specs, as lines (+ added, - removed, ~ edited).", "", false),
     M("Reading", "nameError", "name", 1, "Check a name.", "", false),
     M("Reading", "freeCondName", "", 0, "Next free condition name.", "", false),

@@ -55,19 +55,21 @@
 // Logic (เงื่อนไข / กิ่ง) ของรอบ 4: โครงข้อมูลดู docs/prompts/prompt-4-design.md
 // ไฟล์นี้ไม่ใช้ DOM เพื่อให้ node โหลดไปทดสอบได้ (SA.Tests/js)
 "use strict";
+// round 14: tx() of js/i18n.js (node tests that require this file get it from there; the page and vm tests already have it)
+if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis.tx, tAll: globalThis.tAll } = require("./i18n.js"));
 const Spec = (() => {
   const POINT_TYPES = {
-    origin: "Origin", delta: "ห่างจากจุด (dx, dy)", polar: "ระยะ + มุม (polar)", slopeLength: "ลาด + ความยาว", slopeToSurface: "ลาดจนชนดิน",
-    onSurface: "บนผิวดิน", between: "บนเส้นระหว่าง 2 จุด", intersect: "จุดตัดของ 2 เส้น", offset: "Offset (เส้นขนาน)",
-    extendToGround: "ต่อลงถึงดิน (Extend to Surface)", external: "จุดจากโค้ดเดิม (point code)",
-    tangent: "จุดสัมผัส (Fillet)", firstOf: "จุดแรกที่เกิด (หลังกิ่ง)", lastOf: "จุดของชุดสุดท้าย (Loop)"
+    origin: "Origin", delta: tx("spec.offsetFromAPoint"), polar: tx("spec.distanceAnglePolar"), slopeLength: tx("spec.slopeLength"), slopeToSurface: tx("spec.slopeToSurface"),
+    onSurface: tx("spec.onTheSurface"), between: tx("spec.onTheLineBetween"), intersect: tx("spec.intersectionOf2Lines"), offset: tx("spec.offsetParallelLine"),
+    extendToGround: tx("spec.downToTheSurface"), external: tx("spec.pointFromTheOriginal"),
+    tangent: tx("spec.tangentPointFillet"), firstOf: tx("spec.firstPointMadeAfter"), lastOf: tx("spec.pointOfTheLast")
   };
-  const LINK_TYPES = { straight: "เส้นตรง", followSurface: "วิ่งตามผิวดิน", followClipped: "ตามดิน ไม่เกินเส้น (Clipped Surface Link)", arc3: "โค้งผ่าน 3 จุด", arcR: "โค้ง เริ่ม-ปลาย-รัศมี", fillet: "โค้ง Fillet" };
+  const LINK_TYPES = { straight: tx("spec.straightLine"), followSurface: tx("spec.followsTheSurface"), followClipped: tx("spec.followsTheSurfaceNot"), arc3: tx("spec.arcThrough3Points"), arcR: tx("spec.arcStartEndRadius"), fillet: tx("spec.filletArc") };
   const ARC_TYPES = ["arc3", "arcR", "fillet"];
   const isArc = l => ARC_TYPES.includes(l.type);
   const SEG_DEFAULT = { by: "chord", value: "0.05" };
   const SEG_MIN = 2, SEG_MAX = 180;
-  const MEASURES = { along: "ตามแนวลาด", dx: "ระยะราบ", dy: "ระยะดิ่ง" };
+  const MEASURES = { along: tx("spec.alongTheSlope"), dx: tx("spec.horizontalDistance"), dy: tx("spec.verticalDistance") };
   // off ของจุดต่อลงถึงดินที่ไม่ต้องต่อ (ปลายไม่ลอย / ไม่มีดิน) — ไม่ใช่ id กิ่ง
   const GROUND_OFF = "~ground";
 
@@ -170,8 +172,8 @@ const Spec = (() => {
     return v === (b.case === true || b.case === "true");
   }
   // ป้ายสั้นของสิ่งที่ทำให้ไม่เกิด (บนรูป / snap): กิ่ง = ชื่อกิ่ง · Loop = "A1 ชุดที่ 3" (รอบ 5b)
-  const offLabel = (spec, id) => { const lp = /^(A\d+)#(\d+)$/.exec(id || ""); return lp ? `${lp[1]} ชุดที่ ${+lp[2] + 1}` : branchLabel(spec, id); };
-  const branchLabel = (spec, id) => { const lp = /^(A\d+)#(\d+)$/.exec(id || ""); if (lp) return `${lp[1]} ชุดที่ ${+lp[2] + 1} (Loop — อาจไม่เกิดถ้า N น้อย ใช้ lastOf)`; const b = byId((spec.logic || {}).branches || [], id); return b ? b.label || b.id : id; };
+  const offLabel = (spec, id) => { const lp = /^(A\d+)#(\d+)$/.exec(id || ""); return lp ? tx("spec.set", { v1: lp[1], v2: +lp[2] + 1 }) : branchLabel(spec, id); };
+  const branchLabel = (spec, id) => { const lp = /^(A\d+)#(\d+)$/.exec(id || ""); if (lp) return tx("spec.setLoopMayNot", { v1: lp[1], v2: +lp[2] + 1 }); const b = byId((spec.logic || {}).branches || [], id); return b ? b.label || b.id : id; };
   // กิ่งนี้ + กิ่งแม่ทุกชั้น (กิ่งเกิด = กิ่งเหล่านี้เกิดทั้งหมด)
   function branchChain(spec, id){
     const lg = spec.logic || {}, out = [];
@@ -261,16 +263,16 @@ const Spec = (() => {
       // ต้องมากกว่า 0 (แบบ base / body_rock-pitching.cs): ≤ 0 = error (Severe) + ใช้ default แทน
       if (p.positive && v <= 0){
         const d = p.kind === "long" ? Math.round(+p.default || 0) : +p.default || 0;
-        issues.push({ level: "e", obj: p.name, msg: `${p.name} = ${fmtParam(p, v)} ต้องมากกว่า 0, ใช้ค่า default ${fmtParam(p, d)} แทน` });
+        issues.push({ level: "e", obj: p.name, msg: tx("spec.mustBeMoreThan", { name: p.name, v2: fmtParam(p, v), v3: fmtParam(p, d) }) });
         v = d;
       }
-      if (p.min != null && v < p.min){ warn(p.name, `${p.name} = ${fmtParam(p, v)} < ${fmtParam(p, p.min)}, ใช้ ${fmtParam(p, p.min)} แทน`); v = p.min; }
-      if (p.max != null && v > p.max){ warn(p.name, `${p.name} = ${fmtParam(p, v)} > ${fmtParam(p, p.max)}, ใช้ ${fmtParam(p, p.max)} แทน`); v = p.max; }
+      if (p.min != null && v < p.min){ warn(p.name, tx("spec.isUsedInstead", { name: p.name, v2: fmtParam(p, v), v3: fmtParam(p, p.min), v4: fmtParam(p, p.min) })); v = p.min; }
+      if (p.max != null && v > p.max){ warn(p.name, tx("spec.isUsedInstead2", { name: p.name, v2: fmtParam(p, v), v3: fmtParam(p, p.max), v4: fmtParam(p, p.max) })); v = p.max; }
       env[p.name] = v;
     }
     const F = spec.side && spec.side.mirror && env[spec.side.param] === 1 ? -1 : 1;
     const ground = ctx.surface && ctx.surface.length >= 2 && !ctx.layout ? makeGround(ctx.surface, ctx.extendEnds) : null;
-    const noTargetMsg = "ไม่ได้กำหนด Target Surface";
+    const noTargetMsg = tx("spec.noTargetSurfaceAssigned");
     // นิพจน์ที่อ้างจุด / ผิวดิน: viewer = จุดที่กำลังคำนวณ (กลุ่มหมุน: เห็นค่า raw / ค่าที่หมุนตาม needFrom) · null = link
     //   P3.x = ค่าในกรอบ Side = Right (F × x) · ground(P3) ไม่มีผิวดิน = ระดับของ P3 เอง + เตือน (แบบลาดจนชนดิน) · ตรงกับ CodeGenerator
     const exprCtx = viewer => ({
@@ -279,14 +281,14 @@ const Spec = (() => {
       ground: id => {
         const q = needFrom(viewer, id);
         if (ground) return ground.elev(q.x);
-        if (!ctx.layout) warn(viewer || id, `${viewer ? viewer + " " : ""}ground(${id}): ${noTargetMsg} — ใช้ระดับของ ${id}`);
+        if (!ctx.layout) warn(viewer || id, tx("spec.groundTheElevationOf", { v1: viewer ? viewer + " " : "", id, noTargetMsg, v4: id }));
         return q.y;
       },
       exists: id => { try{ needFrom(viewer, id); return true; }catch{ return false; } },
       hasGround: () => !!ground,
       isCond: name => name in condByName,
-      count: id => { const g = byId(spec.arrays || [], id); if (!g) throw new Error(`ไม่มี Array ${id}`); return g.loop ? loopN(g) : g.n; },
-      cond: name => { const v = cond(name); if (v === null) throw new Error(`เงื่อนไข ${name} ไม่รู้ค่า`); return v; }
+      count: id => { const g = byId(spec.arrays || [], id); if (!g) throw new Error(tx("spec.noArray", { id })); return g.loop ? loopN(g) : g.n; },
+      cond: name => { const v = cond(name); if (v === null) throw new Error(tx("spec.conditionIsUnknown", { name })); return v; }
     });
 
     // ---------- Logic (รอบ 4): เงื่อนไข / decision / กิ่ง — ดู docs/prompts/prompt-4-design.md ----------
@@ -300,11 +302,11 @@ const Spec = (() => {
     function cond(name){
       if (name in condVal) return condVal[name];
       const c = condByName[name];
-      if (condBusy.has(name)) throw new Error(`เงื่อนไข ${name} อ้างถึงตัวเองเป็นวง`);
+      if (condBusy.has(name)) throw new Error(tx("spec.conditionRefersToItself", { name }));
       condBusy.add(name);
       let v = null;
       try{ v = Expr.test(c.expr, env, exprCtx(null)); }
-      catch(e){ warn(c.id, `เงื่อนไข ${name}: ${e.message}`); }
+      catch(e){ warn(c.id, tx("spec.condition", { name, message: e.message })); }
       condBusy.delete(name);
       return (condVal[name] = v);
     }
@@ -333,21 +335,21 @@ const Spec = (() => {
     //   ⚠ (เว็บ + C#): เกินสูงสุด / น้อยกว่า 1 / หาค่าไม่ได้ · ℹ (เว็บเท่านั้น): ปัดเศษด้วยค่าเริ่มต้น — ตรงกับ LoopN ใน CodeGenerator.cs
     const loopOf = {}, loopVal = {}, loopBusy = new Set();
     for (const g of spec.arrays || []) if (g.loop) (g.members || []).forEach((m, i) => { for (const id of [...m.points, ...m.links, ...m.shapes]) loopOf[id] = { g, k: i + 1 }; });
-    const ROUND_TH = { floor: "ปัดลง", ceil: "ปัดขึ้น", round: "ปัดใกล้สุด" };
+    const ROUND_TH = { floor: tx("spec.roundDown"), ceil: tx("spec.roundUp"), round: tx("spec.roundToNearest") };
     function loopN(g){
       if (g.id in loopVal) return loopVal[g.id];
-      if (loopBusy.has(g.id)){ warn(g.id, `Array ${g.id}: หาจำนวนชุดไม่ได้ ใช้ 1`); return (loopVal[g.id] = 1); }
+      if (loopBusy.has(g.id)){ warn(g.id, tx("spec.arrayTheNumberOf", { id: g.id })); return (loopVal[g.id] = 1); }
       loopBusy.add(g.id);
       const L = g.loop, nMax = Math.round(+L.nMax) || 10, mode = ROUND_TH[L.nRound] ? L.nRound : "floor";
       let raw = null;
       try{ raw = Expr.value(String(L.n), env, exprCtx(null)); if (!isFinite(raw)) raw = null; }catch{ raw = null; }
       let n;
-      if (raw === null){ warn(g.id, `Array ${g.id}: หาจำนวนชุดไม่ได้ ใช้ 1`); n = 1; }
+      if (raw === null){ warn(g.id, tx("spec.arrayTheNumberOf", { id: g.id })); n = 1; }
       else {
         const r = mode === "ceil" ? Math.ceil(raw) : mode === "round" ? Expr.roundAway(raw) : Math.floor(raw);
-        if (!L.nRound && r !== raw) issues.push({ level: "i", obj: g.id, msg: `Array ${g.id}: N = ${Expr.num(raw)} → ${r} ชุด (ปัดลง — ค่าเริ่มต้น เปลี่ยนได้ที่ "ปัดเศษ N")` });
-        if (r > nMax){ warn(g.id, `Array ${g.id}: ต้องการ ${r} ชุด เกินสูงสุด ${nMax} ใช้ ${nMax}`); n = nMax; }
-        else if (r < 1){ warn(g.id, `Array ${g.id}: ได้ ${r} ชุด น้อยกว่า 1 ใช้ 1`); n = 1; }
+        if (!L.nRound && r !== raw) issues.push({ level: "i", obj: g.id, msg: tx("spec.arrayNSetsRounded", { id: g.id, v2: Expr.num(raw), r }) });
+        if (r > nMax){ warn(g.id, tx("spec.arraySetsWantedMore", { id: g.id, r, nMax, v4: nMax })); n = nMax; }
+        else if (r < 1){ warn(g.id, tx("spec.arraySetsLessThan", { id: g.id, r })); n = 1; }
         else n = r;
       }
       loopBusy.delete(g.id);
@@ -356,9 +358,9 @@ const Spec = (() => {
     const loopOff = o => {
       const l = loopOf[o.id];
       if (!l || ctx.allBranches) return null;
-      return l.k < loopN(l.g) ? null : { err: `ไม่เกิด (${l.g.id} ชุดที่ ${l.k + 1})`, off: `${l.g.id}#${l.k}` };
+      return l.k < loopN(l.g) ? null : { err: tx("spec.notMadeSet", { id: l.g.id, v2: l.k + 1 }), off: `${l.g.id}#${l.k}` };
     };
-    const offOf = o => (o.branch && !ctx.allBranches && !branchOn(o.branch) ? { err: `ไม่เกิด (กิ่ง ${branchLabel(spec, o.branch)})`, off: o.branch } : null) || loopOff(o);
+    const offOf = o => (o.branch && !ctx.allBranches && !branchOn(o.branch) ? { err: tx("spec.notMadeBranch", { v1: branchLabel(spec, o.branch) }), off: o.branch } : null) || loopOff(o);
     const Xv = (src, what, viewer) => { try{ return Expr.value(src, env, exprCtx(viewer)); }catch(e){ throw new Error(`${what}: ${e.message}`); } };
     const X = (src, what) => Xv(src, what, null);
 
@@ -372,7 +374,7 @@ const Spec = (() => {
     });
     function variable(v){
       if (!(v.name in varVal)){
-        if (varBusy.has(v.name)) throw new Error(`${v.name} อ้างถึงตัวเองเป็นวง`);
+        if (varBusy.has(v.name)) throw new Error(tx("spec.refersToItselfIn", { name: v.name }));
         varBusy.add(v.name);
         let r;
         try{
@@ -407,7 +409,7 @@ const Spec = (() => {
     const pts = {}, raws = {}, visiting = new Set();
     const memo = (store, key, id, fn) => {
       if (store[id]) return store[id];
-      if (visiting.has(key)) return (store[id] = { err: `จุด ${id} อ้างถึงตัวเองเป็นวง` });
+      if (visiting.has(key)) return (store[id] = { err: tx("spec.pointRefersToItself", { id }) });
       visiting.add(key);
       let r;
       try{ r = fn(); }
@@ -418,7 +420,7 @@ const Spec = (() => {
     // ค่าที่ใช้วาด / ที่จุดอื่นเห็น (สมาชิกกลุ่มหมุน = หมุนแล้ว)
     function pt(id){
       const p = byId(spec.points, id);
-      if (!p) return (pts[id] = { err: `ไม่มีจุด ${id}` });
+      if (!p) return (pts[id] = { err: tx("spec.noPoint", { id }) });
       if (!(id in pts)){ const o = offOf(p); if (o) return (pts[id] = o); }
       const g = groupOf[id];
       if (!g) return memo(pts, "f:" + id, id, () => calcPoint(p));
@@ -426,8 +428,8 @@ const Spec = (() => {
         const q = rawPt(id);
         if (q.err) return q;
         const c = pt(g.pivot);
-        if (c.err) throw Object.assign(new Error(`ข้ามเพราะหาจุดหมุน ${g.pivot} ไม่ได้ (กลุ่มหมุน ${g.id})`), { skip: true });
-        return rotatePt(q, c, F * X(g.angle, `มุมหมุน ${g.id}`));
+        if (c.err) throw Object.assign(new Error(tx("spec.skippedBecausePivotCannot", { pivot: g.pivot, id: g.id })), { skip: true });
+        return rotatePt(q, c, F * X(g.angle, tx("spec.rotationAngle", { id: g.id })));
       });
     }
     // ค่าก่อนหมุนของสมาชิกกลุ่มหมุน
@@ -441,8 +443,8 @@ const Spec = (() => {
       if (!id) return { x: 0, y: 0 };               // ไม่มี from = origin
       const g = groupOf[id];
       const q = g && (groupOf[viewer] === g || pre[g.id].has(viewer)) ? rawPt(id) : pt(id);
-      if (q.off) throw Object.assign(new Error(`ไม่เกิดเพราะ ${id} ไม่เกิด`), { skip: true, off: q.off });
-      if (q.err) throw Object.assign(new Error(`ข้ามเพราะหาจุด ${id} ไม่ได้`), { skip: true });
+      if (q.off) throw Object.assign(new Error(tx("spec.notMadeBecauseIs", { id })), { skip: true, off: q.off });
+      if (q.err) throw Object.assign(new Error(tx("spec.skippedBecausePointCannot", { id })), { skip: true });
       return q;
     }
     const need = id => needFrom(null, id);          // link: เห็นค่าที่หมุนแล้ว
@@ -455,7 +457,7 @@ const Spec = (() => {
           const f = need(d.from), s = X(d.slope, "slope"), L = X(d.length, "length"), dir = d.dir === -1 ? -1 : 1;
           let run;
           if (d.measure === "dx") run = L;
-          else if (d.measure === "dy"){ if (s === 0) throw new Error("slope = 0 ใช้ระยะดิ่งไม่ได้"); run = Math.abs(L / s); }
+          else if (d.measure === "dy"){ if (s === 0) throw new Error(tx("spec.slope0AVertical")); run = Math.abs(L / s); }
           else run = L / Math.sqrt(1 + s * s);
           return { x: f.x + F * dir * run, y: f.y + s * run };
         }
@@ -464,19 +466,19 @@ const Spec = (() => {
           const maxD = X(d.maxDistance ?? "50", "maxDistance");
           if (!ground){
             const run = X(d.layoutLength ?? "3", "layoutLength");
-            if (!ctx.layout) warn(p.id, `${p.id} ลาดจนชนดิน: ${noTargetMsg} — วาดยาวคงที่ ${Expr.num(run)} m`);
+            if (!ctx.layout) warn(p.id, tx("spec.slopeToSurfaceDrawn", { id: p.id, noTargetMsg, v3: Expr.num(run) }));
             return { x: f.x + F * dir * run, y: f.y + s * run };
           }
           let hit = null;
           try{ hit = ground.intersect(f.x, f.y, F * dir, s); }catch{ hit = null; }
           if (hit && Math.abs(hit.x - f.x) <= maxD + 1e-9) return hit;
           if (ctx.allBranches){ const run = X(d.layoutLength ?? "3", "layoutLength"); return { x: f.x + F * dir * run, y: f.y + s * run }; }
-          warn(p.id, `${p.id} ลาดจนชนดิน: ไม่ชนผิวดินภายใน ${Expr.num(maxD)} m — หยุดที่ ${Expr.num(maxD)} m`);
+          warn(p.id, tx("spec.slopeToSurfaceDoes", { id: p.id, v2: Expr.num(maxD), v3: Expr.num(maxD) }));
           return { x: f.x + F * dir * maxD, y: f.y + s * maxD };
         }
         case "onSurface": {
           const f = need(d.from), x = f.x + F * X(d.dx, "dx");
-          if (!ground){ if (!ctx.layout) warn(p.id, `${p.id} บนผิวดิน: ${noTargetMsg} — ใช้ระดับของจุดตั้งต้น`); return { x, y: f.y }; }
+          if (!ground){ if (!ctx.layout) warn(p.id, tx("spec.onTheSurfaceThe", { id: p.id, noTargetMsg })); return { x, y: f.y }; }
           return { x, y: ground.elev(x) };
         }
         case "polar": {
@@ -491,13 +493,13 @@ const Spec = (() => {
         case "intersect": {
           const a1 = need(d.a1), a2 = need(d.a2), b1 = need(d.b1), b2 = need(d.b2);
           const r = lineX(a1, a2, b1, b2);
-          if (!r) throw new Error("เส้นทั้งสองขนานกัน ไม่มีจุดตัด");
+          if (!r) throw new Error(tx("spec.theTwoLinesAre"));
           return r;
         }
         case "offset": {
           // ตั้งฉากกับเส้น a→b: side 1 = ซ้ายของทิศ a→b ในกรอบ Side = Right (ฝั่ง Left ภาพกระจก = คูณ F) — ตรงกับ Offset ใน CodeGenerator.cs
           const a = need(d.a), b = need(d.b), dist = X(d.dist, "dist"), dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy);
-          if (n < 1e-9) throw new Error(`เส้น ${d.a}-${d.b} ยาวเป็นศูนย์ หาทิศ offset ไม่ได้`);
+          if (n < 1e-9) throw new Error(tx("spec.lineHasZeroLength", { a: d.a, b: d.b }));
           const e = d.end === "b" ? b : a, k = F * (d.side === -1 ? -1 : 1) * dist / n;
           return { x: e.x - dy * k, y: e.y + dx * k };
         }
@@ -505,37 +507,37 @@ const Spec = (() => {
           // ต่อเส้น along→from เลย from จนชนดิน — ตรงกับ ExtendToGround ใน CodeGenerator.cs
           const f = need(d.from), a = need(d.along);
           const none = why => Object.assign(new Error(why), { off: GROUND_OFF });
-          if (!ground) throw none("ไม่ต่อ (ไม่มีผิวดิน)");
+          if (!ground) throw none(tx("spec.notExtendedNoSurface"));
           let gy;
-          try{ gy = ground.elev(f.x); }catch(e){ throw new Error(`ต่อลงถึงดิน: ${e.message}`); }
-          if (!(gy < f.y - 1e-9)) throw none(`ไม่ต่อ (ปลาย ${d.from} ไม่ลอยเหนือดิน)`);
+          try{ gy = ground.elev(f.x); }catch(e){ throw new Error(tx("spec.downToTheSurface2", { message: e.message })); }
+          if (!(gy < f.y - 1e-9)) throw none(tx("spec.notExtendedEndDoes", { from: d.from }));
           const dx = f.x - a.x, dy = f.y - a.y, maxD = X(d.maxDistance ?? "50", "maxDistance");
-          if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) throw new Error(`ต่อลงถึงดิน: เส้น ${d.along}-${d.from} ยาวเป็นศูนย์`);
+          if (Math.abs(dx) < 1e-12 && Math.abs(dy) < 1e-12) throw new Error(tx("spec.downToTheSurface3", { along: d.along, from: d.from }));
           let hit = null;
           if (Math.abs(dx) < 1e-12){ if (dy < 0) hit = { x: f.x, y: gy }; }
           else { try{ hit = ground.intersect(f.x, f.y, Math.sign(dx), dy / Math.abs(dx)); }catch{ hit = null; } }
-          if (!hit || Math.abs(hit.x - f.x) > maxD + 1e-9) throw new Error(`ต่อลงถึงดิน: ไม่ชนผิวดินภายใน ${Expr.num(maxD)} m`);
+          if (!hit || Math.abs(hit.x - f.x) > maxD + 1e-9) throw new Error(tx("spec.downToTheSurface4", { v1: Expr.num(maxD) }));
           return hit;
         }
         case "tangent": {
           const c = need(d.corner), t = need(d.toward), o = need(d.other), R = X(d.radius, "radius");
           const r = tangentPoint(c, t, o, R);
-          if (r.warn) warn(p.id, `${p.id} จุดสัมผัส: ${r.warn} — ใช้มุมแหลมเดิม`);
+          if (r.warn) warn(p.id, tx("spec.tangentPointTheOriginal", { id: p.id, warn: r.warn }));
           return { x: r.x, y: r.y };
         }
         case "lastOf":                    // จุดของชุดสุดท้ายที่เกิด (รอบ 5b) = จุดแรกที่เกิดในรายการ [ชุดสุดท้าย … ต้นฉบับ] (spec ดูแลรายการให้)
         case "firstOf": {
           // จุดแรกในรายการที่เกิด (ไว้ต่อเรขาคณิตหลังกิ่ง) · ไม่มีสักจุด = หาไม่ได้ + เตือน
           for (const id of d.points || []){ try{ return need(id); }catch{} }
-          throw new Error(`ไม่มีจุดใดใน ${(d.points || []).join(", ") || "(ว่าง)"} เกิด`);
+          throw new Error(tx("spec.noneOfThePoints", { v1: (d.points || []).join(", ") || tx("spec.empty") }));
         }
         case "external": {
           const q = (ctx.codePoints || []).find(c => c.codes.includes(d.code));
-          if (!q) throw Object.assign(new Error(`ไม่พบจุด code '${d.code}' จากโค้ดเดิม`), { skip: true });
+          if (!q) throw Object.assign(new Error(tx("spec.pointCodeNotFound", { code: d.code })), { skip: true });
           return { x: q.x, y: q.y };
         }
       }
-      throw new Error(`ไม่รู้จักชนิดจุด ${d.type}`);
+      throw new Error(tx("spec.unknownPointType", { type: d.type }));
     }
     for (const c of CONDS) cond(c.name);               // เงื่อนไขคำนวณทุกตัว (แบบโค้ด C#) แม้ไม่มีใครใช้
     for (const p of spec.points){
@@ -551,18 +553,18 @@ const Spec = (() => {
       if (!A || !B || A.err || B.err){
         // ปลายไม่เกิดเพราะกิ่ง = link ไม่เกิดตาม (ไม่เตือน) · หาไม่ได้ = เตือน
         const off = [A, B].every(q => q && (!q.err || q.off)) ? (A.off || B.off) : null;
-        links[l.id] = off ? { err: `ไม่เกิดเพราะปลายไม่เกิด`, off } : { err: `ข้ามเพราะหาจุด ${!A || A.err ? a : b} ไม่ได้` };
+        links[l.id] = off ? { err: tx("spec.notMadeBecauseAn"), off } : { err: tx("spec.skippedBecausePointCannot2", { v1: !A || A.err ? a : b }) };
         if (!off) warn(l.id, `${l.id}: ${links[l.id].err}`);
         continue;
       }
       // link จริงที่ปลายเป็นจุด auxiliary: จุดนั้นไม่อยู่ใน Civil 3D (โค้ด C# ข้าม link นี้ + เตือนแบบเดียวกัน) · link auxiliary ต่อได้ทุกจุด
       // ปลายจริง (firstOf aux) ต่อได้ถ้าจุดในรายการเป็นจุดจริงทั้งหมด (พิกัด = จุดแรกที่เกิดอยู่แล้ว)
       const aux = isAux(l), ae = aux ? null : [a, b].map(id => auxEnd(spec, id)).find(Boolean);
-      if (ae){ links[l.id] = { err: `ปลาย ${ae} เป็นจุด auxiliary (ไม่อยู่ใน Civil 3D)`, auxEnd: ae }; warn(l.id, `${l.id}: ${links[l.id].err}`); continue; }
+      if (ae){ links[l.id] = { err: tx("spec.endIsAnAuxiliary", { ae }), auxEnd: ae }; warn(l.id, `${l.id}: ${links[l.id].err}`); continue; }
       let path = [A, B], arc = null;
       if (l.type === "followSurface"){
         if (ground) path = [A, ...ground.between(A.x, B.x), B];
-        else if (!ctx.layout) warn(l.id, `${l.id} วิ่งตามผิวดิน: ${noTargetMsg} — ใช้เส้นตรงแทน`);
+        else if (!ctx.layout) warn(l.id, tx("spec.followsTheSurfaceA", { id: l.id, noTargetMsg }));
       }
       else if (l.type === "followClipped"){
         // เส้นอ้างอิง: ปลายของ link เส้นตรง / ระดับคงที่ — หาไม่ได้ = link นี้หาไม่ได้ (ไม่เกิดเพราะกิ่ง = เงียบ)
@@ -570,15 +572,15 @@ const Spec = (() => {
         try{
           if (l.refLink){
             const rl = byId(spec.links, l.refLink);
-            if (!rl || !rl.points || rl.type) throw new Error(`เส้นอ้างอิง ${l.refLink} ต้องเป็น link เส้นตรง`);
+            if (!rl || !rl.points || rl.type) throw new Error(tx("spec.referenceLineMustBe", { refLink: l.refLink }));
             R1 = need(rl.points[0]); R2 = need(rl.points[1]);
-          } else { const lv = X(l.refLevel ?? "0", "ระดับอ้างอิง"); R1 = { x: 0, y: lv }; R2 = { x: 1, y: lv }; }
+          } else { const lv = X(l.refLevel ?? "0", tx("spec.referenceElevation")); R1 = { x: 0, y: lv }; R2 = { x: 1, y: lv }; }
         }catch(e){
           links[l.id] = e.off ? { err: e.message, off: e.off } : { err: e.message };
           if (!e.off) warn(l.id, `${l.id}: ${e.message}`);
           continue;
         }
-        const r = clipPath(l, A, B, R1, R2, ground, ctx.layout, msg => warn(l.id, `${l.id} ตามดิน ไม่เกินเส้น: ${msg} — ใช้เส้นตรงแทน`), noTargetMsg);
+        const r = clipPath(l, A, B, R1, R2, ground, ctx.layout, msg => warn(l.id, tx("spec.followsTheSurfaceNot2", { id: l.id, msg })), noTargetMsg);
         links[l.id] = { path: r.path, segCodes: r.segCodes, segOn: r.segOn };
         if (aux) links[l.id].aux = true;
         continue;
@@ -590,11 +592,11 @@ const Spec = (() => {
           // sweep เก็บในกรอบ Side = Right · ฝั่ง Left ภาพกระจก = ทิศกลับ
           const ccw = l.type === "arcR" ? (l.sweep !== "cw") === (F === 1) : false;
           const g = arcGeom(l.type, A, B, extra, R, ccw, !!l.large);
-          if (g.warn) warn(l.id, `${l.id} ${LINK_TYPES[l.type]}: ${g.warn} — ใช้เส้นตรงแทน`);
+          if (g.warn) warn(l.id, tx("spec.aStraightLineIs", { id: l.id, v2: LINK_TYPES[l.type], warn: g.warn }));
           else {
             const sg = l.seg || SEG_DEFAULT;
-            let v = X(sg.value, "ท่อนโค้ง"), by = sg.by === "count" ? "count" : "chord";
-            if (!(v > 0)){ warn(l.id, `${l.id}: ค่าท่อนโค้ง ${Expr.num(v)} ใช้ไม่ได้ — ใช้ท่อนยาว ${SEG_DEFAULT.value} m`); v = +SEG_DEFAULT.value; by = "chord"; }
+            let v = X(sg.value, tx("spec.arcSegment")), by = sg.by === "count" ? "count" : "chord";
+            if (!(v > 0)){ warn(l.id, tx("spec.arcSegmentValueCannot", { id: l.id, v2: Expr.num(v), value: SEG_DEFAULT.value })); v = +SEG_DEFAULT.value; by = "chord"; }
             path = [A, ...arcPoints(g, segCount(by, v, g.r, g.sw)), B]; arc = g;
           }
         }catch(e){
@@ -614,14 +616,14 @@ const Spec = (() => {
       const optional = id => { const l = byId(spec.links, id); return !!(l && l.optional && !isAux(l)); };
       const use = s.links.filter(id => !(optional(id) && links[id] && links[id].err));
       const bad = use.find(id => !links[id] || links[id].err);
-      if (bad){ shapes[s.id] = { err: `ข้ามเพราะ link ${bad} วาดไม่ได้` }; warn(s.id, `${s.id}: ${shapes[s.id].err}`); continue; }
+      if (bad){ shapes[s.id] = { err: tx("spec.skippedBecauseLinkCannot", { bad }) }; warn(s.id, `${s.id}: ${shapes[s.id].err}`); continue; }
       // shape ใน Civil 3D ประกอบจาก link จริงเท่านั้น
       const ax = s.links.find(id => links[id] && links[id].aux);
-      if (ax){ shapes[s.id] = { err: `ใช้ link auxiliary ${ax} ไม่ได้ (ไม่อยู่ใน Civil 3D)`, auxLink: ax }; warn(s.id, `${s.id}: ${shapes[s.id].err}`); continue; }
+      if (ax){ shapes[s.id] = { err: tx("spec.auxiliaryLinkCannotBe", { ax }), auxLink: ax }; warn(s.id, `${s.id}: ${shapes[s.id].err}`); continue; }
       // generated C# sorts the links into a closed chain (ChainLinks), then Civil 3D walks them in that order
       const paths = use.map(id => links[id].path);
       const order = chainOrder(paths);
-      if (!order) warn(s.id, `${s.id}: link ต่อกันไม่เป็นรูปปิด — Civil 3D จะระบายสีผิด`);
+      if (!order) warn(s.id, tx("spec.theLinksDoNot", { id: s.id }));
       const w = walkShape(order ? order.map(i => paths[i]) : paths);
       shapes[s.id] = order ? { poly: w.poly } : { poly: w.poly, broken: true };
     }
@@ -646,13 +648,13 @@ const Spec = (() => {
   // จุดสัมผัสบนเส้น c→t ของโค้งรัศมี R ที่มุม c (อีกเส้นไปทาง o) · ใช้ไม่ได้ = ตำแหน่งของ c + warn
   function tangentPoint(c, t, o, R){
     const L1 = Math.hypot(t.x - c.x, t.y - c.y), L2 = Math.hypot(o.x - c.x, o.y - c.y);
-    if (L1 < 1e-9 || L2 < 1e-9) return { x: c.x, y: c.y, warn: "เส้นยาวเป็นศูนย์" };
+    if (L1 < 1e-9 || L2 < 1e-9) return { x: c.x, y: c.y, warn: tx("spec.theLineHasZero") };
     const ux = (t.x - c.x) / L1, uy = (t.y - c.y) / L1, vx = (o.x - c.x) / L2, vy = (o.y - c.y) / L2;
     const al = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy)));
-    if (al < 1e-6 || Math.PI - al < 1e-6) return { x: c.x, y: c.y, warn: "สองเส้นขนานกัน" };
-    if (!(R > 0)) return { x: c.x, y: c.y, warn: `รัศมี ${Expr.num(R)} ต้องมากกว่า 0` };
+    if (al < 1e-6 || Math.PI - al < 1e-6) return { x: c.x, y: c.y, warn: tx("spec.theTwoLinesAre2") };
+    if (!(R > 0)) return { x: c.x, y: c.y, warn: tx("spec.radiusMustBeMore", { v1: Expr.num(R) }) };
     const d = R / Math.tan(al / 2);
-    if (d > L1 + 1e-9 || d > L2 + 1e-9) return { x: c.x, y: c.y, warn: `รัศมี ${Expr.num(R)} ใหญ่เกิน (จุดสัมผัสเลยปลายเส้น)` };
+    if (d > L1 + 1e-9 || d > L2 + 1e-9) return { x: c.x, y: c.y, warn: tx("spec.radiusIsTooBig", { v1: Expr.num(R) }) };
     return { x: c.x + ux * d, y: c.y + uy * d };
   }
   // วงกลมของโค้งจาก A ถึง B -> { cx, cy, r, a1 (มุมเริ่ม rad), sw (มุมกวาด rad, + = ทวนเข็ม) } หรือ { warn }
@@ -663,7 +665,7 @@ const Spec = (() => {
       const V = extra;
       const d = 2 * (A.x * (V.y - B.y) + V.x * (B.y - A.y) + B.x * (A.y - V.y));
       const size = Math.max(Math.hypot(V.x - A.x, V.y - A.y), Math.hypot(B.x - A.x, B.y - A.y), 1e-9);
-      if (Math.abs(d) < 1e-9 * size * size) return { warn: "3 จุดเรียงเป็นเส้นตรง" };
+      if (Math.abs(d) < 1e-9 * size * size) return { warn: tx("spec.the3PointsAre") };
       const a2 = A.x * A.x + A.y * A.y, v2 = V.x * V.x + V.y * V.y, b2 = B.x * B.x + B.y * B.y;
       cx = (a2 * (V.y - B.y) + v2 * (B.y - A.y) + b2 * (A.y - V.y)) / d;
       cy = (a2 * (B.x - V.x) + v2 * (A.x - B.x) + b2 * (V.x - A.x)) / d;
@@ -675,8 +677,8 @@ const Spec = (() => {
     }
     if (type === "arcR"){
       const c = Math.hypot(B.x - A.x, B.y - A.y);
-      if (c < 1e-9) return { warn: "จุดเริ่มกับจุดปลายเป็นจุดเดียวกัน" };
-      if (!(R > 0) || R < c / 2 - 1e-9) return { warn: `รัศมี ${Expr.num(R)} น้อยกว่าครึ่งระยะเริ่ม-ปลาย (${Expr.num(c / 2)})` };
+      if (c < 1e-9) return { warn: tx("spec.theStartAndEnd") };
+      if (!(R > 0) || R < c / 2 - 1e-9) return { warn: tx("spec.radiusIsLessThan", { v1: Expr.num(R), v2: Expr.num(c / 2) }) };
       const h = Math.sqrt(Math.max(0, R * R - c * c / 4)), mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
       const nx = -(B.y - A.y) / c, ny = (B.x - A.x) / c;           // ด้านซ้ายของทิศ A→B
       const side = ccw !== large ? 1 : -1;
@@ -688,11 +690,11 @@ const Spec = (() => {
     }
     // fillet: ศูนย์กลางบนเส้นแบ่งครึ่งมุม ห่างมุม R / sin(α/2) · จุดสัมผัสเป็นมุมแหลมเดิม (R ใหญ่เกิน / ขนาน) = เส้นตรง
     const C = extra, L1 = Math.hypot(A.x - C.x, A.y - C.y), L2 = Math.hypot(B.x - C.x, B.y - C.y);
-    if (L1 < 1e-9 || L2 < 1e-9) return { warn: "จุดสัมผัสอยู่ที่มุม (ดูคำเตือนของจุดสัมผัส)" };
-    if (!(R > 0)) return { warn: `รัศมี ${Expr.num(R)} ต้องมากกว่า 0` };
+    if (L1 < 1e-9 || L2 < 1e-9) return { warn: tx("spec.theTangentPointIs") };
+    if (!(R > 0)) return { warn: tx("spec.radiusMustBeMore", { v1: Expr.num(R) }) };
     const ux = (A.x - C.x) / L1, uy = (A.y - C.y) / L1, vx = (B.x - C.x) / L2, vy = (B.y - C.y) / L2;
     const al = Math.acos(Math.max(-1, Math.min(1, ux * vx + uy * vy)));
-    if (al < 1e-6 || Math.PI - al < 1e-6) return { warn: "สองเส้นขนานกัน" };
+    if (al < 1e-6 || Math.PI - al < 1e-6) return { warn: tx("spec.theTwoLinesAre2") };
     const bl = Math.hypot(ux + vx, uy + vy), k = R / Math.sin(al / 2);
     cx = C.x + (ux + vx) / bl * k; cy = C.y + (uy + vy) / bl * k; r = R;
     a1 = Math.atan2(A.y - cy, A.x - cx);
@@ -761,7 +763,7 @@ const Spec = (() => {
     const base = l.codes || [], uniq = a => [...new Set(a)];
     const lineCodes = uniq(base.concat(l.codesLine || [])), gndCodes = uniq(base.concat(l.codesGround || []));
     const straight = { path: [A, B], segCodes: [lineCodes], segOn: [true] };
-    if (Math.abs(R2.x - R1.x) < 1e-9){ fail("เส้นอ้างอิงเป็นแนวดิ่ง"); return straight; }
+    if (Math.abs(R2.x - R1.x) < 1e-9){ fail(tx("spec.theReferenceLineIs")); return straight; }
     if (!ground){ if (!layout) fail(noTargetMsg); return straight; }
     const Lf = x => R1.y + (R2.y - R1.y) * (x - R1.x) / (R2.x - R1.x);
     let prof;
@@ -802,7 +804,7 @@ const Spec = (() => {
     const s = surface.slice().sort((p, q) => p.x - q.x);
     function elev(o){
       if (s.length >= 2 && extendEnds) o = Math.max(s[0].x, Math.min(s[s.length - 1].x, o));
-      if (s.length < 2 || o < s[0].x - 1e-9 || o > s[s.length - 1].x + 1e-9) throw new Error(`offset ${Expr.num(o)} อยู่นอกขอบเขตของ surface`);
+      if (s.length < 2 || o < s[0].x - 1e-9 || o > s[s.length - 1].x + 1e-9) throw new Error(tx("spec.offsetIsOutsideThe", { v1: Expr.num(o) }));
       for (let i = 0; i < s.length - 1; i++){
         if (o <= s[i + 1].x + 1e-9){
           const d = s[i + 1].x - s[i].x;
@@ -885,11 +887,11 @@ const Spec = (() => {
   // { positive, min, max } — null / false = ไม่คุม · ผิด = throw Error ข้อความไทย
   function setParamBounds(spec, name, b){
     const p = spec.params.find(x => x.name === name);
-    if (!p) throw new Error(`ไม่มี parameter ${name}`);
+    if (!p) throw new Error(tx("spec.noParameter", { name }));
     const num = v => v == null || v === "" ? null : +v;
     const mn = "min" in b ? num(b.min) : p.min, mx = "max" in b ? num(b.max) : p.max;
-    if ((mn != null && !isFinite(mn)) || (mx != null && !isFinite(mx))) throw new Error("ขั้นต่ำ / ขั้นสูง ต้องเป็นตัวเลข");
-    if (mn != null && mx != null && mn > mx) throw new Error(`ขั้นต่ำ (${mn}) มากกว่า ขั้นสูง (${mx})`);
+    if ((mn != null && !isFinite(mn)) || (mx != null && !isFinite(mx))) throw new Error(tx("spec.minMaxMustBe"));
+    if (mn != null && mx != null && mn > mx) throw new Error(tx("spec.minIsMoreThan", { mn, mx }));
     p.min = mn; p.max = mx;
     if ("positive" in b){ if (b.positive) p.positive = true; else delete p.positive; }
     return p;
@@ -897,10 +899,10 @@ const Spec = (() => {
   // default ขัดกับขอบเขตไหม (เตือนในตาราง) — null = ไม่ขัด
   function paramBoundsIssue(p){
     const d = +p.default, f = v => fmtParam(p, v);
-    if (p.min != null && p.max != null && p.min > p.max) return `ขั้นต่ำ ${f(p.min)} มากกว่า ขั้นสูง ${f(p.max)}`;
-    if (p.positive && d <= 0) return `default ${f(d)} ไม่มากกว่า 0 — Civil 3D จะขึ้น error ทุกครั้งที่ใช้ค่า default`;
-    if (p.min != null && d < p.min) return `default ${f(d)} ต่ำกว่าขั้นต่ำ ${f(p.min)} — Civil 3D จะเตือนทุกครั้งที่ใช้ค่า default`;
-    if (p.max != null && d > p.max) return `default ${f(d)} สูงกว่าขั้นสูง ${f(p.max)} — Civil 3D จะเตือนทุกครั้งที่ใช้ค่า default`;
+    if (p.min != null && p.max != null && p.min > p.max) return tx("spec.minIsMoreThan2", { v1: f(p.min), v2: f(p.max) });
+    if (p.positive && d <= 0) return tx("spec.defaultIsNotMore", { v1: f(d) });
+    if (p.min != null && d < p.min) return tx("spec.defaultIsBelowThe", { v1: f(d), v2: f(p.min) });
+    if (p.max != null && d > p.max) return tx("spec.defaultIsAboveThe", { v1: f(d), v2: f(p.max) });
     return null;
   }
 
@@ -924,8 +926,8 @@ const Spec = (() => {
   // เปลี่ยนชนิดค่า: Slope = ติ๊ก "ต้องมากกว่า 0" ให้ (x ≤ 0 ใช้ไม่ได้ — เอาออกเองได้)
   function setParamUnit(spec, name, unit){
     const p = spec.params.find(x => x.name === name);
-    if (!p) throw new Error(`ไม่มี parameter ${name}`);
-    if (!UNITS[unit]) throw new Error(`ไม่มีชนิดค่า ${unit}`);
+    if (!p) throw new Error(tx("spec.noParameter", { name }));
+    if (!UNITS[unit]) throw new Error(tx("spec.noValueType", { unit }));
     if (unit === "number") delete p.unit; else p.unit = unit;
     if (unit === "slope") p.positive = true;
     return p;
@@ -945,7 +947,7 @@ const Spec = (() => {
     const options = [];
     for (const part of t.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)){
       const m = /^(-?\d+)\s*[=:]\s*(.+)$/.exec(part);
-      if (!m) return { ok: false, error: `"${part}" ต้องเป็น เลข=ชื่อ เช่น 0=Right` };
+      if (!m) return { ok: false, error: tx("spec.mustBeNumberName", { part }) };
       options.push({ value: +m[1], label: m[2].trim() });
     }
     return { ok: true, options };
@@ -987,11 +989,11 @@ const Spec = (() => {
   //   v = ตัวเลข (x ของ 1:x — แบบเดิมของ addCutFill) หรือข้อความ: 1:1.5 · parameter Slope · 2% · parameter Percent · ดิ่งต่อราบ (0.667 / นิพจน์)
   //   คืน { mag: นิพจน์ดิ่งต่อราบ (บวก), x: x ของ 1:x ถ้าเป็นค่าคงที่ (ไม่งั้น null), param: ชื่อ parameter ที่ใช้ (หรือ null) } · ผิด = throw
   function slopeMagnitude(spec, v, what){
-    const W = what || "ลาด";
-    const pos = n => { if (!(n > 0) || !isFinite(n)) throw new Error(`${W}: ต้องมากกว่า 0 (ได้ ${n})`); return n; };
+    const W = what || tx("spec.slope");
+    const pos = n => { if (!(n > 0) || !isFinite(n)) throw new Error(tx("spec.mustBeMoreThan2", { W, n })); return n; };
     if (typeof v === "number"){ pos(v); return { mag: `1/${Expr.num(v)}`, x: v, param: null }; }
     const t = String(v ?? "").trim().replace(/^-\s*/, "");          // เครื่องหมายไม่มีผล (ทิศกำหนดที่อื่น)
-    if (!t) throw new Error(`${W}: ว่าง`);
+    if (!t) throw new Error(tx("spec.empty2", { W }));
     const w = slopeWrite(spec, true, t);
     if (w.mode === "ratio"){ const x = pos(+/:\s*(.+)$/.exec(t)[1]); return { mag: `1/${Expr.num(x)}`, x, param: null }; }
     if (w.mode === "param") return { mag: w.expr, x: null, param: t };
@@ -1023,7 +1025,7 @@ const Spec = (() => {
     const decision = next(lg.decisions, "D");
     lg.decisions.push({ id: decision, parent: o.parent || null, kind: "if", test: o.name, label: o.label || o.name });
     const yes = next(lg.branches, "B"); lg.branches.push({ id: yes, decision, case: true, label: o.yes || o.name });
-    const no = next(lg.branches, "B"); lg.branches.push({ id: no, decision, case: false, label: o.no || "ไม่ " + o.name });
+    const no = next(lg.branches, "B"); lg.branches.push({ id: no, decision, case: false, label: o.no || tx("spec.notBranch", { name: o.name }) });
     return { cond, decision, yes, no };
   }
   // object ที่อยู่ในกิ่งนี้โดยตรง [{ kind: "dpt" | "dlink" | "dshape", id }]
@@ -1049,7 +1051,7 @@ const Spec = (() => {
     for (const s of exprSlots(spec)) if (typeof s.obj[s.key] === "string") s.obj[s.key] = s.obj[s.key].replace(re, name);
     renameInNotes(spec, oldName, name);
     for (const d of spec.logic.decisions || []) if (d.label === oldName) d.label = name;
-    for (const b of spec.logic.branches || []){ if (b.label === oldName) b.label = name; else if (b.label === "ไม่ " + oldName) b.label = "ไม่ " + name; }
+    for (const b of spec.logic.branches || []){ if (b.label === oldName) b.label = name; else { const k = tAll("spec.notBranch", { name: oldName }).indexOf(b.label); if (k >= 0) b.label = tAll("spec.notBranch", { name })[k]; } }   // round 14: a label made in either language
     c.name = name;
   }
   // decision นี้ + decision ที่ซ้อนอยู่ในกิ่งของมัน (ทุกชั้น) -> { decisions: [id], branches: [id] }
@@ -1092,7 +1094,7 @@ const Spec = (() => {
   //   ได้: เงื่อนไข IsCut + กิ่ง ตัด / ถม (ซ้อนใต้กิ่งของบานพับ ถ้ามี), จุดลาดจนชนดินกิ่งละจุด + link, จุด firstOf "Daylight" (auxiliary)
   function addCutFill(spec, o){
     const h = byId(spec.points, o.hinge);
-    if (!h) throw new Error(`ไม่มีจุด ${o.hinge}`);
+    if (!h) throw new Error(tx("spec.noPoint2", { hinge: o.hinge }));
     const target = o.target || (spec.targets[0] || {}).name || "TargetSurface";
     // o.cut / o.fill = ตัวเลข x (1:x — แบบเดิม) หรือข้อความแบบช่อง slope (slopeMagnitude): 1:1.5 · parameter Slope · 2% · parameter Percent · ดิ่งต่อราบ 0.667
     //   ทิศ: ตัด = ขึ้น · ถม = ลง เสมอ · params = ค่าคงที่ → สร้าง CutSlope / FillSlope ชนิด Slope (default = x ของ 1:x) · ใส่ชื่อ parameter = ใช้ตัวนั้นเลย
@@ -1104,12 +1106,12 @@ const Spec = (() => {
       return `1/${n}`;
     };
     const neg = m => /^[A-Za-z0-9_.]+(\/[A-Za-z0-9_.]+)?$/.test(m) ? "-" + m : `-(${m})`;
-    const cutS = mk(o.cut, "CutSlope", "Cut Slope (1:x)", "ลาดตัด"), fillS = neg(mk(o.fill, "FillSlope", "Fill Slope (1:x)", "ลาดถม"));
+    const cutS = mk(o.cut, "CutSlope", "Cut Slope (1:x)", tx("spec.cutSlope")), fillS = neg(mk(o.fill, "FillSlope", "Fill Slope (1:x)", tx("spec.fillSlope")));
     const first = !spec.targets.length || spec.targets[0].name === target;
     const g = first ? `ground(${h.id})` : `ground(${h.id}, "${target}")`;
-    const lab = (spec.logic && (spec.logic.branches || []).some(b => b.label === "ตัด")) ? ` ${h.id}` : "";
-    const br = addIf(spec, { name: freeName(spec, "IsCut"), expr: `${g} > ${h.id}.y`, note: "ผิวดินสูงกว่าบานพับ = ตัด", parent: h.branch,
-                             label: "ตัดหรือถม?" + lab, yes: "ตัด" + lab, no: "ถม" + lab });
+    const lab = (spec.logic && (spec.logic.branches || []).some(b => tAll("spec.cfCut", { lab: "" }).includes(b.label))) ? ` ${h.id}` : "";   // round 14: either language
+    const br = addIf(spec, { name: freeName(spec, "IsCut"), expr: `${g} > ${h.id}.y`, note: tx("spec.surfaceHigherThanThe"), parent: h.branch,
+                             label: tx("spec.cfAsk", { lab }), yes: tx("spec.cfCut", { lab }), no: tx("spec.cfFill", { lab }) });
     const dir = o.dir === -1 ? -1 : 1;
     const day = (slope, branch, code) => {
       const id = addPoint(spec, { type: "slopeToSurface", from: h.id, slope, dir, target, maxDistance: "50", layoutLength: "3" }, code ? [code] : []);
@@ -1287,12 +1289,12 @@ const Spec = (() => {
   // opt.overlay = Fillet ช่วยสร้าง: จุดสัมผัส + โค้งเป็น auxiliary วางทับมุม — link เดิม / shape / จุดมุมไม่เปลี่ยน
   function addFillet(spec, id1, id2, radius, opt){
     const l1 = byId(spec.links, id1), l2 = byId(spec.links, id2);
-    if (!l1 || !l2 || id1 === id2) return { error: "เลือก link 2 เส้นที่ต่างกัน" };
-    if (!l1.points || !l2.points || l1.type || l2.type) return { error: "Fillet ได้เฉพาะ link เส้นตรง" };
+    if (!l1 || !l2 || id1 === id2) return { error: tx("spec.choose2DifferentLinks") };
+    if (!l1.points || !l2.points || l1.type || l2.type) return { error: tx("spec.filletWorksOnlyOn") };
     const P = l1.points.find(p => l2.points.includes(p));
-    if (!P) return { error: `${id1} กับ ${id2} ไม่ได้ต่อกันที่มุม (ต้องมีจุดปลายร่วมกัน)` };
+    if (!P) return { error: tx("spec.andDoNotMeet", { id1, id2 }) };
     const A = l1.points.find(p => p !== P), B = l2.points.find(p => p !== P);
-    if (!A || !B) return { error: "link ยาวเป็นศูนย์" };
+    if (!A || !B) return { error: tx("spec.theLinkHasZero") };
     const R = String(radius).trim();
     // auxiliary ทั้งคู่ = โค้ง + จุดสัมผัสเป็น auxiliary · ผสม = ของจริงชนะ (link auxiliary ฝั่งนั้นยังเป็น auxiliary)
     const overlay = !!(opt && opt.overlay), aux = overlay || (isAux(l1) && isAux(l2));
@@ -1334,12 +1336,12 @@ const Spec = (() => {
   function addIntersect(spec, id1, id2, opt){
     opt = opt || {};
     const l1 = byId(spec.links, id1), l2 = byId(spec.links, id2);
-    if (!l1 || !l2 || id1 === id2) return { error: "เลือก link 2 เส้นที่ต่างกัน" };
+    if (!l1 || !l2 || id1 === id2) return { error: tx("spec.choose2DifferentLinks") };
     const e1 = straightEnds(l1), e2 = straightEnds(l2);
-    if (!e1 || !e2) return { error: "Intersect ได้เฉพาะ link เส้นตรง" };
+    if (!e1 || !e2) return { error: tx("spec.intersectWorksOnlyOn") };
     const common = e1.find(p => e2.includes(p));
-    if (common) return { error: `${id1} กับ ${id2} ต่อกันที่ ${common} อยู่แล้ว` };
-    if (opt.trim && (!e1.includes(opt.keep1) || !e2.includes(opt.keep2))) return { error: "ไม่รู้ว่าจะเก็บปลายไหนของเส้น" };
+    if (common) return { error: tx("spec.andAlreadyMeetAt", { id1, id2, common }) };
+    if (opt.trim && (!e1.includes(opt.keep1) || !e2.includes(opt.keep2))) return { error: tx("spec.whichEndOfThe") };
     const aux = !!opt.aux || (isAux(l1) && isAux(l2));
     const P = addPoint(spec, { type: "intersect", a1: e1[0], a2: e1[1], b1: e2[0], b2: e2[1] }, [], aux);
     const br = l1.branch && l1.branch === l2.branch ? l1.branch : null;
@@ -1365,9 +1367,9 @@ const Spec = (() => {
   function addOffset(spec, id, dist, side, opt){
     opt = opt || {};
     const l = byId(spec.links, id), e = straightEnds(l);
-    if (!e) return { error: "Offset ได้เฉพาะ link เส้นตรง" };
+    if (!e) return { error: tx("spec.offsetWorksOnlyOn") };
     const D = String(dist ?? "").trim();
-    if (!D) return { error: "ใส่ระยะ offset" };
+    if (!D) return { error: tx("spec.enterTheOffsetDistance") };
     const s = side === -1 ? -1 : 1, aux = !!opt.aux;
     const a = addPoint(spec, { type: "offset", a: e[0], b: e[1], end: "a", dist: D, side: s }, [], aux);
     const b = addPoint(spec, { type: "offset", a: e[0], b: e[1], end: "b", dist: D, side: s }, [], aux);
@@ -1407,21 +1409,21 @@ const Spec = (() => {
   function arrayIssue(spec, g){
     if (g.loop){
       const L = g.loop;
-      if (!(L.nMax >= 2 && L.nMax <= LOOP_MAX)) return `สูงสุดต้อง 2–${LOOP_MAX} ชุด (รวมชุดต้นฉบับ)`;
-      if (L.nRound && !LOOP_ROUND.includes(L.nRound)) return "ปัดเศษ N ต้องเป็น floor / ceil / round";
+      if (!(L.nMax >= 2 && L.nMax <= LOOP_MAX)) return tx("spec.theMaximumMustBe", { LOOP_MAX });
+      if (L.nRound && !LOOP_ROUND.includes(L.nRound)) return tx("spec.roundNMustBe");
       const c = Expr.check(L.n || "", names(spec), { ...exprOpts(spec), want: "num" });
-      if (!c.ok) return "N: " + (L.n ? c.error : "ว่าง");
+      if (!c.ok) return "N: " + (L.n ? c.error : tx("spec.empty3"));
     }
-    else if (!(g.n >= 2 && g.n <= 200)) return "จำนวนชุดต้อง 2–200 (รวมชุดต้นฉบับ)";
-    if (!g.source.points.length) return "เลือก object ก่อน (จุด / link / shape ที่วาด)";
-    if (g.source.points.some(id => !byId(spec.points, id))) return "มีจุดในชุดที่ไม่มีอยู่";
-    for (const id of g.source.links){ const l = byId(spec.links, id); if (!l) return `ไม่มี link ${id}`; if (!linkRefs(l).every(p => g.source.points.includes(p))) return `ปลายของ ${id} ไม่อยู่ในชุด`; }
-    for (const id of g.source.shapes){ const s = byId(spec.shapes, id); if (!s || !s.links.every(l => g.source.links.includes(l))) return `link ของ ${id} ไม่อยู่ในชุด`; }
+    else if (!(g.n >= 2 && g.n <= 200)) return tx("spec.theNumberOfSets");
+    if (!g.source.points.length) return tx("spec.selectObjectsFirstDrawn");
+    if (g.source.points.some(id => !byId(spec.points, id))) return tx("spec.somePointsOfThe");
+    for (const id of g.source.links){ const l = byId(spec.links, id); if (!l) return tx("spec.noLink", { id }); if (!linkRefs(l).every(p => g.source.points.includes(p))) return tx("spec.anEndOfIs", { id }); }
+    for (const id of g.source.shapes){ const s = byId(spec.shapes, id); if (!s || !s.links.every(l => g.source.links.includes(l))) return tx("spec.aLinkOfIs", { id }); }
     const j = g.join;
     if (j){
-      if (!["share", "link"].includes(j.mode)) return "วิธีต่อชุดไม่ถูกต้อง";
-      if (!g.source.points.includes(j.from) || !g.source.points.includes(j.to)) return "จุดที่ใช้ต่อชุดต้องอยู่ในชุด";
-      if (j.from === j.to) return "จุดต่อชุดต้องเป็นคนละจุด";
+      if (!["share", "link"].includes(j.mode)) return tx("spec.wrongWayOfJoining");
+      if (!g.source.points.includes(j.from) || !g.source.points.includes(j.to)) return tx("spec.thePointsThatJoin");
+      if (j.from === j.to) return tx("spec.theJoiningPointsMust");
     }
     return null;
   }
@@ -1446,8 +1448,8 @@ const Spec = (() => {
   // สร้างจุด "ชุดสุดท้าย" ของจุด p ใน Array (aux = ปลายจริง ต่อ link จริงได้แบบ firstOf) · คืน id หรือ { error }
   function addLastOf(spec, arrayId, p, opt){
     const g = byId(spec.arrays || [], arrayId);
-    if (!g) return { error: `ไม่มี Array ${arrayId}` };
-    if (!g.source.points.includes(p)) return { error: `${p} ไม่ใช่จุดของชุดต้นฉบับของ ${arrayId}` };
+    if (!g) return { error: tx("spec.noArray2", { arrayId }) };
+    if (!g.source.points.includes(p)) return { error: tx("spec.isNotAPoint", { p, arrayId }) };
     const id = addPoint(spec, { type: "lastOf", array: arrayId, point: p, points: [] }, (opt && opt.codes) || [], !(opt && opt.aux === false));
     refreshLastOf(spec, g);
     return id;
@@ -1532,11 +1534,11 @@ const Spec = (() => {
   //   คืน { link } หรือ { error }
   function addFollowClipped(spec, from, to, o){
     o = o || {};
-    if (!byId(spec.points, from) || !byId(spec.points, to) || from === to) return { error: "เลือกจุดเริ่มกับจุดปลายที่ต่างกัน" };
+    if (!byId(spec.points, from) || !byId(spec.points, to) || from === to) return { error: tx("spec.chooseDifferentStartAnd") };
     if (o.refLink){
       const rl = byId(spec.links, o.refLink);
-      if (!rl || !rl.points || rl.type) return { error: "เส้นอ้างอิงต้องเป็น link เส้นตรง" };
-    } else if (o.refLevel == null || String(o.refLevel).trim() === "") return { error: "เลือกเส้นอ้างอิง หรือใส่ระดับ" };
+      if (!rl || !rl.points || rl.type) return { error: tx("spec.theReferenceLineMust") };
+    } else if (o.refLevel == null || String(o.refLevel).trim() === "") return { error: tx("spec.chooseAReferenceLine") };
     const l = { id: nextId(spec, "L"), type: "followClipped", from, to, target: o.target || (spec.targets[0] || {}).name || "TargetSurface",
                 ...(o.refLink ? { refLink: o.refLink } : { refLevel: String(o.refLevel).trim() }), side: o.side === "above" ? "above" : "below",
                 codes: (o.codes || []).slice(), codesGround: (o.codesGround || []).slice(), codesLine: (o.codesLine || []).slice(), ...(o.aux ? { auxiliary: true } : {}) };
@@ -1552,10 +1554,10 @@ const Spec = (() => {
   function addExtendToGround(spec, id, end, opt){
     opt = opt || {};
     const l = byId(spec.links, id), e = straightEnds(l);
-    if (!e) return { error: "Extend to Surface ได้เฉพาะ link เส้นตรง" };
-    if (!e.includes(end)) return { error: `${end} ไม่ใช่ปลายของ ${id}` };
+    if (!e) return { error: tx("spec.extendToSurfaceWorks") };
+    if (!e.includes(end)) return { error: tx("spec.isNotAnEnd", { end, id }) };
     const along = e.find(p => p !== end);
-    if (!along) return { error: "link ยาวเป็นศูนย์" };
+    if (!along) return { error: tx("spec.theLinkHasZero") };
     const target = opt.target || (spec.targets[0] || {}).name || "TargetSurface";
     const aux = isAux(l);
     const P = addPoint(spec, { type: "extendToGround", from: end, along, target, maxDistance: String(opt.maxDistance ?? "50") }, (opt.pointCodes || []).slice(), aux);

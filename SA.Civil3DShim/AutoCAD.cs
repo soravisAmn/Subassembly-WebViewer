@@ -53,7 +53,7 @@ namespace Autodesk.AutoCAD.DatabaseServices
         {
             if (id == SimWorld.SurfaceId) return new Autodesk.Civil.DatabaseServices.TinSurface { ObjectId = id };
             if (id == SimWorld.AlignmentId) return new Autodesk.Civil.DatabaseServices.Alignment { ObjectId = id };
-            throw new InvalidOperationException($"ตัวจำลอง: ไม่รู้จัก ObjectId {id} (รองรับเฉพาะ surface และ alignment ของเว็บ)");
+            throw new InvalidOperationException($"simulator: unknown ObjectId {id} (only the surface and alignment of the web app are supported)");
         }
     }
 

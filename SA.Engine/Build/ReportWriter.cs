@@ -27,7 +27,7 @@ public static class ReportWriter
         L();
         L("| | |");
         L("|---|---|");
-        if (y != null) L($"| Status | {(ok ? "✓ สำเร็จ" : "✖ ไม่สำเร็จ")} — {Cell(y.Message)} |");
+        if (y != null) L($"| Status | {(ok ? "✓ succeeded" : "✖ failed")} — {Cell(y.Message)} |");
         L($"| Date | {d.At:yyyy-MM-dd HH:mm} |");
         if (d.C3D != null) L($"| Civil 3D | {d.C3D.Year} ({Cell(d.C3D.Path)}) |");
         if (y != null) L($"| TFM | {y.Tfm} |");
@@ -50,7 +50,7 @@ public static class ReportWriter
 
         L("## Classes");
         L();
-        L("ชื่อเต็มของ class (namespace.class) — ชื่อที่ Civil 3D ใช้ (อยู่ใน .atc แล้ว ไม่ต้องพิมพ์เองถ้าใช้ catalog):");
+        L("Full name of the class (namespace.class), the name Civil 3D uses (already in the .atc; no need to type it when you use the catalog):");
         L();
         foreach (var c in d.Classes) L($"- `{c.FullName}` ({c.File})");
         L();
@@ -61,9 +61,9 @@ public static class ReportWriter
             bool web = d.Check?.WebFiles.Contains(file) == true || t.Params.Any(p => p.FromSpec);
             L($"## {t.FullName}");
             L();
-            L($"File `{file}` ({(web ? "สร้างจากเว็บ" : "เขียนเอง")}) · icon `{t.Icon}`");
+            L($"File `{file}` ({(web ? "drawn in the web app" : "hand-written")}) · icon `{t.Icon}`");
             L();
-            if (t.Params.Count == 0) L("ไม่มีรายการ parameter (ตัวจำลองรัน class นี้ไม่ได้)");
+            if (t.Params.Count == 0) L("no parameter list (the simulator cannot run this class)");
             else
             {
                 L("| Name | Display name | Type | Default | Unit | Description | Min / Max | Options |");
@@ -71,7 +71,7 @@ public static class ReportWriter
                 foreach (var p in t.Params)
                 {
                     var bounds = string.Join(" ", new[] { p.Positive ? "> 0" : "", p.Min != null ? "min " + Num(p.Min) : "", p.Max != null ? "max " + Num(p.Max) : "" }.Where(s => s != ""));
-                    var desc = !string.IsNullOrWhiteSpace(p.Description) ? p.Description : web ? null : "ไม่มีคำอธิบาย (ไฟล์เขียนเอง)";
+                    var desc = !string.IsNullOrWhiteSpace(p.Description) ? p.Description : web ? null : "no description (hand-written file)";
                     var opts = p.Options is { Count: > 0 } ? string.Join(", ", p.Options.Select(o => $"{o.Value}={o.Label}")) : null;
                     L($"| `{p.Name}` | {Cell(p.DisplayName)} | {p.Kind} | {Cell(p.Default)} | {Cell(p.FromSpec ? p.Unit ?? "number" : null)} | {Cell(desc)} | {Cell(bounds)} | {Cell(opts)} |");
                 }
@@ -80,7 +80,7 @@ public static class ReportWriter
             if (d.Check != null && d.Check.Codes.TryGetValue(t.FullName, out var cc))
             {
                 string List(SortedSet<string> s) => s.Count == 0 ? "—" : string.Join(", ", s.Select(x => $"`{x}`"));
-                L("Codes (จากการรันในตัวจำลองทุก scenario):");
+                L("Codes (from running every scenario in the simulator):");
                 L();
                 L($"- Points: {List(cc.Points)}");
                 L($"- Links: {List(cc.Links)}");
@@ -97,7 +97,7 @@ public static class ReportWriter
         foreach (var w in y?.Warnings ?? d.Cat.Warnings) warns.Add($"{(w.File != null ? $"`{w.File}` " : "")}{w.Message}");
         L("## Warnings and errors");
         L();
-        if (errors.Count == 0 && warns.Count == 0) L("ไม่มี");
+        if (errors.Count == 0 && warns.Count == 0) L("None");
         foreach (var e in errors) L($"- ✖ {e}");
         foreach (var w in warns.Distinct()) L($"- ⚠ {w}");
         L();
@@ -106,20 +106,20 @@ public static class ReportWriter
         {
             L("## Parameter changes since the last build");
             L();
-            L("parameter เปลี่ยน: ใน Civil 3D คลิกขวาที่ palette → Refresh Palette (ถ้าลากทั้ง palette มา) หรือลบเครื่องมือเก่าแล้วลากใหม่จาก catalog (เครื่องมือเก่าจำ parameter ชุดเดิม)");
+            L("parameters changed: in Civil 3D right-click the palette → Refresh Palette (if you dragged the whole palette) or delete the old tool and drag it again from the catalog (the old tool remembers the old parameters)");
             L();
             foreach (var c in y.Changes) L($"- {c.Text}");
             L();
         }
 
-        L("## ขั้นต่อใน Civil 3D");
+        L("## Next steps in Civil 3D");
         L();
         var atcDir = y?.CopiedTo ?? y?.OutDir;
-        L("1. ถ้าเคยโหลด DLL ชื่อนี้จากโฟลเดอร์อื่นใน session นี้ ให้ปิด Civil 3D แล้วเปิดใหม่ก่อน (Civil 3D โหลด DLL ชื่อเดียวกันจาก 2 ที่ไม่ได้)");
-        L($"2. โฟลเดอร์ที่มี DLL ต้องเป็น Trusted Location (Options → Files → Trusted Locations){(atcDir != null ? $": `{atcDir}`" : "")}");
-        L($"3. พิมพ์ `CONTENTBROWSER` → Add Catalog → เลือก `{(atcDir != null ? Path.Combine(atcDir, d.DllName + ".atc") : d.DllName + ".atc")}`");
-        L($"4. ครั้งแรก: ลาก**ทั้ง palette** `{d.DllName}` ไปวางในหน้าต่าง Tool Palettes (ได้ palette ชื่อ {d.DllName} ที่มีเครื่องมือครบทุก class) แล้วลากเครื่องมือใส่ assembly");
-        L($"5. build ใหม่แล้ว: คลิกขวาที่ palette `{d.DllName}` → **Refresh Palette** (เครื่องมืออัปเดตตามไฟล์ใหม่) · ถ้าใช้ไม่ได้ ให้ลบเครื่องมือเก่าแล้วลากใหม่");
+        L("1. If a DLL of this name was loaded from another folder in this session, close Civil 3D and open it again first (Civil 3D cannot load a DLL of the same name from 2 places)");
+        L($"2. The folder of the DLL must be a Trusted Location (Options → Files → Trusted Locations){(atcDir != null ? $": `{atcDir}`" : "")}");
+        L($"3. Type `CONTENTBROWSER` → Add Catalog → choose `{(atcDir != null ? Path.Combine(atcDir, d.DllName + ".atc") : d.DllName + ".atc")}`");
+        L($"4. The first time: drag the **whole palette** `{d.DllName}` into the Tool Palettes window (you get palette {d.DllName} with a tool for every class), then drag the tools into an assembly");
+        L($"5. After a new build: right-click palette `{d.DllName}` → **Refresh Palette** (the tools follow the new file) · if that does not work, delete the old tool and drag it again");
         return sb.ToString();
     }
 }

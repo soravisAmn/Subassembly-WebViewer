@@ -59,7 +59,7 @@ public static class SpecExpr
     {
         var ast = Parse(src);
         var t = TypeOf(ast, sc);
-        if (t != want) throw new FormatException($"ช่องนี้ต้องเป็น{Th(want)} แต่นิพจน์นี้ให้{Th(t)}");
+        if (t != want) throw new FormatException($"This box must be {Th(want)} but this expression gives {Th(t)}");
         // เงื่อนไขทั้งนิพจน์ไม่ต้องมีวงเล็บครอบ (ผู้เรียกวางเป็นค่าทั้งก้อน)
         return Emit(ast, want == "bool" ? Math.Min(need, -4) : need, sc);
     }
@@ -112,22 +112,22 @@ public static class SpecExpr
         foreach (var k in kids) foreach (var d in Walk(k)) yield return d;
     }
 
-    private static FormatException Err(int? at, string msg) => new(at != null ? $"{msg} (ตำแหน่ง {at + 1})" : msg);
-    private static string Th(string t) => t switch { "num" => "ตัวเลข", "bool" => "จริง/เท็จ", "str" => "ข้อความ", _ => t };
+    private static FormatException Err(int? at, string msg) => new(at != null ? $"{msg} (at {at + 1})" : msg);
+    private static string Th(string t) => t switch { "num" => "number", "bool" => "true/false", "str" => "text", _ => t };   // same words as js/expr.js
 
     // ---------------- parse ----------------
 
     private static Node Parse(string? src)
     {
         var s = (src ?? "").Trim();
-        if (s.Length == 0) throw new FormatException("นิพจน์ว่าง");
+        if (s.Length == 0) throw new FormatException("empty expression");
         var tk = Tokenize(s);
         int p = 0;
         Tok? Peek() => p < tk.Count ? tk[p] : null;
         bool Is(string t) => p < tk.Count && tk[p].T == t;
         bool IsKw(string w) => p < tk.Count && tk[p].T == "i" && string.Equals(tk[p].V, w, StringComparison.OrdinalIgnoreCase);
-        Tok Take() => p < tk.Count ? tk[p++] : throw Err(null, $"\"{s}\": นิพจน์จบไม่ครบ");
-        void Expect(string t) { var x = Take(); if (x.T != t) throw Err(x.At, $"\"{s}\": คาดว่าจะเป็น '{t}'"); }
+        Tok Take() => p < tk.Count ? tk[p++] : throw Err(null, $"\"{s}\": the expression ends too early");
+        void Expect(string t) { var x = Take(); if (x.T != t) throw Err(x.At, $"\"{s}\": expected '{t}'"); }
 
         Node Or()
         {
@@ -153,7 +153,7 @@ public static class SpecExpr
             {
                 Take();
                 var b = Sum();
-                if (Peek() is { } y && Cmp.Contains(y.T)) throw Err(y.At, $"\"{s}\": เปรียบเทียบต่อกันแบบ a < b < c ไม่ได้ — ใช้ a < b and b < c");
+                if (Peek() is { } y && Cmp.Contains(y.T)) throw Err(y.At, $"\"{s}\": chained comparisons a < b < c are not allowed: use a < b and b < c");
                 return new Bin(x.T, a, b, x.At);
             }
             return a;
@@ -181,9 +181,9 @@ public static class SpecExpr
             var a = Atom();
             if (!Is(".")) return a;
             var dot = Take();
-            if (a is not Var v) throw Err(dot.At, $"\"{s}\": ใช้ .x / .y ได้กับชื่อจุดเท่านั้น เช่น P3.x");
+            if (a is not Var v) throw Err(dot.At, $"\"{s}\": .x / .y work only with point names, e.g. P3.x");
             var ax = p < tk.Count ? tk[p++] : null;
-            if (ax is not { T: "i" } || !Regex.IsMatch(ax.V, "^[xyXY]$")) throw Err(ax?.At, $"\"{s}\": หลังจุด (.) ต้องเป็น x หรือ y เช่น P3.y");
+            if (ax is not { T: "i" } || !Regex.IsMatch(ax.V, "^[xyXY]$")) throw Err(ax?.At, $"\"{s}\": after a dot (.) there must be x or y, e.g. P3.y");
             return new PtRef(v.Name, ax.V.ToLowerInvariant(), v.At);
         }
         Node Atom()
@@ -196,10 +196,10 @@ public static class SpecExpr
             {
                 var low = x.V.ToLowerInvariant();
                 if (low is "true" or "false") return new Bool(low == "true", x.At);
-                if (Keywords.Contains(low)) throw Err(x.At, $"\"{s}\": ไม่คาดว่าจะเจอ '{x.V}'");
+                if (Keywords.Contains(low)) throw Err(x.At, $"\"{s}\": unexpected '{x.V}'");
                 if (Is("("))
                 {
-                    if (!Funcs.TryGetValue(low, out var ar)) throw Err(x.At, $"ไม่มีฟังก์ชัน {x.V}()");
+                    if (!Funcs.TryGetValue(low, out var ar)) throw Err(x.At, $"No function {x.V}()");
                     Take();
                     var args = new List<Node>();
                     if (!Is(")"))
@@ -208,26 +208,26 @@ public static class SpecExpr
                         while (Is(",")) { Take(); args.Add(Or()); }
                     }
                     Expect(")");
-                    if (args.Count < ar.Min || args.Count > ar.Max) throw Err(x.At, $"{x.V}() จำนวนค่าไม่ถูกต้อง");
+                    if (args.Count < ar.Min || args.Count > ar.Max) throw Err(x.At, $"{x.V}(): wrong number of values");
                     if (low is "ground" or "exists")
                     {
-                        if (args[0] is not Var v) throw Err(args[0].At, $"{x.V}() ต้องใส่ชื่อจุด เช่น {x.V}(P3)");
+                        if (args[0] is not Var v) throw Err(args[0].At, $"{x.V}() needs a point name, e.g. {x.V}(P3)");
                         args[0] = new PtRef(v.Name, "", v.At);
                     }
                     if (low == "count")
                     {
-                        if (args[0] is not Var v) throw Err(args[0].At, "count() ต้องใส่ชื่อ Array เช่น count(A1)");
+                        if (args[0] is not Var v) throw Err(args[0].At, "count() needs an Array name, e.g. count(A1)");
                         args[0] = new Str(v.Name, v.At);
                     }
                     return new Call(low, args, x.At);
                 }
                 return new Var(x.V, x.At);
             }
-            throw Err(x.At, $"\"{s}\": ไม่คาดว่าจะเจอ '{x.V}'");
+            throw Err(x.At, $"\"{s}\": unexpected '{x.V}'");
         }
 
         var ast = Or();
-        if (p < tk.Count) throw Err(tk[p].At, $"\"{s}\": มีส่วนเกิน");
+        if (p < tk.Count) throw Err(tk[p].At, $"\"{s}\": extra text at the end");
         return ast;
     }
 
@@ -246,11 +246,11 @@ public static class SpecExpr
             if (id.Success) { o.Add(new Tok("i", id.Value, i)); i += id.Length; continue; }
             var str = Regex.Match(rest, "^\"([^\"]*)\"|^'([^']*)'");
             if (str.Success) { o.Add(new Tok("s", str.Groups[1].Success ? str.Groups[1].Value : str.Groups[2].Value, i)); i += str.Length; continue; }
-            if (c is '"' or '\'') throw Err(i, $"\"{s}\": ข้อความไม่มีเครื่องหมายคำพูดปิด");
+            if (c is '"' or '\'') throw Err(i, $"\"{s}\": the text has no closing quote");
             var op = Regex.Match(rest, @"^(<=|>=|==|!=|&&|\|\||[<>!+\-*/(),.])");
             if (op.Success) { o.Add(new Tok(op.Value, op.Value, i)); i += op.Length; continue; }
-            if (c == '=') throw Err(i, $"\"{s}\": เทียบเท่ากันใช้ == (สองตัว)");
-            throw Err(i, $"\"{s}\": ใช้อักษร '{c}' ไม่ได้");
+            if (c == '=') throw Err(i, $"\"{s}\": use == (two) to compare equality");
+            throw Err(i, $"\"{s}\": the character '{c}' cannot be used");
         }
         return o;
     }
@@ -262,18 +262,18 @@ public static class SpecExpr
         string Need(Node x, string want, string what)
         {
             var t = TypeOf(x, sc);
-            if (t != want) throw Err(x.At, $"{what} ต้องเป็น{Th(want)} แต่ได้{Th(t)}");
+            if (t != want) throw Err(x.At, $"{what} must be {Th(want)} but got {Th(t)}");
             return t;
         }
         void Point(string id, int at)
         {
-            if (sc.Points == null) throw Err(at, "ช่องนี้อ้างจุดไม่ได้");
-            if (!sc.Points.Contains(id) && !sc.AllowMissingPoints) throw Err(at, $"ไม่มีจุด {id}");
+            if (sc.Points == null) throw Err(at, "This box cannot refer to points");
+            if (!sc.Points.Contains(id) && !sc.AllowMissingPoints) throw Err(at, $"No point {id}");
         }
         void Target(Node x)
         {
-            if (x is not Str s) throw Err(x.At, "ชื่อ target ต้องอยู่ในเครื่องหมายคำพูด เช่น \"TargetSurface\"");
-            if (sc.Targets != null && !sc.Targets.Contains(s.V)) throw Err(x.At, $"ไม่มี target ชื่อ {s.V}");
+            if (x is not Str s) throw Err(x.At, "The target name must be in quotes, e.g. \"TargetSurface\"");
+            if (sc.Targets != null && !sc.Targets.Contains(s.V)) throw Err(x.At, $"No target named {s.V}");
         }
         switch (n)
         {
@@ -283,38 +283,38 @@ public static class SpecExpr
             case Var v:
                 if (sc.Conds != null && sc.Conds.Contains(v.Name)) return "bool";
                 if (sc.Params.Contains(v.Name)) return "num";
-                if (sc.Points != null && sc.Points.Contains(v.Name)) throw Err(v.At, $"{v.Name} เป็นจุด — ใช้ {v.Name}.x / {v.Name}.y / ground({v.Name}) / exists({v.Name})");
-                throw Err(v.At, $"ไม่มี parameter ชื่อ {v.Name}");
+                if (sc.Points != null && sc.Points.Contains(v.Name)) throw Err(v.At, $"{v.Name} is a point: use {v.Name}.x / {v.Name}.y / ground({v.Name}) / exists({v.Name})");
+                throw Err(v.At, $"No parameter named {v.Name}");
             case PtRef r: Point(r.Id, r.At); return r.Axis == "" ? "ref" : "num";
-            case Neg g: Need(g.A, "num", "เครื่องหมายลบ"); return "num";
+            case Neg g: Need(g.A, "num", "minus sign"); return "num";
             case Not x: Need(x.A, "bool", "not"); return "bool";
             case Bin b when b.Op is "and" or "or":
-                Need(b.A, "bool", $"ด้านซ้ายของ {b.Op}"); Need(b.B, "bool", $"ด้านขวาของ {b.Op}"); return "bool";
+                Need(b.A, "bool", $"left side of {b.Op}"); Need(b.B, "bool", $"right side of {b.Op}"); return "bool";
             case Bin b when b.Op is "==" or "!=":
             {
                 string a = TypeOf(b.A, sc), c = TypeOf(b.B, sc);
-                if (a == "str" || c == "str") throw Err(b.At, "เทียบข้อความไม่ได้");
-                if (a != c) throw Err(b.At, $"{b.Op} ต้องเทียบชนิดเดียวกัน แต่ได้{Th(a)}กับ{Th(c)}");
+                if (a == "str" || c == "str") throw Err(b.At, "Text cannot be compared");
+                if (a != c) throw Err(b.At, $"{b.Op} must compare the same type but got {Th(a)} and {Th(c)}");
                 return "bool";
             }
             case Bin b when Cmp.Contains(b.Op):
-                Need(b.A, "num", $"ด้านซ้ายของ {b.Op}"); Need(b.B, "num", $"ด้านขวาของ {b.Op}"); return "bool";
+                Need(b.A, "num", $"left side of {b.Op}"); Need(b.B, "num", $"right side of {b.Op}"); return "bool";
             case Bin b:
-                Need(b.A, "num", $"ด้านซ้ายของ {b.Op}"); Need(b.B, "num", $"ด้านขวาของ {b.Op}"); return "num";
+                Need(b.A, "num", $"left side of {b.Op}"); Need(b.B, "num", $"right side of {b.Op}"); return "num";
             case Call c:
             {
                 var A = c.Args;
                 if (c.F == "count")
                 {
                     string id = ((Str)A[0]).V;
-                    if (sc.ArrayCount == null || sc.ArrayCount(id) == null) throw Err(A[0].At, $"ไม่มี Array {id}");
+                    if (sc.ArrayCount == null || sc.ArrayCount(id) == null) throw Err(A[0].At, $"No Array {id}");
                     return "num";
                 }
                 if (c.F == "if")
                 {
-                    Need(A[0], "bool", "ค่าแรกของ if()");
+                    Need(A[0], "bool", "first value of if()");
                     string a = TypeOf(A[1], sc), b = TypeOf(A[2], sc);
-                    if (a != b || a == "str") throw Err(c.At, $"if() ค่าที่ 2 กับ 3 ต้องชนิดเดียวกัน แต่ได้{Th(a)}กับ{Th(b)}");
+                    if (a != b || a == "str") throw Err(c.At, $"if() values 2 and 3 must be the same type but got {Th(a)} and {Th(b)}");
                     return a;
                 }
                 if (c.F is "ground" or "exists")
@@ -324,11 +324,11 @@ public static class SpecExpr
                     return c.F == "ground" ? "num" : "bool";
                 }
                 if (c.F == "hasground") { if (A.Count > 0) Target(A[0]); return "bool"; }
-                for (int i = 0; i < A.Count; i++) Need(A[i], "num", $"ค่าที่ {i + 1} ของ {c.F}()");
+                for (int i = 0; i < A.Count; i++) Need(A[i], "num", $"value {i + 1} of {c.F}()");
                 return "num";
             }
         }
-        throw Err(n.At, "นิพจน์ไม่ถูกต้อง");
+        throw Err(n.At, "Invalid expression");
     }
 
     // ---------------- emit C# ----------------
@@ -338,7 +338,7 @@ public static class SpecExpr
     {
         string E(Node x, int nd) => Emit(x, nd, sc);
         string Pt(string id) => sc.Points != null && sc.Points.Contains(id) ? id : "null";   // จุดที่ไม่มี = หาไม่ได้ตอนรัน
-        string Surf(string? target) => (sc.Surface ?? throw new FormatException("ใช้ ground() ในช่องนี้ไม่ได้"))(target);
+        string Surf(string? target) => (sc.Surface ?? throw new FormatException("ground() cannot be used in this box"))(target);
         switch (n)
         {
             case Num x: return Lit(x.V);
@@ -401,7 +401,7 @@ public static class SpecExpr
                 };
             }
         }
-        throw new FormatException("นิพจน์ไม่ถูกต้อง");
+        throw new FormatException("Invalid expression");
     }
 
     private static bool IsNum(Node n, ExprScope sc) { try { return TypeOf(n, sc) == "num"; } catch (FormatException) { return false; } }

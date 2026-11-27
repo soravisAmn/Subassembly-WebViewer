@@ -144,25 +144,25 @@ public class SubassemblyRunner
 
                 if (!task.Wait(Timeout))
                 {
-                    output.Exception = new { type = "Timeout", message = $"โค้ดทำงานเกิน {Timeout.TotalSeconds:0} วินาทีในขั้น {output.Stage} และหยุดเองไม่ได้ (ค้างในจุดที่ไม่มี loop เช่น Thread.Sleep?) — ถ้าเว็บช้าลงให้ปิดหน้าต่าง run-viewer แล้วเปิดใหม่", stack = "" };
+                    output.Exception = new { type = "Timeout", message = $"the code ran for more than {Timeout.TotalSeconds:0} seconds in stage {output.Stage} and could not be stopped (stuck where there is no loop, e.g. Thread.Sleep?): if the web app gets slow, close the run-viewer window and open it again", stack = "" };
                 }
                 else if (guardTripped == "timeout")
                 {
                     // โค้ดอาจ catch exception ไว้เอง (เช่น catch (Exception) ใน Draw) จึงรายงานจาก flag แทน
-                    output.Exception = new { type = "Timeout", message = $"โค้ดทำงานเกิน {GuardLimit.TotalSeconds:0} วินาทีในขั้น {output.Stage ?? "Draw"} — น่าจะมี loop ที่ไม่จบ เว็บหยุดการรันให้แล้ว", stack = UserStack(guardStack) };
+                    output.Exception = new { type = "Timeout", message = $"the code ran for more than {GuardLimit.TotalSeconds:0} seconds in stage {output.Stage ?? "Draw"}: probably a loop that never ends; the web app stopped the run", stack = UserStack(guardStack) };
                 }
                 else if (guardTripped == "stack")
                 {
-                    output.Exception = new { type = "StackOverflow", message = $"เรียกฟังก์ชันซ้อนกันลึกเกินไปในขั้น {output.Stage ?? "Draw"} (recursion ไม่จบ?) เว็บหยุดให้ก่อน stack ล้น", stack = UserStack(guardStack) };
+                    output.Exception = new { type = "StackOverflow", message = $"calls nested too deep in stage {output.Stage ?? "Draw"} (endless recursion?): the web app stopped before the stack overflowed", stack = UserStack(guardStack) };
                 }
             }
             catch (AggregateException ae)
             {
                 var e = ae.InnerException is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ae.InnerException ?? ae;
                 if (e is ViewerTimeoutException)
-                    output.Exception = new { type = "Timeout", message = e.Message + $" (ขั้น {output.Stage})", stack = UserStack(guardStack ?? e.StackTrace) };
+                    output.Exception = new { type = "Timeout", message = e.Message + $" (stage {output.Stage})", stack = UserStack(guardStack ?? e.StackTrace) };
                 else if (e is InsufficientExecutionStackException)
-                    output.Exception = new { type = "StackOverflow", message = $"เรียกฟังก์ชันซ้อนกันลึกเกินไปในขั้น {output.Stage} (recursion ไม่จบ?) เว็บหยุดให้ก่อน stack ล้น", stack = UserStack(guardStack ?? e.StackTrace) };
+                    output.Exception = new { type = "StackOverflow", message = $"calls nested too deep in stage {output.Stage} (endless recursion?): the web app stopped before the stack overflowed", stack = UserStack(guardStack ?? e.StackTrace) };
                 else
                     output.Exception = new { type = e.GetType().Name, message = e.Message, stack = UserStack(e) };
             }
@@ -275,7 +275,7 @@ public class SubassemblyRunner
             o.Shapes.Add(new { links = s.Links.Select(l => l.Index).ToArray(), codes = s.Codes.ToArray(), polygon, chained, sites = CallSites.Of(s) });
             if (!chained)
                 o.Issues.Add(new SimIssue { Error = "ShapeLinksNotChained", Level = "Warning", Source = "SA Drawing Studio",
-                    Message = $"shape #{s.Index}{(s.Codes.Any() ? " (" + string.Join(", ", s.Codes) + ")" : "")}: link ไม่ต่อกันเป็นวงตามลำดับที่ส่งให้ Shapes.Add — Civil 3D จะระบายสีไขว้แบบที่เห็นนี้" });
+                    Message = $"shape #{s.Index}{(s.Codes.Any() ? " (" + string.Join(", ", s.Codes) + ")" : "")}: the links passed to Shapes.Add do not form a loop in that order: Civil 3D will fill it crossed, as shown here" });
         }
     }
 
@@ -289,7 +289,7 @@ public class SubassemblyRunner
             .ToList();
         const int max = 12;   // recursion ลึกจะได้ stack หลายพันบรรทัด ตัดให้อ่านได้
         if (lines.Count > max)
-            return string.Join("\n", lines.Take(max)) + $"\n… (อีก {lines.Count - max} บรรทัด)";
+            return string.Join("\n", lines.Take(max)) + $"\n… ({lines.Count - max} more lines)";
         return string.Join("\n", lines);
     }
 }

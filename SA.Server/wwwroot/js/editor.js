@@ -174,15 +174,15 @@ async function loadDoc(){
     // โค้ดที่สร้างจากส่วนที่วาด (ยังไม่มีไฟล์): อ่านอย่างเดียว อัปเดตตามการวาด
     const it = itemById(state.file.slice(GENERATED.length));
     const sent = it && it.spec ? JSON.stringify(it.spec) : null;   // spec ที่ส่งไปจริง (วาดต่อระหว่างรอ -> refreshGenerated ดึงใหม่)
-    const r = it && it.spec ? await fetchGenerated(it) : { ok: false, message: "ไม่มีส่วนที่วาด" };
+    const r = it && it.spec ? await fetchGenerated(it) : { ok: false, message: tx("editor.nothingDrawn") };
     if (ed.key !== key) return;
-    if (!r || !r.ok){ ed.loading = false; ed.error = r ? r.message : "server ไม่ตอบ"; renderEditorBar(); return; }
+    if (!r || !r.ok){ ed.loading = false; ed.error = r ? r.message : tx("editor.theServerDoesNot"); renderEditorBar(); return; }
     ed.kind = "generated"; ed.name = it.fileName || it.spec.className + ".cs"; ed.genSpec = sent;
     setText(r.source); ed.savedText = r.source;
   } else {
     const r = await fetch("/api/source?file=" + encodeURIComponent(state.file)).then(r => r.json()).catch(() => null);
     if (ed.key !== key) return;      // ผู้ใช้เปลี่ยนไฟล์ระหว่างรอ
-    if (!r || !r.ok){ ed.loading = false; ed.error = r ? r.message : "server ไม่ตอบ"; renderEditorBar(); return; }
+    if (!r || !r.ok){ ed.loading = false; ed.error = r ? r.message : tx("editor.theServerDoesNot"); renderEditorBar(); return; }
     ed.kind = "folder"; ed.name = r.file;
     setText(r.source); ed.savedText = r.source; ed.base = r.mtime;
   }
@@ -240,7 +240,7 @@ async function save(force){
       if (ed.key !== key) return;
       if (r.ok){ ed.savedText = text; ed.base = r.mtime; lastMtime[name] = r.mtime; ed.conflict = null; }
       else if (r.conflict) ed.conflict = { source: r.source, mtime: r.mtime };
-      else ed.error = r.message || "บันทึกไม่ได้";
+      else ed.error = r.message || tx("editor.couldNotSave");
     } else {
       const h = opened.handle;
       const disk = await h.getFile();
@@ -248,7 +248,7 @@ async function save(force){
         const t = await disk.text();
         if (t !== ed.savedText && t !== text){ ed.conflict = { source: t, mtime: disk.lastModified }; return; }
       }
-      if (!await askWrite(h)) throw new Error("เบราว์เซอร์ไม่ได้ให้สิทธิ์เขียนไฟล์นี้ (กดบันทึกอีกครั้งเพื่อขอสิทธิ์ หรือใช้ดาวน์โหลด)");
+      if (!await askWrite(h)) throw new Error(tx("editor.theBrowserDidNot"));
       const w = await h.createWritable();
       await w.write(text); await w.close();
       const f = await h.getFile();
@@ -257,7 +257,7 @@ async function save(force){
       opened.text = text; opened.lastModified = f.lastModified;
     }
   }catch(e){
-    if (ed.key === key) ed.error = (e && e.message) || "บันทึกไม่ได้";
+    if (ed.key === key) ed.error = (e && e.message) || tx("editor.couldNotSave");
   }finally{
     ed.saving = false;
     if (ed.key === key){
@@ -314,18 +314,18 @@ async function checkExternal(){
 
 function renderEditorBar(){
   $("ed-name").textContent = ed.name || (ed.loading ? "…" : "—");
-  let dot = "", txt = "บันทึกแล้ว", tip = "";
-  if (!ed.ready && !ed.loading && !ed.error){ dot = "idle"; txt = "ยังไม่ได้เลือกไฟล์"; }
-  else if (ed.loading){ dot = "busy"; txt = "กำลังโหลด…"; }
-  else if (ed.conflict){ dot = "off"; txt = "ไฟล์ถูกแก้จากโปรแกรมอื่น"; }
-  else if (ed.error){ dot = "off"; txt = ed.ready ? "บันทึกไม่ได้" : "เปิดไฟล์ไม่ได้"; tip = ed.error; }
-  else if (ed.kind === "memory"){ dot = ed.dirty ? "busy" : "idle"; txt = ed.dirty ? "แก้ในเว็บ ยังไม่ได้ลงไฟล์ (กดดาวน์โหลด)" : "เบราว์เซอร์นี้บันทึกลงไฟล์เองไม่ได้"; }
-  else if (ed.saving){ dot = "busy"; txt = "กำลังบันทึก…"; }
-  else if (ed.kind === "generated"){ dot = "idle"; txt = "โค้ดที่สร้างจากการวาด (อ่านอย่างเดียว) · กด Save (.cs) เพื่อเขียนลงไฟล์"; }
-  else if (ed.dirty){ dot = "busy"; txt = "ยังไม่บันทึก"; }
-  if (E && E.plain) tip = (tip ? tip + "\n" : "") + "โหลดตัวแก้โค้ด Monaco ไม่ได้ (ไม่มีอินเทอร์เน็ต?) ใช้ช่องข้อความธรรมดาแทน";
+  let dot = "", txt = tx("editor.saved"), tip = "";
+  if (!ed.ready && !ed.loading && !ed.error){ dot = "idle"; txt = tx("editor.noFileSelected"); }
+  else if (ed.loading){ dot = "busy"; txt = tx("editor.loading"); }
+  else if (ed.conflict){ dot = "off"; txt = tx("editor.theFileWasChanged"); }
+  else if (ed.error){ dot = "off"; txt = ed.ready ? tx("editor.couldNotSave") : tx("editor.couldNotOpenThe"); tip = ed.error; }
+  else if (ed.kind === "memory"){ dot = ed.dirty ? "busy" : "idle"; txt = ed.dirty ? tx("editor.editedInTheWeb") : tx("editor.thisBrowserCannotSave"); }
+  else if (ed.saving){ dot = "busy"; txt = tx("editor.saving"); }
+  else if (ed.kind === "generated"){ dot = "idle"; txt = tx("editor.codeGeneratedFromThe"); }
+  else if (ed.dirty){ dot = "busy"; txt = tx("editor.notSavedYet"); }
+  if (E && E.plain) tip = (tip ? tip + "\n" : "") + tx("editor.theMonacoCodeEditor");
   $("ed-dot").className = "dot " + dot;
-  $("ed-txt").textContent = txt + (E && E.plain ? " · โหมดข้อความธรรมดา" : "");
+  $("ed-txt").textContent = txt + (E && E.plain ? tx("editor.plainTextMode") : "");
   $("ed-state").title = tip || txt;
   $("ed-save").disabled = !ed.ready;
   $("ed-dl").disabled = !ed.ready;
@@ -333,7 +333,7 @@ function renderEditorBar(){
   const c = $("ed-conflict");
   c.classList.toggle("on", !!ed.conflict);
   if (ed.conflict)
-    $("ed-conflict-msg").innerHTML = `<b>${esc(ed.name)}</b> ถูกแก้จากโปรแกรมอื่นขณะที่ในเว็บมีส่วนที่ยังไม่บันทึก — หยุดบันทึกอัตโนมัติไว้ก่อน เลือกว่าจะเก็บฉบับไหน`;
+    $("ed-conflict-msg").innerHTML = tx("editor.wasChangedByAnother", { v1: esc(ed.name) });
 }
 
 function applyMarkers(){

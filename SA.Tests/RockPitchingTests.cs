@@ -100,7 +100,7 @@ static class RockPitchingTests
                             //   ไฟล์จริง = เตือน + เลิกใช้ผิวดิน (ขอบล่างเป็นเส้นความหนาขั้นต่ำ) · ที่วาด = เตือน + ไม่ต่อ แต่ขอบล่างยังตามดิน → ตรวจแค่ว่าเตือนทั้งคู่
                             if (name.StartsWith("body") && ra.Issues.Any(i => i.Message.Contains("เลย origin")))
                             {
-                                if (!rb.Issues.Any(i => i.Message.Contains("ต่อลงถึงดิน"))) throw new Exception($"{where}: ไฟล์จริงเตือนเส้นปิดปลายเลย origin แต่ที่วาดไม่เตือน");
+                                if (!rb.Issues.Any(i => i.Message.Contains("down to the surface") || i.Message.Contains("ต่อลงถึงดิน"))) throw new Exception($"{where}: ไฟล์จริงเตือนเส้นปิดปลายเลย origin แต่ที่วาดไม่เตือน");   // round 14: English text; files generated before round 14 (tests-civil3d) say it in Thai
                                 continue;
                             }
                             Same(ra, rb, where);

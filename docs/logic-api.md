@@ -140,7 +140,7 @@ Logic.applyBatch(spec, [
 |---|---|---|
 | `catalog()` | Functions, point types, link types and key rules. |  |
 | `describe(evalResult?)` | Short JSON: parameters, conditions (+ current values), decision → branch → object (+ occurs?), always-occurring objects, arrays, risks. |  |
-| `toText(evalResult?)` | Text view (variables / conditions / arrays / always occurs / if · elif · switch, any depth). With results, appends "← ตอนนี้". |  |
+| `toText(evalResult?)` | Text view (variables / conditions / arrays / always occurs / if · elif · switch, any depth). With results, appends "← now" (in the page language). |  |
 | `diffText(before, after)` | What changed between two specs, as lines (+ added, - removed, ~ edited). |  |
 | `nameError(name)` | Check a name. |  |
 | `freeCondName()` | Next free condition name. |  |

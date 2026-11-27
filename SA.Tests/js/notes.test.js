@@ -6,7 +6,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("style.js") + "\n" + js("display.js") + "\n" + js("ops.js") + "\n" + js("logicops.js")
   + "\nthis.Spec = Spec; this.Logic = Logic; this.Display = Display; this.Ops = Ops;", ctx);
 vm.runInContext(js("history.js").split("// ---------------- เอกสารของหน้าเว็บ")[0] + "\nthis.makeHistory = makeHistory;", ctx);

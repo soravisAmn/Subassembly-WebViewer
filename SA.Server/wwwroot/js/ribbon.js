@@ -25,7 +25,7 @@ function ctxNow(){
     bar: state.bar, showCodes: !!state.showCodes, ve: +state.view.ve, edOpen: !!ed.open, tool: draw.tool, cmdRunning: !!cmd.name, annTool: ann.tool,
     canSaveDrawing: !!ei && canSaveDrawing(ei),
     pals: Dock ? DockLayout.PALETTES.filter(p => Dock.has(p.id)).map(p => p.id) : [],
-    saveReason: !ei ? "" : !ei.spec ? "ยังไม่ได้วาดอะไร" : "ไฟล์ที่เขียนเองยังไม่มีช่วง SA-DRAWING — แก้ในแถบโค้ดแทน"
+    saveReason: !ei ? "" : !ei.spec ? t("ribbon.why.nothingDrawn") : t("ribbon.why.noBlock")
   };
 }
 // run from a button / menu: disabled = say why in the banner
@@ -48,15 +48,15 @@ function showVariables(){
 // AI › เชื่อม Claude: the steps of docs/connect-claude.md
 function showConnectClaude(){
   const url = location.origin + "/mcp";
-  openDialog("เชื่อม Claude (MCP)", b => {
-    div("hint", "Claude ใช้หน้าเว็บนี้ผ่าน MCP (ใช้แพ็กเกจ Claude ที่มีอยู่ ไม่ต้องมี API key) — ทุกการแก้เป็นข้อเสนอที่รับ / ปฏิเสธได้ในแท็บ AI", b);
+  openDialog(t("connect.title"), b => {
+    div("hint", t("connect.intro"), b);
     div("pg-h", "Claude Code", b);
-    div("", `1. เปิดหน้านี้ค้างไว้ (run-viewer.bat)<br>2. รันครั้งเดียวใน terminal:`, b);
+    div("", t("connect.code12"), b);
     const pre = document.createElement("pre"); pre.className = "lg-text"; pre.textContent = `claude mcp add --transport http sa-studio ${url}`; b.appendChild(pre);
-    div("", "3. เช็กด้วย <span class=\"mono\">claude mcp list</span> (ต้องขึ้น Connected) หรือ <span class=\"mono\">/mcp</span> ใน Claude Code", b);
+    div("", t("connect.code3"), b);
     div("pg-h", "Claude Desktop", b);
-    div("", "ใช้ตัวเชื่อม <span class=\"mono\">SA.Mcp\\bridge.js</span> ในโฟลเดอร์โปรแกรม (ต้องมี Node 18 ขึ้นไป): Settings → Developer → Edit Config แล้วเพิ่ม <span class=\"mono\">sa-studio</span> ใน mcpServers — ขั้นตอนเต็มอยู่ใน <span class=\"mono\">docs/connect-claude.md</span>", b);
-    div("hint", aiLastCall ? `สถานะ: Claude เชื่อมต่อแล้ว (เรียกล่าสุด ${new Date(aiLastCall).toLocaleTimeString()})` : "สถานะ: ยังไม่มีการเรียกจาก Claude ตั้งแต่เปิดหน้านี้", b);
+    div("", t("connect.desktop"), b);
+    div("hint", aiLastCall ? t("connect.statusOn", { time: new Date(aiLastCall).toLocaleTimeString() }) : t("connect.statusOff"), b);
   });
 }
 
@@ -74,8 +74,8 @@ function cmdButton(id, size, label){
 function ribbonWidget(w){
   if (w === "scenario"){
     const l = document.createElement("label"); l.className = "rb-sc";
-    l.innerHTML = '<span class="rl">กรณีที่ใช้</span>';
-    const s = document.createElement("select"); s.id = "rb-scenario"; s.title = "Scenario ที่ใช้อยู่ (เหมือนคลิกในแผง Scenarios)";
+    l.innerHTML = `<span class="rl">${esc(t("ribbon.scenario"))}</span>`;
+    const s = document.createElement("select"); s.id = "rb-scenario"; s.title = t("ribbon.scenarioTip");
     s.onchange = () => { useScenario(s.value || null).then(() => updateRibbon()); };
     l.appendChild(s); return l;
   }
@@ -115,7 +115,7 @@ function buildRibbon(){
     if (t.contextual && !tabs.querySelector(".rb-csep")){ const s = document.createElement("span"); s.className = "rb-csep"; tabs.appendChild(s); }
     const tb = document.createElement("button"); tb.className = "rb-tab" + (t.contextual ? " ctxl" : ""); tb.dataset.tab = t.id;
     tb.setAttribute("role", "tab"); tb.textContent = t.label;
-    tb.title = (t.contextual ? "แท็บของ Edit mode · " : "") + "ดับเบิลคลิก = ย่อ / ขยาย ribbon";
+    tb.title = globalThis.t(t.contextual ? "ribbon.tabTipEdit" : "ribbon.tabTip");   // t = the ribbon tab here
     tabs.appendChild(tb);
     const page = document.createElement("div"); page.className = "rb-page" + (t.contextual ? " ctxl" : ""); page.dataset.page = t.id;
     for (const p of t.panels) page.appendChild(ribbonPanel(p));
@@ -154,7 +154,7 @@ $("rb-tabs").addEventListener("click", e => {
 $("rb-tabs").addEventListener("dblclick", e => {
   if (!e.target.closest(".rb-tab")) return;
   store.set("sa.ribbonMin", !ribbonMin()); setRibbonPeek(false); applyRibbonMin();
-  flashBanner(ribbonMin() ? "ย่อ ribbon: คลิกแท็บ = เปิดชั่วคราว · ดับเบิลคลิกแท็บ = ขยายคืน" : "ขยาย ribbon");
+  flashBanner(ribbonMin() ? t("ribbon.minimised") : t("ribbon.restored"));
 });
 document.addEventListener("pointerdown", e => { if (!e.target.closest("#top")) setRibbonPeek(false); });
 
@@ -164,7 +164,7 @@ function showRibbonTip(b){
   if (!b.isConnected) return;
   const id = b.dataset.cmd, x = Commands.get(id), e = Commands.enabled(id, ctxNow()), tip = $("rb-tip");
   tip.innerHTML = `<b>${esc(b.getAttribute("aria-label") || x.label)}</b>${x.shortcut ? ` <kbd>${esc(x.shortcut)}</kbd>` : ""}<div>${esc(x.tip)}</div>`
-                + (e === true ? "" : `<div class="why">ใช้ไม่ได้ตอนนี้: ${esc(e)}</div>`);
+                + (e === true ? "" : `<div class="why">${esc(t("cmd.unavailable", { why: e }))}</div>`);
   tip.hidden = false;
   const r = b.getBoundingClientRect(), w = tip.offsetWidth;
   tip.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left)) + "px";
@@ -215,7 +215,7 @@ function updateRibbon(){
   const n = Proposals.pending().length, badge = $("rb-n-ai");
   if (badge) badge.textContent = n ? String(n) : "";
   const st = $("rb-ai-status");
-  if (st){ st.textContent = aiLastCall ? "เชื่อมต่อแล้ว" : "ยังไม่เชื่อม"; st.classList.toggle("ok", !!aiLastCall); }
+  if (st){ st.textContent = aiLastCall ? t("ribbon.aiOn") : t("ribbon.aiOff"); st.classList.toggle("ok", !!aiLastCall); }
 }
 
 $("dd-file").addEventListener("click", e => {

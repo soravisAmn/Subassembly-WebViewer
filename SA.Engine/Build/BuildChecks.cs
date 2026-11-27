@@ -74,13 +74,13 @@ public partial class BuildEngine
             DrawingSpec? spec = null;
             if (block?.SpecJson != null)
                 try { spec = DrawingSpec.Parse(block.SpecJson); r.WebFiles.Add(name); }
-                catch (Exception e) when (e is JsonException or FormatException) { r.Issues.Add(new("warning", "no-code", name, $"อ่าน sa-spec ไม่ได้: {e.Message}")); }
+                catch (Exception e) when (e is JsonException or FormatException) { r.Issues.Add(new("warning", "no-code", name, $"sa-spec cannot be read: {e.Message}")); }
 
             var compiled = _compiler.Compile(src, name);
             if (!compiled.Success)
             {
                 foreach (var d in compiled.Diagnostics.Where(d => d.Severity.Equals("Error", StringComparison.OrdinalIgnoreCase)).Take(10))
-                    r.Issues.Add(new("error", "compile", name, $"บรรทัด {d.Line}: {d.Id} {d.Message}"));
+                    r.Issues.Add(new("error", "compile", name, $"line {d.Line}: {d.Id} {d.Message}"));
                 continue;
             }
             foreach (var c in plan.Classes.Where(c => c.File == name))
@@ -97,7 +97,7 @@ public partial class BuildEngine
         foreach (var g in codes.GroupBy(c => NormCode(c.Code)).Where(g => g.Select(c => c.Code).Distinct().Count() > 1))
         {
             var variants = g.GroupBy(c => c.Code).Select(v => $"\"{v.Key}\" ({string.Join(", ", v.Select(x => x.Where).Distinct().Take(3))})");
-            r.Issues.Add(new("warning", "code-case", null, $"code ต่างกันแค่ตัวพิมพ์เล็ก/ใหญ่หรือช่องว่าง: {string.Join(" · ", variants)}"));
+            r.Issues.Add(new("warning", "code-case", null, $"codes differ only in upper / lower case or spaces: {string.Join(" · ", variants)}"));
         }
 
         // per Civil 3D year
@@ -117,14 +117,14 @@ public partial class BuildEngine
             y.HasManifest = old != null;
             y.Changes = ManifestDiff.Diff(old, new BuildManifest { Classes = current });
             if (!ticked) continue;
-            if (y.Locked) r.Issues.Add(new("error", "locked", null, $"Civil 3D {inst.Year}: ปิด Civil 3D ก่อน — {r.DllName}.dll ถูกโปรแกรมอื่นใช้อยู่"));
+            if (y.Locked) r.Issues.Add(new("error", "locked", null, $"Civil 3D {inst.Year}: close Civil 3D first: {r.DllName}.dll is in use by another program"));
             var copyDir = CopyDirFor(inst.Year, req.Years);
             if (copyDir != null && IsLocked(Path.Combine(copyDir, r.DllName + ".dll")))
-                r.Issues.Add(new("error", "locked", null, $"Civil 3D {inst.Year}: ปิด Civil 3D ก่อน — {r.DllName}.dll ในโฟลเดอร์ Copy to ({copyDir}) ถูกใช้อยู่"));
+                r.Issues.Add(new("error", "locked", null, $"Civil 3D {inst.Year}: close Civil 3D first: {r.DllName}.dll in the Copy to folder ({copyDir}) is in use"));
             if (y.SameName.Count > 0)
-                r.Issues.Add(new("warning", "same-name", null, $"Civil 3D {inst.Year}: มี {r.DllName}.dll อยู่แล้วที่ {string.Join(", ", y.SameName)} — Civil 3D โหลด DLL ชื่อเดียวกันจาก 2 ที่ใน session เดียวไม่ได้"));
+                r.Issues.Add(new("warning", "same-name", null, $"Civil 3D {inst.Year}: {r.DllName}.dll already exists at {string.Join(", ", y.SameName)}: Civil 3D cannot load a DLL of the same name from 2 places in one session"));
             if (y.Changes.Count > 0)
-                r.Issues.Add(new("warning", "params", null, $"Civil 3D {inst.Year}: parameter เปลี่ยนจาก build ครั้งก่อน — ต้องลากเครื่องมือใหม่จาก catalog: {string.Join("; ", y.Changes.Select(c => c.Text))}"));
+                r.Issues.Add(new("warning", "params", null, $"Civil 3D {inst.Year}: parameters changed since the last build: drag the tool again from the catalog: {string.Join("; ", y.Changes.Select(c => c.Text))}"));
         }
 
         r.Ok = !r.Issues.Any(i => i.Severity == "error");
@@ -204,12 +204,12 @@ public partial class BuildEngine
         }
         foreach (var (msg, sc) in errors) r.Issues.Add(new("error", "run", file, msg, sc));
         foreach (var (msg, sc) in messages) r.Issues.Add(new("warning", "message", file, msg, sc));
-        if (noCodeLinks.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{fullName}: link ที่ไม่มี code: {string.Join(", ", noCodeLinks.Values.Take(30))}{More(noCodeLinks.Count)}"));
-        if (noCodeShapes.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{fullName}: shape ที่ไม่มี code: {string.Join(", ", noCodeShapes.Values.Take(30))}{More(noCodeShapes.Count)}"));
+        if (noCodeLinks.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{fullName}: links with no code: {string.Join(", ", noCodeLinks.Values.Take(30))}{More(noCodeLinks.Count)}"));
+        if (noCodeShapes.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{fullName}: shapes with no code: {string.Join(", ", noCodeShapes.Values.Take(30))}{More(noCodeShapes.Count)}"));
         return mc;
     }
 
-    static string More(int n) => n > 30 ? $" … อีก {n - 30}" : "";
+    static string More(int n) => n > 30 ? $" … {n - 30} more" : "";
 
     static void Add(Dictionary<string, List<string>> d, string key, string scenario)
     {
@@ -221,7 +221,7 @@ public partial class BuildEngine
     {
         var e = JsonSerializer.SerializeToElement(o.Exception);
         string P(string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) ? v.ToString() : "";
-        return $"{P("type")} ขั้น {o.Stage ?? "?"}: {P("message")}";
+        return $"{P("type")} in stage {o.Stage ?? "?"}: {P("message")}";
     }
 
     // " (บรรทัด 120)" from the call sites the simulator recorded
@@ -229,7 +229,7 @@ public partial class BuildEngine
     {
         if (!o.TryGetProperty("sites", out var s) || s.ValueKind != JsonValueKind.Array) return "";
         var lines = s.EnumerateArray().Where(x => x.TryGetProperty("Line", out _)).Select(x => x.GetProperty("Line").GetInt32()).Where(n => n > 0).Distinct().Take(2).ToList();
-        return lines.Count == 0 ? "" : $" (บรรทัด {string.Join(", ", lines)})";
+        return lines.Count == 0 ? "" : $" (line {string.Join(", ", lines)})";
     }
 
     // Web files: real (non-auxiliary) links / shapes of the sa-spec without any code, by id
@@ -238,7 +238,7 @@ public partial class BuildEngine
         var links = spec.Links.Where(l => !l.Auxiliary && l.Codes.Count == 0 && l.CodesGround.Count == 0 && l.CodesLine.Count == 0).Select(l => l.Id).ToList();
         var shapes = spec.Shapes.Where(s => s.Codes.Count == 0).Select(s => s.Id).ToList();
         var cls = string.IsNullOrEmpty(spec.Namespace) ? spec.ClassName : spec.Namespace + "." + spec.ClassName;
-        if (links.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{cls}: link ที่ไม่มี code: {string.Join(", ", links.Take(30))}{More(links.Count)}"));
-        if (shapes.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{cls}: shape ที่ไม่มี code: {string.Join(", ", shapes.Take(30))}{More(shapes.Count)}"));
+        if (links.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{cls}: links with no code: {string.Join(", ", links.Take(30))}{More(links.Count)}"));
+        if (shapes.Count > 0) r.Issues.Add(new("warning", "no-code", file, $"{cls}: shapes with no code: {string.Join(", ", shapes.Take(30))}{More(shapes.Count)}"));
     }
 }

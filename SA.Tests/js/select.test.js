@@ -4,7 +4,7 @@
 "use strict";
 const { Select } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
-  const ctx = vm.createContext({ console });
+  const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/select.js"), "utf8") + "\nthis.Select = Select;", ctx);
   return ctx;
 })() : globalThis.SA_LIB;

@@ -1,9 +1,10 @@
 // ทดสอบกลุ่มหมุน (Rotate) — evaluate ใน spec.js + Ops.rotatePlan / rotate / Move / Copy ใน ops.js
 // รัน: node SA.Tests/js/rot.test.js
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(["expr.js", "spec.js", "ops.js"].map(js).join("\n") + "\nthis.Spec = Spec; this.Ops = Ops;", ctx);
 const { Spec, Ops } = ctx;
 

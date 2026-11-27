@@ -15,8 +15,8 @@ const ann = { tool: null, stage: null, a: null, b: null, mouse: null, hover: nul
 // while dragging: { item, id, offset } (dimension line) | { item, id, at: { dx, dy } } (note text) | { proj: true, id, offset }
 let annDrag = null;
 const projMsgs = [];                 // project-level messages for the Messages palette (cross-item annotations removed)
-const ANN_TOOL_NAME = { note: "Note", noteL: "Note with leader", h: "Dimension แนวราบ", v: "Dimension แนวดิ่ง", aligned: "Dimension แนวเอียง", slope: "Slope label" };
-const ANN_KIND_TH = { h: "แนวราบ", v: "แนวดิ่ง", aligned: "แนวเอียง" };
+const ANN_TOOL_NAME = { note: "Note", noteL: "Note with leader", h: tx("annot.dimH"), v: tx("annot.dimV"), aligned: tx("annot.dimA"), slope: "Slope label" };
+const ANN_KIND_TH = { h: tx("annot.horizontal"), v: tx("annot.vertical"), aligned: tx("annot.aligned") };
 const isNoteTool = t => t === "note" || t === "noteL";
 const isDimTool = t => t === "h" || t === "v" || t === "aligned";
 const annTextPx = () => Style.textSize(curStyle());
@@ -27,9 +27,9 @@ function annStart(tool){
   if (cmd.name) endCmd();
   closeTyping();
   const items = annItems();
-  if (!items.length) return flashBanner("ยังไม่มี subassembly ที่วาด — Note / Dimension / Slope label ใช้ได้กับส่วนที่วาด (มี point id) เท่านั้น");
+  if (!items.length) return flashBanner(tx("annot.noDrawn"));
   Object.assign(ann, { tool, stage: tool === "slope" ? "link" : "a", a: null, b: null, mouse: null, hover: null });
-  if (!showNow().annot) flashBanner(state.bar.c3d ? "ดูแบบ Civil 3D อยู่ — ที่สร้างจะยังไม่เห็นบนรูป" : "View › Show › Annotations ปิดอยู่ — ที่สร้างจะยังไม่เห็นบนรูป");
+  if (!showNow().annot) flashBanner(state.bar.c3d ? tx("annot.c3dHidden") : tx("annot.offHidden"));
   annBanner(); render();
   if (typeof updateRibbon === "function") updateRibbon();
 }
@@ -45,18 +45,18 @@ function annBanner(){
   const N = ANN_TOOL_NAME[ann.tool];
   const st = ann.stage;
   if (isNoteTool(ann.tool)){
-    showBanner(st === "a" ? `${N}: คลิกจุดที่ข้อความผูกอยู่ · Esc = ยกเลิก`
-             : st === "place" ? `${N} ที่ ${ann.a.id}: คลิกวางข้อความ · Esc = ยกเลิก`
-             : `${N} ที่ ${ann.a.id}: พิมพ์ข้อความ ({ชื่อ parameter} = แสดงค่า) · Enter = ตกลง · Esc = ยกเลิก`);
+    showBanner(st === "a" ? tx("annot.p.notePoint", { N })
+             : st === "place" ? tx("annot.p.notePlace", { N, id: ann.a.id })
+             : tx("annot.p.noteType", { N, id: ann.a.id }));
     return;
   }
-  showBanner(st === "a" ? `${N}: คลิกจุดแรก · Esc = ยกเลิก`
-           : st === "b" ? `${N}: คลิกจุดที่สอง (จาก ${ann.a.id}) · จุดของอีกตัว = เก็บในไฟล์ project · Esc = ยกเลิก`
-           : st === "place" ? `${N} ${ann.a.id}–${ann.b.id}: คลิกวางเส้นบอกระยะ · Tab / พิมพ์ตัวเลข = พิมพ์ระยะห่าง · Esc = ยกเลิก`
-           : `${N}: คลิก link เส้นตรง · Esc = ยกเลิก`);
+  showBanner(st === "a" ? tx("annot.p.dim1", { N })
+           : st === "b" ? tx("annot.p.dim2", { N, id: ann.a.id })
+           : st === "place" ? tx("annot.p.dimPlace", { N, id: ann.a.id, v3: ann.b.id })
+           : tx("annot.p.slope", { N }));
 }
 // a drawn item whose .cs cannot be written (hand-written file without an SA-DRAWING block): no display data, it could never be saved
-const annCantSave = it => it && it.spec && !canSaveDrawing(it) ? `${itemLabel(it)}: ไฟล์ที่เขียนเองยังไม่มีช่วง SA-DRAWING — บันทึก annotation / style ลง .cs ไม่ได้` : null;
+const annCantSave = it => it && it.spec && !canSaveDrawing(it) ? tx("annot.noBlock", { v1: itemLabel(it) }) : null;
 // items that can take annotation picks now: drawn items (sa-spec) · in Edit only the edited one · not while an AI proposal
 // is pending on it (its annotations are hidden then, and accepting replaces its spec)
 const annItems = () => allItems().filter(it => it.spec && drawRes[it.id] && (!state.editing || it.id === state.editing) && !Proposals.pendingFor(it.id));
@@ -117,7 +117,7 @@ function annClick(px, py){
   if (ann.stage === "text") return;                         // the note box is open: Enter / Esc
   if (ann.stage === "link"){
     const h = annPickLink(px, py);
-    if (!h) return flashBanner("ต้องเลือก link เส้นตรง");
+    if (!h) return flashBanner(tx("annot.needLink"));
     const it = itemById(h.item);
     if (annCantSave(it)) return flashBanner(annCantSave(it));
     const r = specEdit(sp => Logic.addSlopeLabel(sp, { link: h.id }), it, `Slope label ${h.id}`);
@@ -125,10 +125,10 @@ function annClick(px, py){
   }
   if (ann.stage === "a" || ann.stage === "b"){
     const h = annPickPoint(px, py);
-    if (!h){ flashBanner("ต้องเลือกจุด"); return; }
+    if (!h){ flashBanner(tx("annot.needPoint")); return; }
     if (ann.stage === "a" && annCantSave(itemById(h.item))){ flashBanner(annCantSave(itemById(h.item))); return; }
     if (ann.stage === "a"){ ann.a = h; ann.stage = isNoteTool(ann.tool) ? "place" : "b"; ann.mouse = { px, py }; annBanner(); render(); return; }
-    if (h.item === ann.a.item && h.id === ann.a.id){ flashBanner("เลือกจุดที่ต่างจากจุดแรก"); return; }
+    if (h.item === ann.a.item && h.id === ann.a.id){ flashBanner(tx("annot.otherPoint")); return; }
     // same item: its .cs (an item that cannot be saved is refused) · another item: the project file
     if (h.item === ann.a.item && annCantSave(itemById(h.item))){ flashBanner(annCantSave(itemById(h.item))); return; }
     ann.b = h; ann.stage = "place"; ann.mouse = { px, py }; annBanner(); render(); return;
@@ -157,11 +157,11 @@ function annCommit(offset){
   }
   // two items: a project-level dimension (project file), refs { item, point }
   const o = { kind: ann.tool, a: { item: ann.a.item, point: ann.a.id }, b: { item: ann.b.item, point: ann.b.id }, offset: off };
-  const r = projEdit(doc => Logic.addDim(doc, o), `${ANN_TOOL_NAME[ann.tool]} ข้ามตัว ${ann.a.id}–${ann.b.id}`);
+  const r = projEdit(doc => Logic.addDim(doc, o), tx("annot.crossUndo", { v1: ANN_TOOL_NAME[ann.tool], id: ann.a.id, v3: ann.b.id }));
   if (!r || r.ok === false) return;
   annEnd();
   setSel({ type: "pann", id: r.result });
-  flashBanner(`${r.result}: บอกระยะข้ามตัว เก็บในไฟล์ project — Save project เพื่อบันทึก`);
+  flashBanner(tx("annot.crossSaved", { result: r.result }));
 }
 function annDone(it, r){
   if (!r || r.ok === false) return;           // the error is in the banner (specEdit)
@@ -171,14 +171,13 @@ function annDone(it, r){
 // Note: an inline box at the clicked place; Enter = addNote (dx / dy from the anchor, Side = Right frame), Esc = cancel the note
 function annNoteBox(px, py){
   const it = itemById(ann.a.item), r = drawRes[it.id], A = Display.pt(r, ann.a.id);
-  if (!A) return annEnd("จุดนี้ไม่เกิดตอนนี้");
+  if (!A) return annEnd(tx("annot.pointOff"));
   const off = Display.noteOffsetAt(A, r.flip, annLocal(it, px, py));
   const at = { point: ann.a.id, dx: +off.dx.toFixed(3), dy: +off.dy.toFixed(3) }, leader = ann.tool === "noteL";
   ann.stage = "text"; ann.mouse = { px, py }; annBanner(); render();
   const box = $("dyn");
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">${esc(ANN_TOOL_NAME[ann.tool])} ที่ ${esc(at.point)}: พิมพ์ข้อความ · {Hcrest} = แสดงค่า parameter · Enter = ตกลง · Esc = ยกเลิก</div>
-    <label>ข้อความ<input data-f="note" class="wide" maxlength="500" placeholder="เช่น ระดับสันเขื่อน +{Hcrest}"></label>`;
+  box.innerHTML = tx("annot.noteBox", { v1: esc(ANN_TOOL_NAME[ann.tool]), v2: esc(at.point) });
   const inp = box.querySelector("input");
   inp.addEventListener("keydown", e => {
     if (e.key === "Enter"){
@@ -203,8 +202,7 @@ function annTyping(first){
   if (ann.stage !== "place" || !isDimTool(ann.tool)) return;
   const box = $("dyn"), m = ann.mouse ? annOffsetAt(ann.mouse.px, ann.mouse.py) : 0;
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">${esc(ANN_TOOL_NAME[ann.tool])}: ระยะห่างของเส้นบอกระยะจากกึ่งกลางของสองจุด (m) · เว้นว่าง = ตามเมาส์ · Enter = ตกลง · Esc = ยกเลิก</div>
-    <label>ระยะห่าง<input data-f="off" placeholder="${f3(m)}"></label>`;
+  box.innerHTML = tx("annot.offBox", { v1: esc(ANN_TOOL_NAME[ann.tool]), v2: f3(m) });
   const inp = box.querySelector("input");
   inp.addEventListener("input", () => { const ok = !inp.value.trim() || isFinite(Expr.value(inp.value.trim(), {})); inp.classList.toggle("bad", !ok); });
   inp.addEventListener("keydown", e => {
@@ -236,7 +234,7 @@ function annKey(e){
 // ---------------- project-level annotations ----------------
 // one Undo step on the project's display (WS().display) through the Logic API on a project doc (Display.projDoc)
 function projEdit(fn, label){
-  History.act(label || "แก้ annotation ข้ามตัว");
+  History.act(label || tx("annot.crossEdit"));
   const doc = Display.projDoc(WS().display, allItems());
   const r = fn(doc);
   if (r && r.ok === false){
@@ -258,7 +256,7 @@ function projCascade(){
   const { display, lost } = Display.projPrune(WS().display, allItems());
   if (!lost.length) return;
   if (display) WS().display = display; else delete WS().display;
-  const msg = `ลบ annotation ข้ามตัว ${lost.map(x => x.id).join(", ")} ไปด้วย (${[...new Set(lost.map(x => x.why))].join("; ")})`;
+  const msg = tx("annot.crossDelete", { v1: lost.map(x => x.id).join(", "), v2: [...new Set(lost.map(x => x.why))].join("; ") });
   projMsgs.push(msg);
   if (projMsgs.length > 5) projMsgs.shift();
   flashBanner(msg);
@@ -388,7 +386,7 @@ function renderAnnOverlay(){
     const A = annWorld(ann.a);
     if (!A) return;
     const T = { x: ann.mouse.px, y: ann.mouse.py }, anchor = Display.noteGeom({ at: Display.noteOffsetAt(A, A.flip, { x: wx(T.x), y: wy(T.y) }) }, A, A.flip).anchor;
-    noteDraw(g, ann.stage === "text" ? "" : "ข้อความ…", T, anchor, ann.tool === "noteL" ? { x: sx(A.x), y: sy(A.y) } : null, annTextPx(), "ann", {});
+    noteDraw(g, ann.stage === "text" ? "" : tx("annot.textDots"), T, anchor, ann.tool === "noteL" ? { x: sx(A.x), y: sy(A.y) } : null, annTextPx(), "ann", {});
     return;
   }
   const P = annPickPts();
@@ -448,13 +446,13 @@ function annDragEnd(d){
   const cur = annDrag && annDrag.id === d.id && d.moved ? annDrag : null;
   annDrag = null;
   if (d.proj){
-    if (cur) projEdit(doc => Logic.updateAnnotation(doc, d.id, { offset: +cur.offset.toFixed(3) }), `ย้ายเส้นบอกระยะ ${d.id}`);
+    if (cur) projEdit(doc => Logic.updateAnnotation(doc, d.id, { offset: +cur.offset.toFixed(3) }), tx("annot.moveDim", { id: d.id }));
     return setSel({ type: "pann", id: d.id });
   }
   const it = itemById(d.item);
   if (cur && it){
     const patch = cur.at ? { at: { dx: cur.at.dx, dy: cur.at.dy } } : { offset: +cur.offset.toFixed(3) };
-    specEdit(sp => Logic.updateAnnotation(sp, d.id, patch), it, cur.at ? `ย้าย note ${d.id}` : `ย้ายเส้นบอกระยะ ${d.id}`);
+    specEdit(sp => Logic.updateAnnotation(sp, d.id, patch), it, cur.at ? tx("annot.moveNote", { id: d.id }) : tx("annot.moveDim", { id: d.id }));
   }
   setSel({ type: "dann", item: d.item, id: d.id });
 }
@@ -467,7 +465,7 @@ function deleteAnnots(list){
   const all = [...proj, ...[...byItem.values()].flat()];
   if (!all.length) return;
   let ok = true;
-  History.batch(`ลบ ${all.join(", ")}`, () => {
+  History.batch(tx("annot.delete", { v1: all.join(", ") }), () => {
     if (proj.length){ const r = projEdit(doc => Logic.removeAnnotation(doc, proj)); ok = ok && !!(r && r.ok); }
     for (const [id, ids] of byItem){
       const it = itemById(id);
@@ -492,65 +490,65 @@ function annNumber(val, step, on, min, max){
 }
 // kind / decimals / offset rows of a dimension (item or project)
 function annDimRows(g, a, edit){
-  annField(g, "แนว", "", annSelect(Display.KINDS.map(k => [k, ANN_KIND_TH[k]]), a.kind, v => edit({ kind: v }, `${a.id}: แนว${ANN_KIND_TH[v]}`)));
-  annField(g, "ทศนิยม", "0–6", annNumber(Display.decOf(a), 1, v => { if (Number.isInteger(v) && v >= 0 && v <= 6) edit({ decimals: v }, `${a.id}: ทศนิยม`); else renderProps(true); }, 0, 6));
-  annField(g, "ระยะห่าง", "m จากกึ่งกลางสองจุด (ลากเส้นบนรูปได้)", annNumber(a.offset, 0.1, v => edit({ offset: v }, `${a.id}: ระยะห่าง`)));
+  annField(g, tx("annot.direction"), "", annSelect(Display.KINDS.map(k => [k, ANN_KIND_TH[k]]), a.kind, v => edit({ kind: v }, tx("annot.directionUndo", { id: a.id, v2: ANN_KIND_TH[v] }))));
+  annField(g, tx("annot.decimals"), "0–6", annNumber(Display.decOf(a), 1, v => { if (Number.isInteger(v) && v >= 0 && v <= 6) edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id })); else renderProps(true); }, 0, 6));
+  annField(g, tx("annot.offset"), tx("annot.offsetHint"), annNumber(a.offset, 0.1, v => edit({ offset: v }, tx("annot.offsetUndo", { id: a.id }))));
 }
 function annHidden(g){
-  if (!showNow().annot) div("hint", state.bar.c3d ? "ดูแบบ Civil 3D อยู่: ไม่แสดง annotation" : "View › Show › Annotations ปิดอยู่", g);
+  if (!showNow().annot) div("hint", state.bar.c3d ? tx("annot.c3dNoShow") : tx("annot.offNoShow"), g);
 }
 function propsAnnot(box, it, s){
   const f = Display.find(it.spec, s.id);
   if (!f) return;
   const a = f.ann, r = drawRes[it.id];
-  const edit = (patch, label) => { specEdit(sp => Logic.updateAnnotation(sp, a.id, patch), it, label || `แก้ ${a.id}`); renderProps(true); };
+  const edit = (patch, label) => { specEdit(sp => Logic.updateAnnotation(sp, a.id, patch), it, label || tx("annot.editUndo", { id: a.id })); renderProps(true); };
   const g = group(box, "Display");
   if (f.kind === "dim"){
     const val = r ? Display.dimValue(it.spec, r, a) : null;
-    kv(g, [["ชนิด", "Dimension " + ANN_KIND_TH[a.kind]], ["จุด", `${a.a} – ${a.b}`], ["ค่าตอนนี้", val == null ? "— (จุดไม่เกิดตอนนี้: ซ่อน)" : r && Display.dimText(it.spec, r, a)]]);
+    kv(g, [[tx("annot.kind"), "Dimension " + ANN_KIND_TH[a.kind]], [tx("annot.points"), `${a.a} – ${a.b}`], [tx("annot.value"), val == null ? tx("annot.pointOffHidden") : r && Display.dimText(it.spec, r, a)]]);
     const auto = Display.autoLabel(it.spec, a);
     const params = it.spec.params.filter(p => p.name !== (it.spec.side && it.spec.side.param)).map(p => p.name);
     const cur = a.label === null ? "\u0000none" : a.label === undefined || a.label === "auto" ? "auto" : a.label;
-    annField(g, "ป้าย parameter", "", annSelect([["auto", `อัตโนมัติ${auto ? ` (${auto})` : " (ไม่พบ)"}`], ...params.map(p => [p, p]), ["\u0000none", "ไม่แสดง (ตัวเลขอย่างเดียว)"]], cur,
-          v => edit({ label: v === "\u0000none" ? null : v }, `${a.id}: ป้าย parameter`)));
+    annField(g, tx("annot.paramLabel"), "", annSelect([["auto", tx("annot.auto", { v1: auto ? ` (${auto})` : tx("annot.notFound") })], ...params.map(p => [p, p]), ["\u0000none", tx("annot.noLabel")]], cur,
+          v => edit({ label: v === "\u0000none" ? null : v }, tx("annot.paramLabelUndo", { id: a.id }))));
     annDimRows(g, a, edit);
   } else if (f.kind === "slope"){
     const q = r && r.links[a.link];
-    kv(g, [["ชนิด", "Slope label"], ["Link", a.link], ["ค่าตอนนี้", q && !q.err && q.path ? Display.slopeText(q, a.format) : "— (link ไม่เกิดตอนนี้: ซ่อน)"]]);
-    annField(g, "รูปแบบ", "", annSelect([["auto", "อัตโนมัติ (ชันกว่า 5 % = 1:x)"], ["ratio", "1:x"], ["percent", "%"]], a.format || "auto", v => edit({ format: v }, `${a.id}: รูปแบบ slope`)));
+    kv(g, [[tx("annot.kind"), "Slope label"], ["Link", a.link], [tx("annot.value"), q && !q.err && q.path ? Display.slopeText(q, a.format) : tx("annot.linkOffHidden")]]);
+    annField(g, tx("annot.format"), "", annSelect([["auto", tx("annot.formatAuto")], ["ratio", "1:x"], ["percent", "%"]], a.format || "auto", v => edit({ format: v }, tx("annot.formatUndo", { id: a.id }))));
   } else {
-    const shown = r && Display.visible(it.spec, r, "note", a, {}) ? Display.noteText(it.spec, r, a) : "— (จุดไม่เกิดตอนนี้: ซ่อน)";
-    kv(g, [["ชนิด", a.leader ? "Note with leader" : "Note"], ["แสดงตอนนี้", shown]]);
+    const shown = r && Display.visible(it.spec, r, "note", a, {}) ? Display.noteText(it.spec, r, a) : tx("annot.pointOffHidden");
+    kv(g, [[tx("annot.kind"), a.leader ? "Note with leader" : "Note"], [tx("annot.shownNow"), shown]]);
     const txt = document.createElement("input"); txt.type = "text"; txt.value = a.text; txt.maxLength = 500; txt.className = "wide";
-    txt.onchange = () => { const v = txt.value.trim(); if (v) edit({ text: v }, `${a.id}: ข้อความ`); else renderProps(true); };
-    annField(g, "ข้อความ", "{Hcrest} = ค่า parameter · ผิด = {?}", txt);
+    txt.onchange = () => { const v = txt.value.trim(); if (v) edit({ text: v }, tx("annot.textUndo", { id: a.id })); else renderProps(true); };
+    annField(g, tx("annot.text"), tx("annot.textHint"), txt);
     const pts = it.spec.points.filter(p => !Spec.isAux(p)).map(p => [p.id, p.id]);
     // a leader that pointed at the old anchor moves with it
-    annField(g, "ผูกกับจุด", "", annSelect(pts, a.at.point, v => edit({ at: { point: v }, ...(a.leader && a.leader === a.at.point ? { leader: v } : {}) }, `${a.id}: ผูกกับ ${v}`)));
+    annField(g, tx("annot.attachTo"), "", annSelect(pts, a.at.point, v => edit({ at: { point: v }, ...(a.leader && a.leader === a.at.point ? { leader: v } : {}) }, tx("annot.attachUndo", { id: a.id, v }))));
     const ld = a.leader === null || a.leader === undefined ? "\u0000none" : a.leader;
-    annField(g, "เส้นชี้ (leader)", "", annSelect([["\u0000none", "ไม่มี"], ...pts.map(([id]) => [id, id === a.at.point ? `${id} (จุดที่ผูก)` : id])], ld,
-          v => edit({ leader: v === "\u0000none" ? null : v }, `${a.id}: เส้นชี้`)));
-    annField(g, "dx", "m จากจุด (ฝั่งขวา · Left สะท้อนเอง)", annNumber(a.at.dx, 0.1, v => edit({ at: { dx: v } }, `${a.id}: dx`)));
-    annField(g, "dy", "m (ลากข้อความบนรูปได้)", annNumber(a.at.dy, 0.1, v => edit({ at: { dy: v } }, `${a.id}: dy`)));
+    annField(g, tx("annot.leader"), "", annSelect([["\u0000none", tx("annot.none")], ...pts.map(([id]) => [id, id === a.at.point ? tx("annot.attachedPoint", { id }) : id])], ld,
+          v => edit({ leader: v === "\u0000none" ? null : v }, tx("annot.leaderUndo", { id: a.id }))));
+    annField(g, "dx", tx("annot.dxHint"), annNumber(a.at.dx, 0.1, v => edit({ at: { dx: v } }, `${a.id}: dx`)));
+    annField(g, "dy", tx("annot.dyHint"), annNumber(a.at.dy, 0.1, v => edit({ at: { dy: v } }, `${a.id}: dy`)));
   }
-  div("btns", null, g).append(btn("ลบ", () => deleteAnnots([{ type: "dann", item: it.id, id: a.id }]), false, "ลบ annotation นี้ (Delete) — Ctrl+Z ย้อนได้"));
+  div("btns", null, g).append(btn(tx("sc.delete"), () => deleteAnnots([{ type: "dann", item: it.id, id: a.id }]), false, tx("annot.deleteTip")));
   annHidden(g);
-  div("hint", "เก็บใน .cs (เฉพาะเว็บ ไม่มีผลกับ Civil 3D) · ต้อง Save (.cs) ●", g);
+  div("hint", tx("annot.inCs"), g);
 }
 // a project-level (cross-item) dimension: same options, stored in the project file
 function propsProjAnnot(box, s){
   const f = projAnnFind(s.id);
   if (!f) return;
   const a = f.ann, P = Display.projPoints(a, projLook);
-  const edit = (patch, label) => { projEdit(doc => Logic.updateAnnotation(doc, a.id, patch), label || `แก้ ${a.id}`); renderProps(true); };
+  const edit = (patch, label) => { projEdit(doc => Logic.updateAnnotation(doc, a.id, patch), label || tx("annot.editUndo", { id: a.id })); renderProps(true); };
   const name = ref => `${itemById(ref.item) ? itemLabel(itemById(ref.item)) : ref.item}:${ref.point}`;
   const g = group(box, "Display");
-  kv(g, [["ชนิด", `Dimension ${ANN_KIND_TH[a.kind]} ข้ามตัว`], ["จุด", `${name(a.a)} – ${name(a.b)}`],
-         ["ค่าตอนนี้", P ? Display.projDimText(a, P.A, P.B) : "— (ตัวใดตัวหนึ่งไม่อยู่ / จุดไม่เกิดตอนนี้: ซ่อน)"]]);
+  kv(g, [[tx("annot.kind"), tx("annot.crossKind", { v1: ANN_KIND_TH[a.kind] })], [tx("annot.points"), `${name(a.a)} – ${name(a.b)}`],
+         [tx("annot.value"), P ? Display.projDimText(a, P.A, P.B) : tx("annot.crossOffHidden")]]);
   annDimRows(g, a, edit);
-  div("btns", null, g).append(btn("ลบ", () => deleteAnnots([{ type: "pann", id: a.id }]), false, "ลบ annotation นี้ (Delete) — Ctrl+Z ย้อนได้"));
+  div("btns", null, g).append(btn(tx("sc.delete"), () => deleteAnnots([{ type: "pann", id: a.id }]), false, tx("annot.deleteTip")));
   annHidden(g);
-  div("hint", "เก็บในไฟล์ project (จุดอยู่คนละ subassembly) · ต้อง Save project · ลบตัว / จุดที่ผูก = ลบด้วย", g);
+  div("hint", tx("annot.inProject"), g);
 }
 // double-click an annotation = its options in Properties
 svg.addEventListener("dblclick", e => { const k = e.target.dataset && e.target.dataset.kind; if ((k === "dann" || k === "pann") && typeof Dock !== "undefined") Dock.show("props"); });

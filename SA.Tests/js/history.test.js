@@ -6,7 +6,7 @@ const { makeHistory } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   // history.js ส่วนล่างผูกกับหน้าเว็บ: ใช้เฉพาะ makeHistory (ตัดก่อนส่วน "เอกสารของหน้าเว็บ")
   const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/history.js"), "utf8").split("// ---------------- เอกสารของหน้าเว็บ")[0];
-  const ctx = vm.createContext({ console });
+  const ctx = vm.createContext({ console, t: require("../../SA.Server/wwwroot/js/i18n.js").t });   // round 14: the default label comes from t()
   vm.runInContext(src + "\nthis.makeHistory = makeHistory;", ctx);
   return ctx;
 })() : globalThis.SA_LIB;
@@ -42,7 +42,7 @@ test("ไม่เปลี่ยน = ไม่เก็บ และชื่�
   const { doc, h } = setup();
   h.act("คลิกเฉยๆ"); eq(false, h.track(), "ไม่เปลี่ยน");
   doc.v = 1; h.track();
-  eq("แก้ไข", h.step(false), "ชื่อ default");
+  eq("Edit", h.step(false), "ชื่อ default (t(\"history.edit\"), EN)");
 });
 test("ค่าที่ไม่นับ (cache) เปลี่ยน = ไม่เกิดก้อน undo", () => {
   const { doc, h } = setup();

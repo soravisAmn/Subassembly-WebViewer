@@ -141,7 +141,8 @@ public static class SaStudio
 
         // round 11: Host / Origin on every request + X-SA-Token on /api/* (serves index.html with the token)
         // round 12: + the edition meta, so the page knows before its first paint what to hide
-        var token = SA.Security.ApiGuard.UseSaApiGuard(app, EditionMeta(info));
+        // round 14: + the language meta (machine setting uiLang, read per request)
+        var token = SA.Security.ApiGuard.UseSaApiGuard(app, () => EditionMeta(info) + "\r\n" + LangMeta(SA.Build.MachineSettings.Load(info.MachineDir).UiLang));
         if (info.Features.Mcp)
         {
             SA.Mcp.McpSetup.UseSaMcpGuard(app);
@@ -182,6 +183,9 @@ public static class SaStudio
     // <meta name="sa-edition" content="{json}"> for index.html (read by js/edition.js before anything is drawn)
     public static string EditionMeta(StudioInfo i) =>
         $"<meta name=\"sa-edition\" content=\"{System.Net.WebUtility.HtmlEncode(JsonSerializer.Serialize(EditionJson(i)))}\">";
+
+    // <meta name="sa-lang" content="en|th"> for index.html (read by js/i18n.js before anything is drawn)
+    public static string LangMeta(string lang) => $"<meta name=\"sa-lang\" content=\"{SA.Build.MachineSettings.LangOrNull(lang) ?? "en"}\">";
 
     static void MapInfo(WebApplication app, Studio s)
     {
@@ -245,7 +249,7 @@ public static class SaStudio
             var folder = p.ProjectDir;
             var file = FileUtil.AssemblyFileName(name);
             var path = file == null ? null : Path.Combine(folder, file);
-            if (path == null || !File.Exists(path)) return Results.NotFound(new { message = $"ไม่พบไฟล์ {name}" });
+            if (path == null || !File.Exists(path)) return Results.NotFound(new { message = $"file {name} not found" });
             return Results.Text(ReadShared(path), "application/json");
         });
 
@@ -256,7 +260,7 @@ public static class SaStudio
             if (p.ReadOnly) return SA.Projects.ProjectHttp.ReadOnly();
             var folder = p.ProjectDir;
             var file = FileUtil.AssemblyFileName(req.Name);
-            if (file == null) return Results.BadRequest(new { message = "ชื่อไฟล์ไม่ถูกต้อง" });
+            if (file == null) return Results.BadRequest(new { message = "wrong file name" });
             try
             {
                 FileUtil.WriteText(Path.Combine(folder, file), JsonSerializer.Serialize(req.Content, new JsonSerializerOptions { WriteIndented = true }));
@@ -264,7 +268,7 @@ public static class SaStudio
             }
             catch (Exception e)
             {
-                return Results.BadRequest(new { message = $"บันทึก {file} ไม่ได้: {e.Message}" });
+                return Results.BadRequest(new { message = $"{file} cannot be saved: {e.Message}" });
             }
         });
     }
@@ -289,11 +293,11 @@ public static class SaStudio
                 name = Path.GetFileName(req.File);
                 var path = p.Resolve(req.File, ".cs");
                 if (path == null || !File.Exists(path))
-                    return Results.Ok(new { ok = false, stage = "file", message = $"ไม่พบไฟล์ {req.File} ในโฟลเดอร์ {folder}" });
+                    return Results.Ok(new { ok = false, stage = "file", message = $"file {req.File} not found in folder {folder}" });
                 source = ReadShared(path);
             }
             else
-                return Results.Ok(new { ok = false, stage = "file", message = "ยังไม่ได้เลือกไฟล์ .cs" });
+                return Results.Ok(new { ok = false, stage = "file", message = "no .cs file selected" });
 
             // 2) คอมไพล์
             var compiled = compiler.Compile(source, name);
@@ -304,7 +308,7 @@ public static class SaStudio
                 return Results.Ok(new
                 {
                     ok = false, stage = "class", file = name, diagnostics = compiled.Diagnostics,
-                    message = "ไม่พบ class ที่เป็น subassembly (ต้องเป็น public class ที่มีเมธอด public void Draw() ไม่มีพารามิเตอร์)"
+                    message = "no subassembly class found (it must be a public class with a method public void Draw() with no parameters)"
                 });
 
             var type = compiled.Classes.FirstOrDefault(t => t.FullName == req.ClassName) ?? compiled.Classes[0];
@@ -334,8 +338,8 @@ public static class SaStudio
             if (p == null) return SA.Projects.ProjectHttp.Lost();
             var folder = p.ProjectDir;
             var path = p.Resolve(file, ".cs");
-            if (path == null) return Results.Ok(new { ok = false, message = $"ชื่อไฟล์ไม่ถูกต้อง: {file}" });
-            if (!File.Exists(path)) return Results.Ok(new { ok = false, message = $"ไม่พบไฟล์ {file} ในโฟลเดอร์ {folder}" });
+            if (path == null) return Results.Ok(new { ok = false, message = $"wrong file name: {file}" });
+            if (!File.Exists(path)) return Results.Ok(new { ok = false, message = $"file {file} not found in folder {folder}" });
             return Results.Ok(new { ok = true, file, source = ReadShared(path), mtime = Mtime(path) });
         });
 
@@ -346,15 +350,15 @@ public static class SaStudio
             if (p == null) return SA.Projects.ProjectHttp.Lost();
             if (p.ReadOnly) return SA.Projects.ProjectHttp.ReadOnly();
             var path = p.Resolve(req.File, ".cs");
-            if (path == null) return Results.Ok(new { ok = false, message = $"ชื่อไฟล์ไม่ถูกต้อง: {req.File}" });
-            if (req.Source == null) return Results.Ok(new { ok = false, message = "ไม่มีเนื้อหาให้บันทึก" });
+            if (path == null) return Results.Ok(new { ok = false, message = $"wrong file name: {req.File}" });
+            if (req.Source == null) return Results.Ok(new { ok = false, message = "nothing to save" });
 
             if (File.Exists(path) && !req.Force && !string.IsNullOrEmpty(req.BaseMtime) && Mtime(path) != req.BaseMtime)
             {
                 var disk = ReadShared(path);
                 if (disk != req.Source)
                     return Results.Ok(new { ok = false, conflict = true, mtime = Mtime(path), source = disk,
-                                            message = $"{Path.GetFileName(path)} ถูกแก้จากโปรแกรมอื่นหลังเปิดในเว็บ" });
+                                            message = $"{Path.GetFileName(path)} was changed by another program after it was opened in the web app" });
             }
 
             try
@@ -364,7 +368,7 @@ public static class SaStudio
             }
             catch (Exception e)
             {
-                return Results.Ok(new { ok = false, message = $"บันทึก {Path.GetFileName(path)} ไม่ได้: {e.Message}" });
+                return Results.Ok(new { ok = false, message = $"{Path.GetFileName(path)} cannot be saved: {e.Message}" });
             }
         });
 
@@ -377,8 +381,8 @@ public static class SaStudio
             var name = (req.Name ?? "").Trim();
             if (name.Length > 0 && !name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) name += ".cs";
             var path = FolderFile(p.ProjectDir, name);
-            if (path == null) return Results.Ok(new { ok = false, message = $"ตั้งชื่อไฟล์แบบนี้ไม่ได้: {req.Name}" });
-            if (File.Exists(path)) return Results.Ok(new { ok = false, message = $"มีไฟล์ชื่อ {Path.GetFileName(path)} อยู่แล้ว" });
+            if (path == null) return Results.Ok(new { ok = false, message = $"a file cannot have this name: {req.Name}" });
+            if (File.Exists(path)) return Results.Ok(new { ok = false, message = $"a file named {Path.GetFileName(path)} already exists" });
             try
             {
                 FileUtil.WriteText(path, SubassemblyTemplate.Create(Path.GetFileNameWithoutExtension(path)));
@@ -386,7 +390,7 @@ public static class SaStudio
             }
             catch (Exception e)
             {
-                return Results.Ok(new { ok = false, message = $"สร้างไฟล์ไม่ได้: {e.Message}" });
+                return Results.Ok(new { ok = false, message = $"the file cannot be created: {e.Message}" });
             }
         });
     }
@@ -409,7 +413,7 @@ public static class SaStudio
                 {
                     var src = ReadShared(path);
                     var block = CodeGenerator.FindBlock(src);
-                    if (block == null) return Results.Ok(new { ok = false, message = $"{Path.GetFileName(path)} ยังไม่มีช่วง SA-DRAWING (ไฟล์ที่เขียนเอง — Milestone 4)" });
+                    if (block == null) return Results.Ok(new { ok = false, message = $"{Path.GetFileName(path)} has no SA-DRAWING block yet (hand-written file: Milestone 4)" });
                     return Results.Ok(new { ok = true, source = CodeGenerator.ReplaceBlock(src, block, CodeGenerator.GenerateBlock(spec, raw, block.Indent)) });
                 }
                 var name = req.FileName ?? spec.ClassName + ".cs";
@@ -417,7 +421,7 @@ public static class SaStudio
             }
             catch (Exception e) when (e is FormatException or JsonException)
             {
-                return Results.Ok(new { ok = false, message = "สร้างโค้ดไม่ได้: " + e.Message });
+                return Results.Ok(new { ok = false, message = "the code cannot be generated: " + e.Message });
             }
         });
 
@@ -427,7 +431,7 @@ public static class SaStudio
             var p = Proj(h);
             if (p == null) return SA.Projects.ProjectHttp.Lost();
             var path = p.Resolve(file, ".cs");
-            if (path == null || !File.Exists(path)) return Results.Ok(new { ok = false, message = $"ไม่พบไฟล์ {file}" });
+            if (path == null || !File.Exists(path)) return Results.Ok(new { ok = false, message = $"file {file} not found" });
             var block = CodeGenerator.FindBlock(ReadShared(path));
             if (block?.SpecJson == null) return Results.Ok(new { ok = true, spec = (JsonElement?)null, edited = false });
             try
@@ -437,7 +441,7 @@ public static class SaStudio
             }
             catch (JsonException e)
             {
-                return Results.Ok(new { ok = false, message = $"อ่าน sa-spec ใน {file} ไม่ได้: {e.Message}" });
+                return Results.Ok(new { ok = false, message = $"sa-spec in {file} cannot be read: {e.Message}" });
             }
         });
 
@@ -449,7 +453,7 @@ public static class SaStudio
             if (p == null) return SA.Projects.ProjectHttp.Lost();
             if (p.ReadOnly) return SA.Projects.ProjectHttp.ReadOnly();
             var path = p.Resolve(req.File, ".cs");
-            if (path == null) return Results.Ok(new { ok = false, message = $"ตั้งชื่อไฟล์แบบนี้ไม่ได้: {req.File}" });
+            if (path == null) return Results.Ok(new { ok = false, message = $"a file cannot have this name: {req.File}" });
             var name = Path.GetFileName(path);
             try
             {
@@ -470,7 +474,7 @@ public static class SaStudio
                     {
                         // Build dialog: namespace / class renamed (Logic API setClassName) -> rename them outside SA-DRAWING too
                         if (!req.Force && !CodeGenerator.BlockMatchesSpec(block))
-                            return Results.Ok(new { ok = false, edited = true, message = $"ช่วง SA-DRAWING ใน {name} ถูกแก้ด้วยมือ (ไม่ตรงกับ sa-spec)" });
+                            return Results.Ok(new { ok = false, edited = true, message = $"the SA-DRAWING block in {name} was edited by hand (it does not match sa-spec)" });
                         var old = DrawingSpec.Parse(block.SpecJson);
                         string Ns(DrawingSpec d) => string.IsNullOrWhiteSpace(d.Namespace) ? "TestSubassembly" : d.Namespace!;
                         var renamed = CodeGenerator.RenameClass(src, Ns(old), old.ClassName, Ns(spec), spec.ClassName);
@@ -478,21 +482,21 @@ public static class SaStudio
                         text = CodeGenerator.ReplaceBlock(renamed, b2, CodeGenerator.GenerateBlock(spec, raw, b2.Indent));
                         var missing = CodeGenerator.MissingCalls(text, spec);
                         if (missing.Count > 0)
-                            return Results.Ok(new { ok = false, message = $"เปลี่ยนชื่อใน {name} ไม่ครบ (ไม่พบ {string.Join(", ", missing)}) — แก้ชื่อในโค้ดเอง" });
+                            return Results.Ok(new { ok = false, message = $"the rename in {name} is incomplete ({string.Join(", ", missing)} not found): rename it in the code yourself" });
                     }
                     else if (block == null)
                     {
                         if (!req.Overwrite)
-                            return Results.Ok(new { ok = false, exists = true, message = $"มีไฟล์ชื่อ {name} อยู่แล้ว และไม่ใช่ไฟล์ที่สร้างจากเว็บ" });
+                            return Results.Ok(new { ok = false, exists = true, message = $"a file named {name} already exists and was not made by the web app" });
                         text = CodeGenerator.GenerateFile(spec, raw, name);
                     }
                     else
                     {
                         if (!req.Force && !CodeGenerator.BlockMatchesSpec(block))
-                            return Results.Ok(new { ok = false, edited = true, message = $"ช่วง SA-DRAWING ใน {name} ถูกแก้ด้วยมือ (ไม่ตรงกับ sa-spec)" });
+                            return Results.Ok(new { ok = false, edited = true, message = $"the SA-DRAWING block in {name} was edited by hand (it does not match sa-spec)" });
                         var miss = CodeGenerator.MissingCalls(src, spec);
                         if (miss.Count > 0)
-                            return Results.Ok(new { ok = false, message = $"{name} ไม่มีบรรทัด {string.Join(", ", miss)} ที่เรียกส่วนที่วาด — การแทรกบรรทัดให้เองมาใน Milestone 4" });
+                            return Results.Ok(new { ok = false, message = $"{name} has no line {string.Join(", ", miss)} that calls the drawing: inserting it by itself comes in Milestone 4" });
                         text = CodeGenerator.ReplaceBlock(src, block, CodeGenerator.GenerateBlock(spec, raw, block.Indent));
                     }
                 }
@@ -501,11 +505,11 @@ public static class SaStudio
             }
             catch (Exception e) when (e is FormatException or JsonException)
             {
-                return Results.Ok(new { ok = false, message = "สร้างโค้ดไม่ได้: " + e.Message });
+                return Results.Ok(new { ok = false, message = "the code cannot be generated: " + e.Message });
             }
             catch (IOException e)
             {
-                return Results.Ok(new { ok = false, message = $"บันทึก {name} ไม่ได้: {e.Message}" });
+                return Results.Ok(new { ok = false, message = $"{name} cannot be saved: {e.Message}" });
             }
         });
     }

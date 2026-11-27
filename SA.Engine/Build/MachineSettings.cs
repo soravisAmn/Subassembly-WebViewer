@@ -20,6 +20,10 @@ public class MachineSettings
     public string? ClaudePath { get; set; }
     // Round 13: the desktop app showed its first-run setup check (ไฟล์ › Setup check… shows it any time)
     public bool SetupSeen { get; set; }
+    // Round 14: language of the page, "en" (default) | "th" (docs/i18n.md). Anything else reads as "en".
+    string _uiLang = "en";
+    public string UiLang { get => _uiLang; set => _uiLang = LangOrNull(value) ?? "en"; }
+    public static string? LangOrNull(string? v) => v is "en" or "th" ? v : null;
 
     public const int MaxRecent = 10;
 
@@ -67,9 +71,9 @@ public class MachineSettings
     // A Copy-to folder must be an absolute path to a folder that exists (it is not created for the user)
     public static string? CopyToError(string? folder)
     {
-        if (string.IsNullOrWhiteSpace(folder)) return "ยังไม่ได้ใส่โฟลเดอร์";
-        if (!Path.IsPathFullyQualified(folder)) return "ต้องเป็น path เต็ม เช่น D:\\C3D_Custom\\SA";
-        if (!Directory.Exists(folder)) return $"ไม่พบโฟลเดอร์ {folder}";
+        if (string.IsNullOrWhiteSpace(folder)) return "no folder entered";
+        if (!Path.IsPathFullyQualified(folder)) return "it must be a full path, e.g. D:\\C3D_Custom\\SA";
+        if (!Directory.Exists(folder)) return $"folder {folder} not found";
         return null;
     }
 }

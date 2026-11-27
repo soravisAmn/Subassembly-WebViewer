@@ -67,7 +67,7 @@ const Scen = (() => {
       work.params[it.id] = { ...base.params[it.id], ...(oi.params || {}) };
     }
     const names = oItems.map(x => x.name || x.file || x.sourceName || x.fileName || "?");
-    return { scenario: capture(old.name || "กรณี", work, base), matched, names };
+    return { scenario: capture(old.name || t("sc.case"), work, base), matched, names };
   }
   // a name that is not taken yet
   function freeName(list, name){
@@ -111,10 +111,10 @@ function askPending(){
   const s = activeScenario();
   if (!s || !scenarioPending()) return Promise.resolve("discard");
   return new Promise(resolve => {
-    openDialog(`กรณี "${s.name}" มีค่าที่แก้ค้าง`, b => {
-      div("hint", "ค่าที่แก้ระหว่างใช้กรณีนี้ (ผิวดิน / parameter / โหมด) ยังไม่ได้เก็บลงในกรณีนี้ — ค่าของโปรเจกต์ไม่เปลี่ยน", b);
+    openDialog(t("sc.pendingTitle", { name: s.name }), b => {
+      div("hint", t("sc.pendingHint"), b);
       const done = v => { dlg.onCancel = null; closeDialog(); resolve(v); };
-      div("btns", null, b).append(btn("อัปเดตกรณีนี้", () => done("update")), btn("ทิ้ง", () => done("discard")), btn("ยกเลิก", () => done(null)));
+      div("btns", null, b).append(btn(t("sc.updateThis"), () => done("update")), btn(t("sc.discard"), () => done("discard")), btn(t("common.cancel"), () => done(null)));
       dlg.onCancel = () => resolve(null);
     });
   });
@@ -128,14 +128,14 @@ async function useScenario(name){
   const base = scenarioBase();
   if (!name){
     applyWork(base); resetScenarioState(); persist(); renderScenarios();
-    setStatus("ok", "Default: ค่าของโปรเจกต์");
+    setStatus("ok", t("sc.default"));
     return;
   }
   const s = projScenarios().find(x => x.name === name); if (!s) return;
   if (!WS().scenarioBase) WS().scenarioBase = base;
   WS().scenarioActive = name;
   applyWork(Scen.apply(s, base));
-  setStatus("ok", `ใช้กรณี "${name}" (ส่วนที่วาดไม่เปลี่ยน)`);
+  setStatus("ok", t("sc.use", { name }));
 }
 function updateScenario(){
   const s = activeScenario(); if (!s) return;
@@ -146,23 +146,23 @@ function updateScenario(){
 }
 // "+ บันทึกกรณีนี้": a new scenario from the values in use now (it becomes the active one)
 function addScenario(){
-  const name = prompt("ตั้งชื่อกรณีนี้", Scen.freeName(projScenarios(), "กรณี " + (projScenarios().length + 1)));
+  const name = prompt(t("sc.namePrompt"), Scen.freeName(projScenarios(), t("sc.newName", { v1: projScenarios().length + 1 })));
   if (!name) return;
-  if (projScenarios().some(s => s.name === name)){ alert(`มีกรณีชื่อ ${name} แล้ว`); return; }
+  if (projScenarios().some(s => s.name === name)){ alert(t("sc.nameTaken", { n: name })); return; }
   const base = scenarioBase();
   projScenarios().push(Scen.capture(name, currentWork(), base));
   WS().scenarioBase = base; WS().scenarioActive = name;
   persist(); renderAll(); renderScenarios(); renderLogic();
 }
 function renameScenario(s){
-  const n = prompt("ชื่อใหม่", s.name);
+  const n = prompt(t("sc.rename"), s.name);
   if (!n || n === s.name) return;
-  if (projScenarios().some(x => x.name === n)){ alert(`มีกรณีชื่อ ${n} แล้ว`); return; }
+  if (projScenarios().some(x => x.name === n)){ alert(t("sc.nameTaken", { n })); return; }
   if (WS().scenarioActive === s.name) WS().scenarioActive = n;
   s.name = n; persist(); renderAll(); renderScenarios(); renderLogic();
 }
 async function deleteScenario(s){
-  if (!confirm(`ลบกรณี "${s.name}"?`)) return;
+  if (!confirm(t("sc.deleteAsk", { name: s.name }))) return;
   if (WS().scenarioActive === s.name){
     const base = scenarioBase();
     applyWork(base); resetScenarioState();
@@ -186,23 +186,23 @@ function renderScenarios(){
     box.appendChild(r);
     return n;
   };
-  const d = row("Default", "ค่าของโปรเจกต์", !act, () => useScenario(null));
-  d.title = "ค่าในไฟล์โปรเจกต์ (ผิวดิน / parameter / โหมด ที่ Save project)";
+  const d = row("Default", t("sc.projectValues"), !act, () => useScenario(null));
+  d.title = t("sc.projectValuesTip");
   for (const s of projScenarios()){
     const on = s.name === act;
     const brs = li && ((li.spec.logic || {}).branches || []).length ? scenarioBranches(s, li) : null;
     const lp = li ? scenarioLoops(s, li) : null;
-    const mode = { layout: "Layout", notarget: "ไม่มี target" }[s.mode] || "";
+    const mode = { layout: "Layout", notarget: t("sc.noTarget") }[s.mode] || "";
     const info = [mode, s.params ? Object.values(s.params).map(p => Object.entries(p).map(([k, v]) => `${k}=${v}`).join(" ")).join(" · ") : ""]
-      .concat(brs ? ["กิ่ง: " + ([...brs].map(id => Spec.branchLabel(li.spec, id)).join(", ") || "—")] : [])
+      .concat(brs ? [t("sc.branches", { v1: [...brs].map(id => Spec.branchLabel(li.spec, id)).join(", ") || "—" })] : [])
       .concat(lp ? [Object.entries(lp).map(([id, n]) => `${id} ×${n}`).join(", ")] : []).filter(Boolean).join(" · ");
     const btns = [];
-    if (on){ const u = btn("อัปเดต", updateScenario, !pend, "เก็บค่าที่แก้ (ผิวดิน / parameter / โหมด) ลงในกรณีนี้"); btns.push(u); }
-    btns.push(btn("✎", () => renameScenario(s), false, "เปลี่ยนชื่อ"), btn("⇩", () => exportScenarios([s]), false, `Export ${s.name}.scenario.json`), btn("×", () => deleteScenario(s), false, "ลบ"));
+    if (on){ const u = btn(t("sc.update"), updateScenario, !pend, t("sc.updateTip")); btns.push(u); }
+    btns.push(btn("✎", () => renameScenario(s), false, t("sc.renameBtn")), btn("⇩", () => exportScenarios([s]), false, `Export ${s.name}.scenario.json`), btn("×", () => deleteScenario(s), false, t("sc.delete")));
     const n = row(esc(s.name) + (on && pend ? " *" : ""), esc(info), on, () => useScenario(s.name), btns);
-    n.title = "ใช้กรณีนี้ (เปลี่ยนแค่ผิวดิน / ค่า parameter / โหมด — ส่วนที่วาดไม่เปลี่ยน)" + (on && pend ? "\n* = มีค่าที่แก้ค้าง กด อัปเดต เพื่อเก็บ" : "");
+    n.title = t("sc.useTip") + (on && pend ? t("sc.pendingNote") : "");
   }
-  if (!projScenarios().length) div("empty", "ยังไม่มีกรณี — ตั้งผิวดิน / parameter แล้วกด + บันทึกกรณีนี้", box);
+  if (!projScenarios().length) div("empty", t("sc.empty"), box);
   if (typeof updateRibbon === "function") updateRibbon();
 }
 $("b-save").onclick = addScenario;
@@ -219,18 +219,18 @@ function exportScenarios(list){
 $("f-import").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   f.text().then(t => {
-    let data; try{ data = JSON.parse(t); }catch{ alert("ไฟล์ไม่ใช่ JSON ของ scenarios"); return; }
+    let data; try{ data = JSON.parse(t); }catch{ alert(t("sc.notJson")); return; }
     const arr = Array.isArray(data) ? data : [data];
     const base = scenarioBase(), items = allItems().map(it => ({ id: it.id, file: it.file }));
     let n = 0;
     for (const x of arr){
       if (!x || typeof x !== "object") continue;
       const s = Scen.isNew(x) ? JSON.parse(JSON.stringify(x)) : Scen.fromOld(x, items, base).scenario;
-      s.name = Scen.freeName(projScenarios(), s.name || "กรณี");
+      s.name = Scen.freeName(projScenarios(), s.name || t("sc.case"));
       projScenarios().push(s); n++;
     }
     persist(); renderAll(); renderScenarios(); renderLogic();
-    setStatus("ok", `นำเข้า ${n} กรณี`);
+    setStatus("ok", t("sc.imported", { n }));
   });
   e.target.value = "";
 };
@@ -246,11 +246,11 @@ function maybeImportOldScenarios(){
   const mark = () => store.set("sav2.scenariosImported", done.concat([path]));
   const base = scenarioBase(), items = allItems().map(it => ({ id: it.id, file: it.file }));
   const conv = old.map(o => ({ o, ...Scen.fromOld(o, items, base) }));
-  openDialog("นำเข้า scenario เก่า", b => {
-    div("hint", `เบราว์เซอร์นี้มี scenario ที่บันทึกไว้แบบเดิม ${old.length} กรณี (ทุกโปรเจกต์รวมกัน) — ติ๊กกรณีที่เป็นของโปรเจกต์ ${esc(projBaseName())} เพื่อเก็บเข้าไฟล์โปรเจกต์ (เก็บแค่ผิวดิน / ค่า parameter ที่ต่าง / โหมด — ไม่เอาส่วนที่วาด)`, b);
+  openDialog(t("sc.oldTitle"), b => {
+    div("hint", t("sc.oldHint", { n: old.length, v2: esc(projBaseName()) }), b);
     const checks = [];
     for (const c of conv){
-      const r = div("mig-row", `<div><b>${esc(c.o.name || "กรณี")}</b><br><small>${esc(c.names.join(", ") || "ไม่มี subassembly")} · ตรงกับโปรเจกต์นี้ ${c.matched} ตัว</small></div>`, b);
+      const r = div("mig-row", t("sc.oldRow", { v1: esc(c.o.name || t("sc.case")), v2: esc(c.names.join(", ") || t("sc.noItems")), matched: c.matched }), b);
       const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = c.matched > 0;
       r.appendChild(cb); checks.push(cb);
     }
@@ -260,11 +260,11 @@ function maybeImportOldScenarios(){
         let n = 0;
         conv.forEach((c, i) => { if (!checks[i].checked) return; const s = c.scenario; s.name = Scen.freeName(projScenarios(), s.name); projScenarios().push(s); n++; });
         persist(); renderAll(); renderScenarios(); renderLogic();
-        if (n) setStatus("ok", `นำเข้า ${n} กรณีเข้าโปรเจกต์ (กด Save project เพื่อเก็บลงไฟล์)`);
+        if (n) setStatus("ok", t("sc.oldImported", { n }));
       }
       closeDialog();
     };
-    div("btns", null, b).append(btn("นำเข้าที่เลือก", () => finish(true)), btn("ข้าม (ไม่ถามอีก)", () => finish(false)));
+    div("btns", null, b).append(btn(t("sc.importSelected"), () => finish(true)), btn(t("sc.skip"), () => finish(false)));
     dlg.onCancel = () => mark();
   });
 }

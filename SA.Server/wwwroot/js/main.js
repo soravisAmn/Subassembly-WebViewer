@@ -75,7 +75,7 @@ document.addEventListener("keydown", e => {
   // Rotate ระหว่างระบุมุม: C = หมุนสำเนา · R = Reference (ตัวเลือกใน banner แบบ AutoCAD)
   if (cmd.name === "rotate" && cmd.stage === "dest" && !mod && !e.altKey && (k === "c" || k === "r")){ e.preventDefault(); rotOption(k); return; }
   // Esc ตอนมีจุดที่จับไว้ (Tracking) = ล้างจุดเหล่านั้นก่อน (กดอีกครั้ง = ยกเลิกแบบเดิม)
-  if (e.key === "Escape" && trk.list.length){ trackClear(); flashBanner("Tracking: ล้างจุดที่จับไว้แล้ว"); refreshSnap(); render(); return; }
+  if (e.key === "Escape" && trk.list.length){ trackClear(); flashBanner(tx("main.trackingAcquiredPointsCleared")); refreshSnap(); render(); return; }
   if (cmd.name && e.key === "Escape"){ endCmd(); return; }
   if (is("help.keys")){ e.preventDefault(); kc.run(); return; }
   // Tab: มี snap ให้เลือกหลายตัว = วนเลือก (แบบ AutoCAD) ไม่งั้น = พิมพ์ค่า · พิมพ์ตัวเลข = เปิดช่องพิมพ์ค่าเลย
@@ -97,7 +97,7 @@ document.addEventListener("keydown", e => {
   // Arc: T = 3 จุด · E = เริ่ม-ปลาย-รัศมี (สลับระหว่างวาดได้ แบบตัวเลือกใน banner ของ AutoCAD)
   else if (editing && draw.tool === "arc" && (k === "t" || k === "e")) setArcMode(k === "t" ? "3p" : "ser");
   // C ระหว่างวาด Polygon อิสระ = ปิดรูป (แบบ Close ของ AutoCAD) · นอกนั้น C = Copy
-  else if (k === "c" && editing && draw.tool === "polygon" && draw.chain.length){ if (draw.chain.length >= 3) closePolygon(); else flashBanner("Polygon ต้องมีอย่างน้อย 3 จุดก่อนปิดรูป (C)"); }
+  else if (k === "c" && editing && draw.tool === "polygon" && draw.chain.length){ if (draw.chain.length >= 3) closePolygon(); else flashBanner(tx("main.aPolygonNeedsAt")); }
   // single keys: P L S I O (draw, Edit only), M C R, X B (Edit only, not during Move / Copy / Rotate), A, F, Z, Delete
   else if (kc && Commands.keyAllowed(kc, { editing, cmdRunning: !!cmd.name })) (kc.keyRun || kc.run)();
 });
@@ -112,7 +112,7 @@ renderBar(); renderScenarios(); renderEditorBar();
 // round 8: requests wait until this tab has its project (Proj.opening); renderAll may already ask the server
 Proj.start().then(() => {
   History.reset();          // Undo เริ่มจากสภาพตอนเปิดหน้า / โปรเจกต์ที่เปิดตอนเริ่ม (ไม่ข้ามการรีเฟรช)
-  if (!allItems().length) setStatus("ok", "workspace ว่าง");
+  if (!allItems().length) setStatus("ok", tx("ws.empty"));
 });
 renderAll();
 new ResizeObserver(() => render()).observe(main);

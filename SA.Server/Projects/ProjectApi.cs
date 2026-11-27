@@ -34,8 +34,8 @@ public static class ProjectHttp
 
     public static string? HandleOf(HttpContext h) => h.Request.Headers[Header].FirstOrDefault();
 
-    public static IResult Lost() => Results.Json(new { ok = false, projectLost = true, message = "เซิร์ฟเวอร์ไม่รู้จักโปรเจกต์ของแท็บนี้แล้ว (เพิ่งรีสตาร์ต?) — เปิดโปรเจกต์ใหม่อีกครั้ง" }, statusCode: 409);
-    public static IResult ReadOnly() => Results.Json(new { ok = false, readOnly = true, message = "โปรเจกต์นี้เปิดอยู่ในแท็บอื่น — แท็บนี้อ่านอย่างเดียว" }, statusCode: 409);
+    public static IResult Lost() => Results.Json(new { ok = false, projectLost = true, message = "the server no longer knows the project of this tab (just restarted?): open the project again" }, statusCode: 409);
+    public static IResult ReadOnly() => Results.Json(new { ok = false, readOnly = true, message = "this project is open in another tab: this tab is read-only" }, statusCode: 409);
     static IResult Fail(string message) => Results.Ok(new { ok = false, message });
 
     static readonly string[] ListExts = { ".assembly.json", ".style.json", ".cs", ".png", ".zip" };
@@ -56,7 +56,7 @@ public static class ProjectHttp
                 .Select(d => new { name = Path.GetFileName(d), path = d, kind = Directory.Exists(d) ? "recent" : "missing" });
             return new { ok = true, path = (string?)null, parent = (string?)null, start = startFolder, entries = drives.Concat(recent).ToList() };
         }
-        if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path)) return new { ok = false, message = $"ไม่พบโฟลเดอร์ {path}" };
+        if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path)) return new { ok = false, message = $"folder {path} not found" };
         var dir = new DirectoryInfo(Path.GetFullPath(path));
         try
         {
@@ -72,14 +72,14 @@ public static class ProjectHttp
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
-            return new { ok = false, message = $"อ่านโฟลเดอร์ {path} ไม่ได้: {e.Message}" };
+            return new { ok = false, message = $"folder {path} cannot be read: {e.Message}" };
         }
     }
 
     static object Opened(ProjectContext ctx, ProjectOpenResult r) => new
     {
         ok = true, handle = ctx.Handle, readOnly = ctx.ReadOnly,
-        warning = ctx.ReadOnly ? "โปรเจกต์นี้เปิดอยู่ในแท็บอื่น — เปิดแบบอ่านอย่างเดียว (บันทึกไม่ได้)" : null,
+        warning = ctx.ReadOnly ? "this project is open in another tab: opened read-only (cannot be saved)" : null,
         path = ctx.ProjectFile, dir = ctx.ProjectDir, name = ctx.Name,
         content = r.Content, fromVersion = r.FromVersion, changed = r.Changed, questions = r.Questions, missing = r.Missing,
     };
@@ -87,12 +87,12 @@ public static class ProjectHttp
     // Opens a project file for a tab (also used by tests)
     public static object Open(ProjectRegistry reg, string machineDir, OpenReq req)
     {
-        if (!IsProjectPath(req.Path)) return new { ok = false, message = "ต้องเป็น path เต็มของไฟล์ *.assembly.json" };
+        if (!IsProjectPath(req.Path)) return new { ok = false, message = "it must be a full path of a *.assembly.json file" };
         var path = Path.GetFullPath(req.Path!);
-        if (!File.Exists(path)) return new { ok = false, missingProject = true, message = $"ไม่พบไฟล์ {path}" };
+        if (!File.Exists(path)) return new { ok = false, missingProject = true, message = $"file {path} not found" };
         ProjectOpenResult r;
         try { r = ProjectFile.Open(FileUtil.ReadShared(path), Path.GetDirectoryName(path)!); }
-        catch (Exception e) when (e is JsonException or FormatException) { return new { ok = false, message = $"อ่าน {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
+        catch (Exception e) when (e is JsonException or FormatException) { return new { ok = false, message = $"{Path.GetFileName(path)} cannot be read: {e.Message}" }; }
         var ctx = reg.Open(path, req.Tab, ProjectFile.Referenced(r.Content, Path.GetDirectoryName(path)!));
         MachineSettings.Update(machineDir, s => s.AddRecent(path));
         return Opened(ctx, r);
@@ -101,11 +101,11 @@ public static class ProjectHttp
     public static object New(ProjectRegistry reg, string machineDir, NewProjectReq req)
     {
         if (string.IsNullOrWhiteSpace(req.Parent) || !Path.IsPathFullyQualified(req.Parent) || !Directory.Exists(req.Parent))
-            return new { ok = false, message = $"ไม่พบโฟลเดอร์ {req.Parent}" };
-        if (!ValidName(req.Name)) return new { ok = false, message = $"ตั้งชื่อโปรเจกต์แบบนี้ไม่ได้: {req.Name}" };
+            return new { ok = false, message = $"folder {req.Parent} not found" };
+        if (!ValidName(req.Name)) return new { ok = false, message = $"a project cannot have this name: {req.Name}" };
         var dir = Path.Combine(Path.GetFullPath(req.Parent), req.Name!);
         var path = Path.Combine(dir, req.Name + ProjectFile.Ext);
-        if (File.Exists(path)) return new { ok = false, message = $"มีโปรเจกต์ {path} อยู่แล้ว" };
+        if (File.Exists(path)) return new { ok = false, message = $"project {path} already exists" };
         var content = new JsonObject
         {
             ["version"] = ProjectFile.Version,
@@ -117,13 +117,13 @@ public static class ProjectHttp
             Directory.CreateDirectory(dir);
             FileUtil.WriteText(path, ProjectFile.Serialize(content));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"สร้างโปรเจกต์ไม่ได้: {e.Message}" }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"the project cannot be created: {e.Message}" }; }
         return Open(reg, machineDir, new OpenReq(path, req.Tab));
     }
 
     public static object Save(ProjectRegistry reg, string machineDir, ProjectContext ctx, SaveProjectReq req)
     {
-        if (req.Content == null) return new { ok = false, message = "ไม่มีเนื้อหาให้บันทึก" };
+        if (req.Content == null) return new { ok = false, message = "nothing to save" };
         var err = ProjectFile.Validate(req.Content);
         if (err != null) return new { ok = false, message = err };
         var path = ctx.ProjectFile;
@@ -131,22 +131,22 @@ public static class ProjectHttp
         var oldChat = ctx.ProjectFile != null ? ProjectFile.ChatPath(req.Content, ctx.ProjectDir, ctx.Name) : null;
         if (!string.IsNullOrWhiteSpace(req.Path))
         {
-            if (!IsProjectPath(req.Path)) return new { ok = false, message = "ต้องเป็น path เต็มของไฟล์ *.assembly.json" };
+            if (!IsProjectPath(req.Path)) return new { ok = false, message = "it must be a full path of a *.assembly.json file" };
             var newPath = Path.GetFullPath(req.Path);
             var newDir = Path.GetDirectoryName(newPath)!;
-            if (!Directory.Exists(Path.GetDirectoryName(newDir))) return new { ok = false, message = $"ไม่พบโฟลเดอร์ {Path.GetDirectoryName(newDir)}" };
+            if (!Directory.Exists(Path.GetDirectoryName(newDir))) return new { ok = false, message = $"folder {Path.GetDirectoryName(newDir)} not found" };
             var bad = ProjectFile.Rebase(req.Content, ctx.ProjectDir, newDir);
-            if (bad.Count > 0) return new { ok = false, message = $"อ้างไฟล์จากโฟลเดอร์ใหม่แบบ relative ไม่ได้ (คนละไดรฟ์): {string.Join(", ", bad)}" };
-            if (!reg.Move(ctx, newPath)) return new { ok = false, message = $"{Path.GetFileName(newPath)} เปิดอยู่ในแท็บอื่น" };
+            if (bad.Count > 0) return new { ok = false, message = $"files cannot be referenced relative to the new folder (another drive): {string.Join(", ", bad)}" };
+            if (!reg.Move(ctx, newPath)) return new { ok = false, message = $"{Path.GetFileName(newPath)} is open in another tab" };
             path = newPath;
         }
-        if (path == null) return new { ok = false, needPath = true, message = "ยังไม่มีไฟล์โปรเจกต์ — ใช้ Save as" };
+        if (path == null) return new { ok = false, needPath = true, message = "no project file yet: use Save as" };
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             FileUtil.WriteText(path, ProjectFile.Serialize(req.Content));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"บันทึก {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"{Path.GetFileName(path)} cannot be saved: {e.Message}" }; }
         if (oldChat != null && File.Exists(oldChat) && ProjectFile.ChatPath(req.Content, ctx.ProjectDir, ctx.Name) is var newChat
             && !string.Equals(oldChat, newChat, StringComparison.OrdinalIgnoreCase) && !File.Exists(newChat))
         {
@@ -162,11 +162,11 @@ public static class ProjectHttp
     {
         if (string.IsNullOrWhiteSpace(req.Path) || !Path.IsPathFullyQualified(req.Path)
             || !(req.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || req.Path.EndsWith(ProjectFile.StyleExt, StringComparison.OrdinalIgnoreCase)))
-            return new { ok = false, message = "ต้องเป็น path เต็มของไฟล์ .cs หรือ .style.json" };
+            return new { ok = false, message = "it must be a full path of a .cs or .style.json file" };
         var full = Path.GetFullPath(req.Path);
-        if (!File.Exists(full)) return new { ok = false, message = $"ไม่พบไฟล์ {full}" };
+        if (!File.Exists(full)) return new { ok = false, message = $"file {full} not found" };
         var rel = ProjectPaths.ToRelative(ctx.ProjectDir, full, req.Sep == "/" ? '/' : '\\');
-        if (rel == null) return new { ok = false, message = "ไฟล์อยู่คนละไดรฟ์กับโปรเจกต์ — copy ไฟล์มาไว้ในโฟลเดอร์โปรเจกต์ก่อน" };
+        if (rel == null) return new { ok = false, message = "the file is on another drive than the project: copy it into the project folder first" };
         ctx.Referenced.Add(full);
         return new { ok = true, file = rel, outside = !ProjectPaths.IsInside(ctx.ProjectDir, full) };
     }
@@ -175,39 +175,39 @@ public static class ProjectHttp
     public static object StyleRead(ProjectContext ctx, string? file)
     {
         var path = ctx.Resolve(file, ProjectFile.StyleExt);
-        if (path == null) return new { ok = false, message = $"ชื่อไฟล์ style ไม่ถูกต้อง (ต้องเป็น *.style.json): {file}" };
-        if (!File.Exists(path)) return new { ok = false, notFound = true, message = $"ไม่พบไฟล์ {file}" };
+        if (path == null) return new { ok = false, message = $"wrong style file name (it must be *.style.json): {file}" };
+        if (!File.Exists(path)) return new { ok = false, notFound = true, message = $"file {file} not found" };
         try { return new { ok = true, file, text = FileUtil.ReadShared(path) }; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"อ่าน {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"{Path.GetFileName(path)} cannot be read: {e.Message}" }; }
     }
 
     // POST /api/style/save   {file, text}: only *.style.json, only valid JSON objects, same path rules as reading
     public static object StyleSave(ProjectContext ctx, StyleSaveReq req)
     {
-        if (ctx.ReadOnly) return new { ok = false, readOnly = true, message = "โปรเจกต์นี้เปิดอยู่ในแท็บอื่น — แท็บนี้บันทึก style ไม่ได้" };
-        if (ctx.ProjectFile == null) return new { ok = false, message = "Save project ก่อน — ไฟล์ style อยู่คู่กับไฟล์โปรเจกต์" };
+        if (ctx.ReadOnly) return new { ok = false, readOnly = true, message = "This project is open in another tab, so this tab cannot save the style" };
+        if (ctx.ProjectFile == null) return new { ok = false, message = "Save the project first: the style file sits next to the project file" };
         var path = ctx.Resolve(req.File, ProjectFile.StyleExt);
-        if (path == null) return new { ok = false, message = $"ตั้งชื่อไฟล์ style แบบนี้ไม่ได้ (ต้องเป็น *.style.json): {req.File}" };
-        if (string.IsNullOrWhiteSpace(req.Text)) return new { ok = false, message = "ไม่มีเนื้อหาให้บันทึก" };
-        if (req.Text.Length > 1_000_000) return new { ok = false, message = "ไฟล์ style ใหญ่เกินไป" };
+        if (path == null) return new { ok = false, message = $"a style file cannot have this name (it must be *.style.json): {req.File}" };
+        if (string.IsNullOrWhiteSpace(req.Text)) return new { ok = false, message = "nothing to save" };
+        if (req.Text.Length > 1_000_000) return new { ok = false, message = "the style file is too large" };
         try
         {
             using var doc = JsonDocument.Parse(req.Text);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object) return new { ok = false, message = "ไฟล์ style ต้องเป็น JSON object" };
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return new { ok = false, message = "the style file must be a JSON object" };
         }
-        catch (JsonException e) { return new { ok = false, message = $"ไฟล์ style ไม่ใช่ JSON: {e.Message}" }; }
+        catch (JsonException e) { return new { ok = false, message = $"the style file is not JSON: {e.Message}" }; }
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             FileUtil.WriteText(path, req.Text.ReplaceLineEndings("\r\n"));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"บันทึก {Path.GetFileName(path)} ไม่ได้: {e.Message}" }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new { ok = false, message = $"{Path.GetFileName(path)} cannot be saved: {e.Message}" }; }
         return new { ok = true, file = req.File };
     }
 
     static object SettingsView(MachineSettings s, string startFolder) => new
     {
-        s.CopyTo, s.CopyToOn, s.C3dInstall, s.ReopenLast, s.StartFolder, s.Recent,
+        s.CopyTo, s.CopyToOn, s.C3dInstall, s.ReopenLast, s.StartFolder, s.Recent, s.UiLang,
         recentInfo = s.Recent.Select(r => new { path = r, name = Path.GetFileName(r)[..^ProjectFile.Ext.Length], exists = File.Exists(r) }),
         startEffective = string.IsNullOrWhiteSpace(s.StartFolder) ? startFolder : s.StartFolder,
     };
@@ -222,7 +222,7 @@ public static class ProjectHttp
         {
             var ctx = reg.Get(HandleOf(h));
             if (ctx == null) return Lost();
-            if (ctx.Legacy) return Fail("ยังไม่ได้เปิดโปรเจกต์ (ใช้ Open / New project)");
+            if (ctx.Legacy) return Fail("no project open yet (use Open / New project)");
             if (ctx.ReadOnly) return ReadOnly();
             return Results.Ok(Save(reg, machine.Dir, ctx, req));
         });
@@ -237,7 +237,7 @@ public static class ProjectHttp
         {
             var ctx = reg.Get(HandleOf(h));
             if (ctx == null) return Lost();
-            if (ctx.Legacy) return Fail("ยังไม่ได้เปิดโปรเจกต์");
+            if (ctx.Legacy) return Fail("no project open yet");
             return Results.Ok(ProjectPack.Pack(ctx, req));
         });
         app.MapPost("/api/project/close", (HttpContext h, ProjectRegistry reg) => { reg.Close(HandleOf(h)); return Results.Ok(new { ok = true }); });
@@ -274,14 +274,15 @@ public static class ProjectHttp
             var err = copyOn ? MachineSettings.CopyToError(copyTo) : null;
             if (err != null) return Fail("Copy to: " + err);
             var c3d = body.ContainsKey("c3dInstall") ? Str("c3dInstall") : cur.C3dInstall;
-            if (c3d != null && !Directory.Exists(c3d)) return Fail($"ไม่พบโฟลเดอร์ Civil 3D {c3d}");
+            if (c3d != null && !Directory.Exists(c3d)) return Fail($"Civil 3D folder {c3d} not found");
             var start = body.ContainsKey("startFolder") ? Str("startFolder") : cur.StartFolder;
-            if (start != null && !Directory.Exists(start)) return Fail($"ไม่พบโฟลเดอร์ {start}");
+            if (start != null && !Directory.Exists(start)) return Fail($"folder {start} not found");
             var s = MachineSettings.Update(machine.Dir, s =>
             {
                 s.CopyTo = copyTo; s.CopyToOn = copyOn; s.C3dInstall = c3d; s.StartFolder = start;
                 if (Bool("reopenLast") is { } r) s.ReopenLast = r;
                 if (Bool("clearRecent") == true) s.Recent.Clear();
+                if (MachineSettings.LangOrNull(Str("uiLang")) is { } lang) s.UiLang = lang;   // round 14: an unknown value is ignored
             });
             return Results.Ok(new { ok = true, settings = SettingsView(s, startFolder) });
         });

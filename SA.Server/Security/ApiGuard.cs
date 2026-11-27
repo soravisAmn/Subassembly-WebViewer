@@ -33,7 +33,8 @@ public static class ApiGuard
 
     // Call before UseDefaultFiles / UseStaticFiles. Returns the token (tests read it here).
     // extraHead (round 12): more <head> markup served right after the token meta (the edition meta, SA.Server/SaStudio.cs).
-    public static ApiToken UseSaApiGuard(this WebApplication app, string? extraHead = null)
+    //   Round 14: built for every request (the language meta follows the machine setting without a restart).
+    public static ApiToken UseSaApiGuard(this WebApplication app, Func<string>? extraHead = null)
     {
         var token = new ApiToken();
         var web = app.Environment.WebRootFileProvider;
@@ -66,7 +67,7 @@ public static class ApiGuard
                     if (extraHead != null)
                     {
                         var meta = string.Format(Meta, token.Value);
-                        html = html.Insert(html.IndexOf(meta, StringComparison.Ordinal) + meta.Length, "\r\n" + extraHead);
+                        html = html.Insert(html.IndexOf(meta, StringComparison.Ordinal) + meta.Length, "\r\n" + extraHead());
                     }
                     ctx.Response.ContentType = "text/html; charset=utf-8";
                     ctx.Response.Headers.CacheControl = "no-store";

@@ -134,22 +134,22 @@ public partial class BuildEngine
     {
         var r = new BuildResult();
         var proj = ProjectPath(req.Project);
-        if (proj == null || !File.Exists(proj)) { r.Issues.Add(new("error", null, $"ไม่พบไฟล์ project {req.Project}")); return r; }
+        if (proj == null || !File.Exists(proj)) { r.Issues.Add(new("error", null, $"project file {req.Project} not found")); return r; }
         r.Project = Path.GetFileName(proj);
         r.DllName = string.IsNullOrWhiteSpace(req.DllName) ? DefaultDllName(proj) : req.DllName.Trim();
-        if (!ValidDllName(r.DllName)) r.Issues.Add(new("error", null, $"ชื่อ DLL '{r.DllName}' ใช้ไม่ได้ (ใช้ได้เฉพาะ A-Z a-z 0-9 _ - .)"));
+        if (!ValidDllName(r.DllName)) r.Issues.Add(new("error", null, $"DLL name '{r.DllName}' cannot be used (only A-Z a-z 0-9 _ - .)"));
 
         List<string> files;
         try { files = ProjectFiles(FileUtil.ReadShared(proj)); }
-        catch (JsonException e) { r.Issues.Add(new("error", r.Project, $"อ่าน project ไม่ได้: {e.Message}")); return r; }
+        catch (JsonException e) { r.Issues.Add(new("error", r.Project, $"the project cannot be read: {e.Message}")); return r; }
         if (req.Files != null) files = files.Where(f => req.Files.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
-        if (files.Count == 0) r.Issues.Add(new("error", r.Project, "ไม่มีไฟล์ .cs ให้ build"));
+        if (files.Count == 0) r.Issues.Add(new("error", r.Project, "no .cs file to build"));
 
         var empty = new List<string>();
         foreach (var f in files)
         {
             var path = SafeFile(f);
-            if (path == null || !File.Exists(path)) { r.Issues.Add(new("error", f, $"ไม่พบไฟล์ {f}")); continue; }
+            if (path == null || !File.Exists(path)) { r.Issues.Add(new("error", f, $"file {f} not found")); continue; }
             r.Files.Add(f);
             var cls = ClassReader.Read(FileUtil.ReadShared(path), Path.GetFileName(path));
             if (cls.Count == 0) empty.Add(Path.GetFileName(path));
@@ -165,7 +165,7 @@ public partial class BuildEngine
         var r = Plan(req);
         if (!r.Ok) return r;
         var years = (req.Years ?? Array.Empty<int>()).Distinct().ToList();
-        if (years.Count == 0) { r.Ok = false; r.Issues.Add(new("error", null, "ยังไม่ได้เลือก Civil 3D version")); return r; }
+        if (years.Count == 0) { r.Ok = false; r.Issues.Add(new("error", null, "no Civil 3D version chosen")); return r; }
 
         var installs = Installs();
         var proj = ProjectPath(req.Project)!;
@@ -175,7 +175,7 @@ public partial class BuildEngine
             var check = Check(new CheckRequest(req.Project, r.DllName, years.ToArray(), req.Files, req.Scenarios));
             foreach (var year in years)
             {
-                var c3d = installs.FirstOrDefault(i => i.Year == year) ?? new C3DInstall(year, null, C3DVersions.FallbackTfm(year), false, false, "ไม่ได้ติดตั้ง");
+                var c3d = installs.FirstOrDefault(i => i.Year == year) ?? new C3DInstall(year, null, C3DVersions.FallbackTfm(year), false, false, "not installed");
                 r.Builds.Add(BuildYear(r, c3d, proj, files, req, CopyDirFor(year, years), check));
             }
         }
@@ -192,15 +192,15 @@ public partial class BuildEngine
         var y = new BuildYearResult { Year = c3d.Year, OutDir = outDir, Tfm = c3d.Tfm };
         if (!c3d.CanBuild) { y.Status = "skipped"; y.Message = c3d.Reason; return y; }
 
-        string Locked(string what) => $"ปิด Civil 3D ก่อน: {dllName}.dll {what}ถูกโปรแกรมอื่นใช้อยู่";
+        string Locked(string what) => $"close Civil 3D first: {dllName}.dll {what}is in use by another program";
         if (IsLocked(dll)) { y.Status = "locked"; y.Message = Locked(""); return y; }
-        if (copyDir != null && IsLocked(Path.Combine(copyDir, dllName + ".dll"))) { y.Status = "locked"; y.Message = Locked($"ใน {copyDir} "); return y; }
+        if (copyDir != null && IsLocked(Path.Combine(copyDir, dllName + ".dll"))) { y.Status = "locked"; y.Message = Locked($"in {copyDir} "); return y; }
 
         y.SameName = History.SameNameElsewhere(dllName, c3d.Year, TargetDirs(outDir));
         if (y.SameName.Count > 0 && !req.AllowSameName)
         {
             y.Status = "same-name";
-            y.Message = $"มี {dllName}.dll อยู่แล้วในโฟลเดอร์อื่น";
+            y.Message = $"{dllName}.dll already exists in another folder";
             return y;
         }
 
@@ -227,7 +227,7 @@ public partial class BuildEngine
             {
                 y.Status = "failed";
                 y.Errors = ErrorSummary(output);
-                y.Message = code == -1 ? "build ใช้เวลานานเกินไป (หยุดแล้ว)" : $"build ไม่ผ่าน: {y.Errors.Count} error";
+                y.Message = code == -1 ? "the build took too long (stopped)" : $"build failed: {y.Errors.Count} errors";
             }
             y.Ms = sw.Elapsed.TotalMilliseconds;
             WriteReport(y, plan, c3d, cat, check);
@@ -265,14 +265,14 @@ public partial class BuildEngine
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                y.CopyError = $"คัดลอกไป {copyDir} ไม่ได้: {e.Message}";
+                y.CopyError = $"could not copy to {copyDir}: {e.Message}";
             }
         }
         manifest.Save(BuildPaths.Manifest(outDir));
 
         y.Status = "ok";
         y.Dll = dll;
-        y.Message = "build สำเร็จ";
+        y.Message = "build succeeded";
         y.Ms = sw.Elapsed.TotalMilliseconds;
         WriteReport(y, plan, c3d, cat, check);
         return y;
@@ -331,7 +331,7 @@ public partial class BuildEngine
                 var prms = new List<AtcParam>();
                 byte[]? png = null;
                 if (type == null)
-                    warnings.Add(new("warning", name, $"อ่าน parameter ของ {c.FullName} จากตัวจำลองไม่ได้ (ตัวจำลองคอมไพล์ไฟล์นี้ไม่ผ่าน) — .atc ไม่มีรายการ parameter"));
+                    warnings.Add(new("warning", name, $"the parameters of {c.FullName} cannot be read from the simulator (the simulator could not compile this file): the .atc has no parameter list"));
                 else
                 {
                     var run = _runner.Run(type, null, new WorldInput { LayoutMode = true });
@@ -347,7 +347,7 @@ public partial class BuildEngine
                     }
                     if (run.Exception == null) png = IconRenderer.Render(run);
                 }
-                if (png == null) warnings.Add(new("warning", name, $"วาดรูปของ {c.FullName} ไม่ได้ — ใช้รูปทั่วไปแทน"));
+                if (png == null) warnings.Add(new("warning", name, $"the picture of {c.FullName} cannot be drawn: a generic picture is used instead"));
                 icons[icon] = png ?? IconRenderer.Generic();
                 tools.Add(new AtcTool(c.FullName, c.Name, icon, prms));
                 fileOf[c.FullName] = name;

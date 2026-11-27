@@ -13,7 +13,7 @@
 <header id="top">
   <div class="titlerow">
     <div class="menu">
-      <button id="m-file" class="appbtn" aria-haspopup="true" title="เมนูไฟล์: โปรเจกต์, Import .cs, Build, Scenarios, ตั้งค่า">ไฟล์</button>
+      <button id="m-file" class="appbtn" aria-haspopup="true" data-i18n="page.file" data-i18n-title="page.fileTip">File</button>
       <div class="dropdown" id="dd-file" hidden></div>
     </div>
     <div class="qa" id="qa" aria-label="Quick Access"></div>
@@ -37,7 +37,7 @@
 <div id="pal-src" hidden>
 <div class="pal" data-pal="tree"><div id="tree" class="tree" tabindex="0"></div></div>
 <div class="pal" data-pal="scenarios">
-  <div class="pal-bar"><span class="spacer"></span><button id="b-save" title="เก็บผิวดิน / ค่า parameter / โหมด ตอนนี้เป็นกรณีใหม่ในโปรเจกต์ (ส่วนที่วาดไม่ถูกเก็บ)">+ บันทึกกรณีนี้</button></div>
+  <div class="pal-bar"><span class="spacer"></span><button id="b-save" data-i18n="page.scSave" data-i18n-title="page.scSaveTip">+ Save this scenario</button></div>
   <div class="pal-body"><div id="sc-list" class="sc-list"></div></div>
 </div>
 <div class="pal" data-pal="style">
@@ -54,31 +54,31 @@
     <span class="name" id="ed-name">—</span>
     <span class="chip" id="ed-state" title=""><span class="dot idle" id="ed-dot"></span><span id="ed-txt">—</span></span>
     <span class="spacer"></span>
-    <button id="ed-save" title="บันทึกตอนนี้ (Ctrl+S) — ปกติบันทึกเองหลังหยุดพิมพ์ 1 วินาที">บันทึก</button>
-    <button id="ed-dl" title="ดาวน์โหลดโค้ดในแถบนี้เป็นไฟล์ .cs">ดาวน์โหลด</button>
+    <button id="ed-save" data-i18n="page.edSave" data-i18n-title="page.edSaveTip">Save</button>
+    <button id="ed-dl" data-i18n="page.edDownload" data-i18n-title="page.edDownloadTip">Download</button>
   </div>
   <div class="ed-conflict" id="ed-conflict">
     <div id="ed-conflict-msg"></div>
     <div class="btns">
-      <button id="ed-keep" class="primary">เก็บฉบับในเว็บ (เขียนทับไฟล์)</button>
-      <button id="ed-take">ใช้ฉบับในไฟล์</button>
+      <button id="ed-keep" class="primary" data-i18n="page.edKeep">Keep the web version (overwrite the file)</button>
+      <button id="ed-take" data-i18n="page.edTake">Use the version in the file</button>
     </div>
   </div>
-  <div id="ed-host"><div class="ed-empty" id="ed-empty">เลือก subassembly ในต้นไม้ (Workspace) หรือ <b>&nbsp;ไฟล์ → Import .cs&nbsp;</b></div></div>
+  <div id="ed-host"><div class="ed-empty" id="ed-empty" data-i18n-html="page.edEmpty">Select a subassembly in the tree (Workspace) or <b>&nbsp;File → Import .cs&nbsp;</b></div></div>
 </div></div>
 <!-- centre: the workspace (not closable, not floatable) -->
 <div class="pal" data-pal="main" id="center">
   <div class="edit-bar" id="edit-bar" hidden>
-    <span>✎ กำลังแก้ <b id="edit-name"></b> — ส่วนอื่นจางลงและแก้ไม่ได้</span>
+    <span data-i18n-html="page.editing">✎ Editing <b id="edit-name"></b>: the rest is dimmed and cannot be edited</span>
   </div>
   <div id="main">
     <svg id="view" aria-label="workspace"></svg>
     <div class="mode-banner" id="banner"></div>
     <div class="problem" id="problem"></div>
     <div class="welcome" id="welcome"><div>
-      <p><b>Workspace ยังว่าง</b></p>
-      <p>กด <b>ไฟล์ → Import .cs</b> (หรือ Home → Import .cs) เพื่อเปิดไฟล์ subassembly (ไฟล์ในโฟลเดอร์ <span class="mono" id="welcome-folder"></span> หรือไฟล์จากที่อื่น)</p>
-      <p>ตัวแรกของ assembly จะเกาะแกนให้เอง ตัวต่อไปลอยอยู่ ลากไปเกาะแกนหรือจุดของตัวอื่น</p>
+      <p><b data-i18n="page.welcomeEmpty">The workspace is empty</b></p>
+      <p data-i18n-html="page.welcomeImport">Press <b>File → Import .cs</b> (or Home → Import .cs) to open a subassembly file (a file in the folder <span class="mono" id="welcome-folder"></span> or from anywhere else)</p>
+      <p data-i18n="page.welcomeAttach">The first one in an assembly attaches to the baseline by itself; the next ones float: drag them onto the baseline or onto a point of another one</p>
     </div></div>
     <div class="legend" id="legend"></div>
     <div class="tip" id="tip"></div>
@@ -96,48 +96,48 @@
 <span class="pal-tab" data-tab="tree">Workspace</span>
 <span class="pal-tab" data-tab="scenarios">Scenarios</span>
 <span class="pal-tab" data-tab="props">Properties</span>
-<span class="pal-tab" data-tab="style" title="Style by code: สี / เส้น / hatch / marker ของแต่ละ code (ไฟล์ .style.json)">Style</span>
+<span class="pal-tab" data-tab="style" data-i18n-title="page.tabStyle" title="Style by code: colour / line / hatch / marker of each code (.style.json file)">Style</span>
 <span class="pal-tab" data-tab="code">Code</span>
 <span class="pal-tab" data-tab="msg">Messages <span class="badge" id="n-msg"></span><span class="badge i" id="n-info"></span></span>
 <span class="pal-tab" data-tab="log">Log <span class="badge" id="n-log"></span></span>
 <span class="pal-tab" data-tab="pts">Points <span class="badge" id="n-pts"></span></span>
-<span class="pal-tab" data-tab="logic" title="เงื่อนไข / กิ่ง ของส่วนที่วาด (ค่าตอนนี้ + scenario ที่ทดสอบแต่ละกิ่ง)">Logic <span class="badge" id="n-logic"></span></span>
+<span class="pal-tab" data-tab="logic" data-i18n-title="page.tabLogic">Logic <span class="badge" id="n-logic"></span></span>
 <span class="pal-tab" data-tab="chat">Chat</span>
-<span class="pal-tab" data-tab="ai" title="ข้อเสนอจาก Claude (รับ / ปฏิเสธ)">AI <span class="badge" id="n-ai"></span></span>
+<span class="pal-tab" data-tab="ai" data-i18n-title="page.tabAi">AI <span class="badge" id="n-ai"></span></span>
 </div>
 
 <!-- 5 · แถบล่าง (แบบแถบสถานะ AutoCAD) -->
 <footer id="bar">
-  <span class="xy mono" id="bar-xy" title="offset จากแกน assembly / ระดับจริง ที่ตำแหน่งเมาส์">—</span>
-  <button class="tg" data-tg="grid" title="แสดงเส้น grid">Grid</button>
+  <span class="xy mono" id="bar-xy" data-i18n-title="bar.xyTip">—</span>
+  <button class="tg" data-tg="grid" data-i18n-title="bar.gridTip">Grid</button>
   <button class="tg" data-tg="snap" id="b-gsnap">Grid snap</button>
-  <button class="tg" data-tg="ortho" title="ล็อกแนวราบ/ดิ่งตอนวาดจุดอิสระ (F8)">Ortho (F8)</button>
-  <span class="slopes" id="slopes" title="slope สำเร็จรูป: คลิก = ล็อกมุมตอนวาด · ดับเบิลคลิก = แก้ค่า"></span>
+  <button class="tg" data-tg="ortho" data-i18n-title="bar.orthoTip">Ortho (F8)</button>
+  <span class="slopes" id="slopes" data-i18n-title="bar.slopesTip"></span>
   <span class="vsep"></span>
   <!-- OSNAP แบบ AutoCAD: ปุ่มเปิด/ปิดทั้งหมด (F3) + ▾ เมนูเลือกชนิด (คลิกขวาที่ปุ่ม OSNAP ก็เปิดเมนูได้) -->
-  <span class="osgrp"><button class="tg" data-tg="osOn" id="b-osnap">OSNAP (F3)</button><button class="tg osarrow" id="b-osmenu" aria-haspopup="true" aria-expanded="false" aria-label="เลือกชนิด object snap">▾</button></span>
+  <span class="osgrp"><button class="tg" data-tg="osOn" id="b-osnap">OSNAP (F3)</button><button class="tg osarrow" id="b-osmenu" aria-haspopup="true" aria-expanded="false" data-i18n-aria="bar.osMenu" aria-label="Choose the object snap types">▾</button></span>
   <span class="spacer"></span>
-  <button class="tg" data-tg="aux" id="b-aux" title="แสดง / ซ่อน Auxiliary (ช่วยสร้าง) ทั้งหมด — ซ่อนแล้ว snap / คลุมเลือกไม่ได้ด้วย">Aux</button>
-  <button class="tg" data-tg="c3d" id="b-c3d" title="ดูแบบ Civil 3D: ซ่อน Auxiliary และสิ่งที่จะไม่ถูกส่งออก — เห็นเฉพาะที่จะออกไปจริง">ดูแบบ Civil 3D</button>
-  <button class="tg" data-tg="codes" title="แสดง point code บนรูป">codes</button>
+  <button class="tg" data-tg="aux" id="b-aux" data-i18n-title="bar.auxTip">Aux</button>
+  <button class="tg" data-tg="c3d" id="b-c3d" data-i18n="bar.c3d" data-i18n-title="bar.c3dTip">Civil 3D view</button>
+  <button class="tg" data-tg="codes" data-i18n-title="bar.codesTip">codes</button>
   <label class="lbl">VE <select id="ve"><option>1</option><option>2</option><option>5</option></select></label>
-  <button class="tg" id="b-fit" title="ดูทั้งหมด (F)">Fit</button>
+  <button class="tg" id="b-fit" data-i18n-title="bar.fitTip">Fit</button>
   <span class="ai-status" id="ai-status"></span>
-  <span class="srv" id="srv" title=""><span class="dot" id="srv-dot"></span><span id="srv-txt">กำลังเชื่อมต่อ…</span></span>
+  <span class="srv" id="srv" title=""><span class="dot" id="srv-dot"></span><span id="srv-txt" data-i18n="bar.connecting">Connecting…</span></span>
 </footer>
 
 <div class="ctx" id="ctx" hidden role="menu"></div>
 <div class="osmenu" id="osmenu" hidden role="menu" aria-label="Object snap"></div>
 <div class="modal" id="modal" hidden><div class="dlg" role="dialog" aria-modal="true">
-  <div class="dlg-h"><span id="dlg-title"></span><span class="spacer"></span><button class="ghost" id="dlg-x" aria-label="ปิด">×</button></div>
+  <div class="dlg-h"><span id="dlg-title"></span><span class="spacer"></span><button class="ghost" id="dlg-x" data-i18n-aria="dlg.close" aria-label="Close">×</button></div>
   <div class="dlg-note" id="dlg-note" hidden></div>
   <div class="dlg-b" id="dlg-body"></div>
 </div></div>
 
 <script src="lib/dockview/dockview-core.min.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/view.js"></script>
 <script src="js/style.js"></script>
-<script src="js/i18n.js"></script>
 <script src="js/edition.js"></script>
 <script src="js/host.js"></script>
 <script src="js/core.js"></script>

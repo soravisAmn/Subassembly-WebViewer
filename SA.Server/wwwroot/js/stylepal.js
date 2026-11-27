@@ -31,7 +31,7 @@ async function loadStyle(){
   if (r && r.ok){
     const p = Style.parse(r.text);
     if (p.ok){ StyleNow.style = p.style; StyleNow.saved = r.text; if (p.warnings.length) setStatus("warn", `${file}: ${p.warnings.slice(0, 3).join(" · ")}`); }
-    else { StyleNow.error = p.error; setStatus("warn", `${file}: ${p.error} — ใช้สีอัตโนมัติ`); }
+    else { StyleNow.error = p.error; setStatus("warn", tx("stylepal.readError", { file, error: p.error })); }
   } else if (r && r.notFound) StyleNow.missing = !!WS().styleFile;   // the default name that does not exist is not "missing"
   else if (r) StyleNow.error = r.message;
   afterStyle();
@@ -44,23 +44,23 @@ function styleChanged(){
 }
 async function saveStyle(){
   if (!StyleNow.style) return;
-  if (Proj.readOnly) return alert("โปรเจกต์นี้เปิดอยู่ในแท็บอื่น — แท็บนี้บันทึก style ไม่ได้");
+  if (Proj.readOnly) return alert(tx("stylepal.readOnly"));
   const file = StyleNow.file || styleFileName();
-  if (!file) return alert("Save project ก่อน — ไฟล์ style อยู่คู่กับไฟล์โปรเจกต์ ({ชื่อโปรเจกต์}.style.json)");
+  if (!file) return alert(tx("stylepal.needProject"));
   const text = Style.serialize(StyleNow.style);
   const r = await fetch("/api/style/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file, text }) })
     .then(x => x.json()).catch(() => ({ ok: false, message: NO_SERVER }));
-  if (!r.ok) return alert(r.message || "บันทึก style ไม่สำเร็จ");
+  if (!r.ok) return alert(r.message || tx("stylepal.saveFailed"));
   WS().styleDraft = null; StyleNow.saved = text; StyleNow.file = file; StyleNow.missing = false;
   const keyNew = WS().styleFile !== file;
   WS().styleFile = file;                               // the project file points at it from now on (Save project writes the key)
   afterStyle(); renderProjName();
-  setStatus("ok", `บันทึก ${file} แล้ว${keyNew ? " — Save project เพื่อเก็บว่าโปรเจกต์ใช้ไฟล์นี้" : ""}`);
+  setStatus("ok", tx("stylepal.saved", { file, v2: keyNew ? tx("stylepal.saveProjectNote") : "" }));
 }
 // "สร้าง style จากสีที่เห็นตอนนี้": every code in the project gets the link colour it shows now (codes already styled keep theirs)
 function styleFromColours(){
   const codes = projectCodes();
-  if (!codes.length) return flashBanner("ยังไม่มี code ในโปรเจกต์");
+  if (!codes.length) return flashBanner(tx("stylepal.noCodes"));
   const st = StyleNow.style ? JSON.parse(JSON.stringify(StyleNow.style)) : Style.empty();
   const add = Style.fromColours(codes, c => hexOf(resolveStyle("link", [c], null, { c3d: false }).color));
   let n = 0;
@@ -73,14 +73,14 @@ function styleFromColours(){
   if (!StyleNow.file) StyleNow.file = styleFileName();
   styleChanged();
   if (typeof Dock !== "undefined" && Dock) Dock.show("style");
-  flashBanner(`เขียนสีของ ${n} code ลง style แล้ว — กด Save style เพื่อบันทึกไฟล์`);
+  flashBanner(tx("stylepal.fromColours", { n }));
 }
 // "Open style file…": point the project at another style file (e.g. a shared template, also outside the folder)
 async function openStyleFile(){
-  if (styleDirty() && !confirm("style ที่แก้ไว้ยังไม่ได้ Save — ทิ้งแล้วเปิดไฟล์อื่น?")) return;
+  if (styleDirty() && !confirm(tx("stylepal.discardAsk"))) return;
   const p = await fileDialog({ title: "Open style file", mode: "open", exts: [".style.json"], start: WS().dir });
   if (!p) return;
-  if (!/\.style\.json$/i.test(p)) return alert("ต้องเป็นไฟล์ *.style.json");
+  if (!/\.style\.json$/i.test(p)) return alert(tx("stylepal.needStyleJson"));
   await useStyleFile(p);
 }
 async function useStyleFile(fullPath){
@@ -90,7 +90,7 @@ async function useStyleFile(fullPath){
   WS().styleFile = x.file; WS().styleDraft = null;
   await loadStyle();
   renderProjName();
-  setStatus("ok", `ใช้ style ${x.file}${x.outside ? " (นอกโฟลเดอร์โปรเจกต์ — Pack จะ copy เข้ามาให้)" : ""} — Save project เพื่อเก็บ`);
+  setStatus("ok", tx("stylepal.using", { file: x.file, v2: x.outside ? tx("missing.outside") : "" }));
   return true;
 }
 
@@ -167,30 +167,30 @@ function projectCodes(){
 
 // ---------------- Style palette ----------------
 const WEIGHTS = [0.13, 0.18, 0.25, 0.30, 0.35, 0.50, 0.70, 1.00, 1.40, 2.00];
-const LT_TH = { solid: "solid (ต่อเนื่อง)", dashed: "dashed (ประ)", center: "center (ศูนย์กลาง)", hidden: "hidden (ซ่อน)" };
-const MK_TH = { square: "สี่เหลี่ยม", circle: "วงกลม", cross: "กากบาท", triangle: "สามเหลี่ยม", none: "ไม่แสดง" };
+const LT_TH = { solid: tx("stylepal.lt.solid"), dashed: tx("stylepal.lt.dashed"), center: tx("stylepal.lt.center"), hidden: tx("stylepal.lt.hidden") };
+const MK_TH = { square: tx("stylepal.mk.square"), circle: tx("stylepal.mk.circle"), cross: tx("stylepal.mk.cross"), triangle: tx("stylepal.mk.triangle"), none: tx("stylepal.mk.none") };
 function renderStylePal(force){
   const box = $("style-pal");
   if (!box || !palShown("style")) return;
   if (!force && box.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
   const file = StyleNow.file || styleFileName(), dirty = styleDirty(), ro = !!Proj.readOnly;
-  $("style-of").innerHTML = file ? `<span class="mono">${esc(ProjectV3.baseName(file))}</span>${dirty ? " *" : ""}` : "(ยังไม่มีไฟล์ style)";
-  $("style-of").title = file || "Save project ก่อน แล้ว Save style จะสร้าง {ชื่อโปรเจกต์}.style.json";
+  $("style-of").innerHTML = file ? `<span class="mono">${esc(ProjectV3.baseName(file))}</span>${dirty ? " *" : ""}` : tx("stylepal.noFile");
+  $("style-of").title = file || tx("stylepal.noFileHint");
   box.innerHTML = "";
   const bar = div("btns", null, box);
   bar.append(btn("Save style", saveStyle, !StyleNow.style || !dirty || ro || !file,
-                 ro ? "แท็บนี้อ่านอย่างเดียว" : !file ? "Save project ก่อน" : "บันทึกไฟล์ style (แยกจาก Save project)"),
-             btn("สร้าง style จากสีที่เห็นตอนนี้", styleFromColours, false, "เขียนสีอัตโนมัติของทุก code ลงไฟล์ style (code ที่ตั้งสีไว้แล้วไม่เปลี่ยน)"),
-             btn("Open style file…", openStyleFile, ro, "ให้โปรเจกต์ใช้ไฟล์ style อื่น (เช่นไฟล์มาตรฐานที่ใช้ร่วมกัน)"));
+                 ro ? tx("stylepal.tabReadOnly") : !file ? tx("stylepal.saveProjectFirst") : tx("stylepal.saveTip")),
+             btn(tx("cmd.style.fromColours"), styleFromColours, false, tx("stylepal.fromColoursTip")),
+             btn("Open style file…", openStyleFile, ro, tx("stylepal.openTip")));
   const note = [];
-  if (state.bar.c3d) note.push("ดูแบบ Civil 3D อยู่: รูปใช้สีกลาง ไม่ใช้ style");
-  else if (state.bar.style === false) note.push("View › Show › Style ปิดอยู่: รูปใช้สีอัตโนมัติ");
-  if (StyleNow.missing) note.push(`หาไฟล์ ${file} ไม่เจอ — ใช้สีอัตโนมัติ`);
+  if (state.bar.c3d) note.push(tx("stylepal.c3dNote"));
+  else if (state.bar.style === false) note.push(tx("stylepal.offNote"));
+  if (StyleNow.missing) note.push(tx("stylepal.missing", { file }));
   if (StyleNow.error) note.push(StyleNow.error);
-  if (!StyleNow.style && !StyleNow.missing) note.push("ยังไม่มี style: ทุก code ใช้สีอัตโนมัติ · แก้ค่าด้านล่างเพื่อเริ่มไฟล์ style");
+  if (!StyleNow.style && !StyleNow.missing) note.push(tx("stylepal.noStyle"));
   for (const t of note) div("hint", esc(t), box);
   const used = projectCodes(), only = Object.keys((StyleNow.style && StyleNow.style.codes) || {}).filter(c => !used.includes(c)).sort();
-  if (!used.length && !only.length){ div("empty", "ยังไม่มี code ในโปรเจกต์", box); return; }
+  if (!used.length && !only.length){ div("empty", tx("stylepal.noCodes"), box); return; }
   const tbl = div("st-list", null, box);
   for (const c of used) styleRow(tbl, c, false);
   for (const c of only) styleRow(tbl, c, true);
@@ -200,9 +200,9 @@ function styleRow(parent, code, onlyInFile){
   const L = resolveStyle("link", [code], null, { c3d: false, useStyle: true }), S = resolveStyle("shape", [code], null, { c3d: false, useStyle: true }),
         P = resolveStyle("point", [code], null, { c3d: false, useStyle: true });
   const row = div("st-row" + (onlyInFile ? " only" : ""), null, parent);
-  const h = div("st-h", `<i class="st-sw" style="background:${esc(L.color)}"></i><b>${esc(code)}</b>${onlyInFile ? " <small>(มีแค่ในไฟล์ style)</small>" : ""}`, row);
+  const h = div("st-h", `<i class="st-sw" style="background:${esc(L.color)}"></i><b>${esc(code)}</b>${onlyInFile ? tx("stylepal.onlyInFile") : ""}`, row);
   if (e.link || e.shape || e.point){
-    const x = btn("×", () => { for (const k of Style.KINDS) delete e[k]; delete StyleNow.style.codes[code]; styleChanged(); }, false, "ลบ style ของ code นี้ (กลับไปสีอัตโนมัติ)");
+    const x = btn("×", () => { for (const k of Style.KINDS) delete e[k]; delete StyleNow.style.codes[code]; styleChanged(); }, false, tx("stylepal.removeCode"));
     x.className = "st-x"; h.appendChild(x);
   }
   const set = (kind, patch) => {
@@ -210,36 +210,36 @@ function styleRow(parent, code, onlyInFile){
     Style.setField(StyleNow.style, code, kind, patch);
     styleChanged();
   };
-  const line = (label, kind) => { const d = div("st-line" + (e[kind] ? " on" : ""), `<span class="st-k" title="${e[kind] ? "ตั้งใน style" : "ค่าอัตโนมัติ / ค่าเริ่มต้น"}">${label}</span>`, row); return d; };
+  const line = (label, kind) => { const d = div("st-line" + (e[kind] ? " on" : ""), `<span class="st-k" title="${e[kind] ? tx("stylepal.setInStyle") : tx("stylepal.autoDefault")}">${label}</span>`, row); return d; };
   const color = (d, val, on, title) => { const i = document.createElement("input"); i.type = "color"; i.value = hexOf(val); i.title = title; i.onchange = () => on(i.value); d.appendChild(i); return i; };
   const select = (d, opts, val, on, title) => {
     const s = document.createElement("select"); s.title = title;
     s.innerHTML = opts.map(([v, t]) => `<option value="${esc(String(v))}">${esc(t)}</option>`).join("");
     s.value = String(val); s.onchange = () => on(s.value); d.appendChild(s); return s;
   };
-  const reset = (d, kind) => { if (e[kind]){ const b = btn("↺", () => set(kind, Object.fromEntries(Style.FIELDS[kind].map(f => [f, null]))), false, `${kind}: กลับไปค่าอัตโนมัติ`); b.className = "st-x"; d.appendChild(b); } };
+  const reset = (d, kind) => { if (e[kind]){ const b = btn("↺", () => set(kind, Object.fromEntries(Style.FIELDS[kind].map(f => [f, null]))), false, tx("stylepal.resetUndo", { kind })); b.className = "st-x"; d.appendChild(b); } };
   // link
   const dl = line("Link", "link");
-  color(dl, L.color, v => set("link", { color: v }), "สีเส้น");
+  color(dl, L.color, v => set("link", { color: v }), tx("stylepal.lineColour"));
   select(dl, Style.LINETYPES.map(t => [t, LT_TH[t]]), L.linetype, v => set("link", { linetype: v }), "Linetype");
-  select(dl, WEIGHTS.map(w => [w.toFixed(2), w.toFixed(2) + " mm"]), (WEIGHTS.find(w => Math.abs(w - L.weight) < 1e-6) ?? 0.25).toFixed(2), v => set("link", { weight: +v }), "Lineweight (ความกว้างบนจอคงที่)");
+  select(dl, WEIGHTS.map(w => [w.toFixed(2), w.toFixed(2) + " mm"]), (WEIGHTS.find(w => Math.abs(w - L.weight) < 1e-6) ?? 0.25).toFixed(2), v => set("link", { weight: +v }), tx("stylepal.lineweight"));
   reset(dl, "link");
   // shape
   const ds = line("Shape", "shape");
-  color(ds, S.fill || css("--l1"), v => set("shape", { fill: v }), "สีพื้น");
-  const al = document.createElement("input"); al.type = "number"; al.min = 0; al.max = 1; al.step = 0.05; al.value = S.alpha; al.title = "ความทึบ 0–1"; al.className = "st-num";
+  color(ds, S.fill || css("--l1"), v => set("shape", { fill: v }), tx("stylepal.fill"));
+  const al = document.createElement("input"); al.type = "number"; al.min = 0; al.max = 1; al.step = 0.05; al.value = S.alpha; al.title = tx("stylepal.opacity"); al.className = "st-num";
   al.onchange = () => { const v = +al.value; if (v >= 0 && v <= 1) set("shape", { alpha: v }); else renderStylePal(true); };
   ds.appendChild(al);
   const hs = select(ds, Object.keys(Style.HATCHES).map(k => [k, Style.HATCHES[k].label]), S.hatch ? S.hatch.pattern : "NONE",
-                    v => set("shape", { hatch: v === "NONE" ? null : { ...(e.shape && typeof e.shape.hatch === "object" ? e.shape.hatch : {}), pattern: v } }), "Hatch (ใกล้เคียงของ AutoCAD)");
-  if (S.hatch) color(ds, S.hatch.color || "#c8b89a", v => set("shape", { hatch: { ...(typeof e.shape.hatch === "object" ? e.shape.hatch : { pattern: S.hatch.pattern }), color: v } }), "สีลาย hatch");
+                    v => set("shape", { hatch: v === "NONE" ? null : { ...(e.shape && typeof e.shape.hatch === "object" ? e.shape.hatch : {}), pattern: v } }), tx("stylepal.hatch"));
+  if (S.hatch) color(ds, S.hatch.color || "#c8b89a", v => set("shape", { hatch: { ...(typeof e.shape.hatch === "object" ? e.shape.hatch : { pattern: S.hatch.pattern }), color: v } }), tx("stylepal.hatchColour"));
   hs.classList.add("st-hatch");
   reset(ds, "shape");
   // point
   const dp = line("Point", "point");
-  color(dp, P.color || "#e6e8eb", v => set("point", { color: v }), "สี marker");
+  color(dp, P.color || "#e6e8eb", v => set("point", { color: v }), tx("stylepal.markerColour"));
   select(dp, Style.MARKERS.map(m => [m, MK_TH[m]]), P.marker, v => set("point", { marker: v }), "Marker");
-  const sz = document.createElement("input"); sz.type = "number"; sz.min = 2; sz.max = 40; sz.step = 1; sz.value = P.size; sz.title = "ขนาด (px บนจอ)"; sz.className = "st-num";
+  const sz = document.createElement("input"); sz.type = "number"; sz.min = 2; sz.max = 40; sz.step = 1; sz.value = P.size; sz.title = tx("stylepal.size"); sz.className = "st-num";
   sz.onchange = () => { const v = +sz.value; if (v > 0 && v <= 40) set("point", { size: v }); else renderStylePal(true); };
   dp.appendChild(sz);
   reset(dp, "point");
@@ -251,45 +251,45 @@ function propsDisplay(box, it, s){
   const kind = DRAWN_KIND[s.type], o = specObj(it, s);
   if (!kind || !o) return;
   const g = group(box, "Display");
-  if (Spec.isAux(o)){ div("hint", "Auxiliary ใช้รูปแบบของเว็บ (เส้นประเทา) — ไม่มี style", g); return; }
-  if (annCantSave(it)){ div("hint", annCantSave(it) + " (ใช้ ByCode)", g); return; }          // js/annot.js
+  if (Spec.isAux(o)){ div("hint", tx("stylepal.auxNote"), g); return; }
+  if (annCantSave(it)){ div("hint", annCantSave(it) + tx("stylepal.useByCode"), g); return; }          // js/annot.js
   const ov = ovrOf(it.spec, o.id), mine = ov && ov[kind];
   const st = resolveStyle(kind, o.codes, ov, { c3d: false, useStyle: true });
-  const src = st.source === "override" ? "ค่าเฉพาะชิ้นนี้" : st.source.startsWith("code:") ? `ByCode (${st.source.slice(5)})` : "ByCode (สีอัตโนมัติ)";
+  const src = st.source === "override" ? tx("stylepal.own") : st.source.startsWith("code:") ? `ByCode (${st.source.slice(5)})` : tx("stylepal.byCodeAuto");
   const edit = (patch, label) => { specEdit(sp => Logic.setOverride(sp, o.id, { [kind]: patch }), it, label || `Display ${o.id}`); renderProps(true); };
   const row = div("row", `<label>Style<small>${esc(src)}</small></label>`, g);
   const mode = document.createElement("select");
-  mode.innerHTML = `<option value="code">ByCode</option><option value="own">กำหนดเอง</option>`;
+  mode.innerHTML = tx("stylepal.modeOptions");
   mode.value = mine ? "own" : "code";
   mode.onchange = () => {
-    if (mode.value === "own") edit(kind === "link" ? { color: hexOf(st.color) } : kind === "shape" ? { fill: hexOf(st.fill || css("--l1")) } : { marker: st.marker }, `${o.id}: Display กำหนดเอง`);
-    else { specEdit(sp => Logic.clearOverride(sp, o.id), it, `${o.id}: กลับไปใช้ ByCode`); renderProps(true); }
+    if (mode.value === "own") edit(kind === "link" ? { color: hexOf(st.color) } : kind === "shape" ? { fill: hexOf(st.fill || css("--l1")) } : { marker: st.marker }, tx("stylepal.ownUndo", { id: o.id }));
+    else { specEdit(sp => Logic.clearOverride(sp, o.id), it, tx("stylepal.byCodeUndo", { id: o.id })); renderProps(true); }
   };
   row.appendChild(mode);
-  if (state.bar.c3d || state.bar.style === false) div("hint", state.bar.c3d ? "ดูแบบ Civil 3D อยู่: รูปไม่ใช้ style" : "View › Show › Style ปิดอยู่: รูปใช้สีอัตโนมัติ", g);
+  if (state.bar.c3d || state.bar.style === false) div("hint", state.bar.c3d ? tx("stylepal.c3dNoStyle") : tx("stylepal.offNote"), g);
   if (!mine) return;
   const field = (label, small, input) => { const r = div("row", `<label>${esc(label)}${small ? `<small>${esc(small)}</small>` : ""}</label>`, g); r.appendChild(input); return input; };
   const colorIn = (val, on) => { const i = document.createElement("input"); i.type = "color"; i.value = hexOf(val); i.onchange = () => on(i.value); return i; };
   const selIn = (opts, val, on) => { const x = document.createElement("select"); x.innerHTML = opts.map(([v, t]) => `<option value="${esc(String(v))}">${esc(t)}</option>`).join(""); x.value = String(val); x.onchange = () => on(x.value); return x; };
   const numIn = (val, min, max, step, on) => { const i = document.createElement("input"); i.type = "number"; i.min = min; i.max = max; i.step = step; i.value = val; i.onchange = () => { const v = +i.value; if (v >= min && v <= max) on(v); else renderProps(true); }; return i; };
   if (kind === "link"){
-    field("สี", "", colorIn(st.color, v => edit({ color: v })));
+    field(tx("stylepal.colour"), "", colorIn(st.color, v => edit({ color: v })));
     field("Linetype", "", selIn(Style.LINETYPES.map(t => [t, LT_TH[t]]), st.linetype, v => edit({ linetype: v })));
-    field("Lineweight", "mm · บนจอกว้างคงที่", selIn(WEIGHTS.map(w => [w.toFixed(2), w.toFixed(2)]), (WEIGHTS.find(w => Math.abs(w - st.weight) < 1e-6) ?? 0.25).toFixed(2), v => edit({ weight: +v })));
+    field("Lineweight", tx("stylepal.mmFixed"), selIn(WEIGHTS.map(w => [w.toFixed(2), w.toFixed(2)]), (WEIGHTS.find(w => Math.abs(w - st.weight) < 1e-6) ?? 0.25).toFixed(2), v => edit({ weight: +v })));
   } else if (kind === "shape"){
-    field("สีพื้น", "", colorIn(st.fill || css("--l1"), v => edit({ fill: v })));
-    field("ความทึบ", "0–1", numIn(st.alpha, 0, 1, 0.05, v => edit({ alpha: v })));
-    field("Hatch", "ใกล้เคียงของ AutoCAD", selIn(Object.keys(Style.HATCHES).map(k => [k, Style.HATCHES[k].label]), st.hatch ? st.hatch.pattern : "NONE", v => edit({ hatch: v === "NONE" ? { pattern: "NONE" } : { pattern: v } })));
+    field(tx("stylepal.fill"), "", colorIn(st.fill || css("--l1"), v => edit({ fill: v })));
+    field(tx("stylepal.opacityShort"), "0–1", numIn(st.alpha, 0, 1, 0.05, v => edit({ alpha: v })));
+    field("Hatch", tx("stylepal.closeToAcad"), selIn(Object.keys(Style.HATCHES).map(k => [k, Style.HATCHES[k].label]), st.hatch ? st.hatch.pattern : "NONE", v => edit({ hatch: v === "NONE" ? { pattern: "NONE" } : { pattern: v } })));
     if (st.hatch){
-      field("สีลาย", "", colorIn(st.hatch.color || "#c8b89a", v => edit({ hatch: { color: v } })));
-      field("Scale ลาย", "", numIn(st.hatch.scale || 1, 0.1, 20, 0.1, v => edit({ hatch: { scale: v } })));
+      field(tx("stylepal.patternColour"), "", colorIn(st.hatch.color || "#c8b89a", v => edit({ hatch: { color: v } })));
+      field(tx("stylepal.patternScale"), "", numIn(st.hatch.scale || 1, 0.1, 20, 0.1, v => edit({ hatch: { scale: v } })));
     }
   } else {
     field("Marker", "", selIn(Style.MARKERS.map(m => [m, MK_TH[m]]), st.marker, v => edit({ marker: v })));
-    field("สี", "", colorIn(st.color || "#e6e8eb", v => edit({ color: v })));
-    field("ขนาด", "px บนจอ", numIn(st.size, 2, 40, 1, v => edit({ size: v })));
+    field(tx("stylepal.colour"), "", colorIn(st.color || "#e6e8eb", v => edit({ color: v })));
+    field(tx("stylepal.sizeShort"), tx("stylepal.pxScreen"), numIn(st.size, 2, 40, 1, v => edit({ size: v })));
   }
-  div("btns", null, g).append(btn("กลับไปใช้ ByCode", () => { specEdit(sp => Logic.clearOverride(sp, o.id), it, `${o.id}: กลับไปใช้ ByCode`); renderProps(true); }, false,
-                                  "ลบค่าเฉพาะชิ้นนี้ ใช้ style ของ code แทน"));
-  div("hint", "เก็บใน .cs (เฉพาะเว็บ ไม่มีผลกับ Civil 3D) · ต้อง Save (.cs) ●", g);
+  div("btns", null, g).append(btn(tx("stylepal.backToByCode"), () => { specEdit(sp => Logic.clearOverride(sp, o.id), it, tx("stylepal.byCodeUndo", { id: o.id })); renderProps(true); }, false,
+                                  tx("stylepal.backTip")));
+  div("hint", tx("annot.inCs"), g);
 }

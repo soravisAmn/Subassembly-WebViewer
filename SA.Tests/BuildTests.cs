@@ -79,7 +79,7 @@ static class BuildTests
             var v = C3DVersions.Detect(new[] { tmp }, new[] { 10 });
             Eq("2025,2026,2027", string.Join(",", v.Select(i => i.Year)), "ปีที่แสดง");
             var y25 = v.Single(i => i.Year == 2025); var y26 = v.Single(i => i.Year == 2026); var y27 = v.Single(i => i.Year == 2027);
-            True(!y25.Installed && !y25.CanBuild && y25.Reason == "ไม่ได้ติดตั้ง", "2025 ไม่ได้ติดตั้ง");
+            True(!y25.Installed && !y25.CanBuild && y25.Reason == "not installed", "2025 ไม่ได้ติดตั้ง");
             Eq("net8.0-windows", y26.Tfm, "2026 fallback");
             True(y26.CanBuild, "2026 build ได้ด้วย SDK 10");
             Eq("net10.0-windows", y27.Tfm, "2027 จาก runtimeconfig");
@@ -129,7 +129,7 @@ static class BuildTests
             Eq("GetLogicalNames,GetInputParameters,GetOutputParameters", string.Join(",", cb.Single().MissingMethods), "เมธอดที่ขาด");
             var issues = ClassReader.Check(ca.Concat(cb).Concat(cc).ToList(), new[] { "empty.cs" });
             string Has(string sev, string text) => issues.Any(i => i.Severity == sev && i.Message.Contains(text)) ? "" : $"ไม่มี {sev}: {text}; ";
-            var miss = Has("error", "N.A ซ้ำ") + Has("warning", "ต่างกันแค่ตัวพิมพ์") + Has("warning", "N.Sub.B ไม่มีเมธอด") + Has("error", "N.A ต้องเป็น public") + Has("error", "ไม่พบ class");
+            var miss = Has("error", "N.A appears twice") + Has("warning", "differ only in upper / lower case") + Has("warning", "N.Sub.B has no public method") + Has("error", "N.A must be a public class") + Has("error", "no subassembly class found");
             True(miss == "", miss + string.Join(" | ", issues.Select(i => i.Message)));
             True(ClassReader.ValidIdentifier("Body_2") && !ClassReader.ValidIdentifier("my-class") && !ClassReader.ValidIdentifier("class") && !ClassReader.ValidIdentifier("1a"), "identifier");
             True(ClassReader.ValidNamespace("A.B") && ClassReader.ValidNamespace("") && !ClassReader.ValidNamespace("A..B"), "namespace");
@@ -201,7 +201,7 @@ static class BuildTests
             True(!p.Ok && p.Issues.Any(i => i.Severity == "error" && i.File == "missing.cs"), "ไฟล์หาย = error");
             var sub = eng.Plan(new BuildRequest("T", "Bad Name", null, Fixtures.Take(2).ToArray()));
             Eq(2, sub.Files.Count, "เลือกบางไฟล์");
-            True(!sub.Ok && sub.Issues.Any(i => i.Message.Contains("ชื่อ DLL")), "ชื่อ DLL ผิด");
+            True(!sub.Ok && sub.Issues.Any(i => i.Message.Contains("DLL name")), "ชื่อ DLL ผิด");
             var ok = eng.Plan(new BuildRequest("T", null, null, Fixtures));
             True(ok.Ok, "ไม่มี error: " + string.Join(" | ", ok.Issues.Select(i => i.Message)));
             var noYear = eng.Build(new BuildRequest("T", null, Array.Empty<int>(), Fixtures));
@@ -275,7 +275,7 @@ static class BuildTests
             var run = r.Issues.FirstOrDefault(i => i.Kind == "run" && i.File == "throws.cs");
             True(run != null && run.Severity == "error" && run.Message.Contains("boom") && run.Scenarios!.Count >= 8, "exception: " + run?.Message);
             var nc = r.Issues.FirstOrDefault(i => i.Kind == "no-code" && i.File == "hand.cs");
-            True(nc != null && nc.Message.Contains("link #1") && nc.Message.Contains("บรรทัด"), "link ไม่มี code: " + string.Join(" | ", r.Issues.Select(i => i.File + " " + i.Kind + ": " + i.Message)) + " classes " + string.Join(",", r.Classes.Select(c => c.File + ":" + c.FullName)) + " files " + string.Join(",", r.Files));
+            True(nc != null && nc.Message.Contains("link #1") && nc.Message.Contains("line "), "link ไม่มี code: " + string.Join(" | ", r.Issues.Select(i => i.File + " " + i.Kind + ": " + i.Message)) + " classes " + string.Join(",", r.Classes.Select(c => c.File + ":" + c.FullName)) + " files " + string.Join(",", r.Files));
             True(r.Issues.Any(i => i.Kind == "code-case" && i.Message.Contains("\"daylight \"") && i.Message.Contains("\"Daylight\"")), "code ต่างแค่ตัวพิมพ์: " + string.Join(" | ", r.Issues.Select(i => i.Message)));
             Eq(0, r.WebFiles.Count, "ไม่มีไฟล์จากเว็บ");
         });
@@ -299,7 +299,7 @@ static class BuildTests
                 True(!r.Ok && r.Issues.Any(i => i.Kind == "locked" && i.Severity == "error"), "ล็อก");
                 True(r.Issues.Any(i => i.Kind == "same-name" && i.Message.Contains(other)), "ชื่อซ้ำ");
                 var pc = r.Issues.FirstOrDefault(i => i.Kind == "params");
-                True(pc != null && pc.Message.Contains("Side ค่าเริ่มต้น 1 → 0") && pc.Message.Contains("MinDrop"), "parameter: " + pc?.Message);
+                True(pc != null && pc.Message.Contains("Side default 1 → 0") && pc.Message.Contains("MinDrop"), "parameter: " + pc?.Message);
                 var y27 = r.Years.Single(y => y.Year == 2027);
                 True(y27.Locked && y27.HasManifest && y27.SameName.Count == 1 && y27.OutDir == outDir, "ข้อมูลปี 2027");
                 True(!r.Issues.Any(i => i.Message.StartsWith("Civil 3D 2026")), "2026 ไม่ได้ติ๊ก");
@@ -436,7 +436,7 @@ static class BuildTests
             var md = ReportWriter.Build(new ReportData("R", "R.assembly.json", null, null, cat, check, plan.Classes, new DateTime(2026, 11, 14, 9, 0, 0), "Source package: R.dll"));
             foreach (var want in new[] { "# Source package: R.dll", "## Classes", "- `TestSubassembly.PavementAssembly` (pavement-assembly.cs)", "## TestSubassembly.Hand",
                                          "| Name | Display name | Type | Default | Unit | Description | Min / Max | Options |", "| `Side` |", "0=Right, 1=Left",
-                                         "ไม่มีคำอธิบาย (ไฟล์เขียนเอง)", "- Links: ", "`Top`", "## Warnings and errors", "link ที่ไม่มี code", "## ขั้นต่อใน Civil 3D", "CONTENTBROWSER", "2026-11-14 09:00" })
+                                         "no description (hand-written file)", "- Links: ", "`Top`", "## Warnings and errors", "links with no code", "## Next steps in Civil 3D", "CONTENTBROWSER", "2026-11-14 09:00" })
                 True(md.Contains(want), "ไม่มี: " + want);
             True(md.Contains("\r\n") && !md.Replace("\r\n", "").Contains('\n'), "CRLF");
         });
@@ -473,7 +473,7 @@ static class BuildTests
             var eng = new BuildEngine(compiler, runner, dir, Path.Combine(dir, "machine"), () => new List<C3DInstall> { new(2027, fake, "net10.0-windows", true, true, null) });
             var y = eng.Build(new BuildRequest("F", null, new[] { 2027 }, null)).Builds.Single();
             True(y.Status == "failed" && y.Errors.Count > 0, $"{y.Status}: {y.Message}");
-            True(y.Report != null && y.Report.Contains("✖ ไม่สำเร็จ") && File.Exists(y.ReportPath!), "report.md");
+            True(y.Report != null && y.Report.Contains("✖ failed") && File.Exists(y.ReportPath!), "report.md");
             True(!File.Exists(Path.Combine(y.OutDir, "F.atc")) && y.Atc == null, "ไม่เขียน .atc เมื่อ build ไม่ผ่าน");
         });
 
@@ -518,7 +518,7 @@ static class BuildTests
             True(File.Exists(Path.Combine(outDir, "T7.dll")), "มี DLL");
             True(File.Exists(Path.Combine(outDir, "T7.atc")) && File.Exists(Path.Combine(outDir, "T7_tools.atc")) && Directory.GetFiles(Path.Combine(outDir, "icons", "T7"), "*.png").Length == 3 && y.Atc == Path.Combine(outDir, "T7.atc"), ".atc + ไอคอน");
             True(File.Exists(Path.Combine(outDir, "build.log")) && File.Exists(Path.Combine(outDir, "obj", "T7.csproj")), "log + csproj");
-            True(File.Exists(Path.Combine(outDir, "report.md")) && y.Report!.Contains("✓ สำเร็จ") && y.Report.Contains("`T7.dll`") && y.Report.Contains(copy), "report.md");
+            True(File.Exists(Path.Combine(outDir, "report.md")) && y.Report!.Contains("✓ succeeded") && y.Report.Contains("`T7.dll`") && y.Report.Contains(copy), "report.md");
             // Copy-to
             Eq(copy, y.CopiedTo, "คัดลอกไป");
             True(new[] { "T7.dll", "T7.atc", "T7_tools.atc" }.All(f => File.Exists(Path.Combine(copy, f))) && Directory.GetFiles(Path.Combine(copy, "icons", "T7"), "*.png").Length == 3, "ไฟล์ใน Copy-to");

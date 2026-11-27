@@ -83,12 +83,12 @@ static class EditionTests
         // ---------- desktop (default: no Edition anywhere) ----------
         using (var d = Host.Start(Array.Empty<string>()))
         {
-            test("desktop (default): /api/info says desktop, all features, version 0.13.0, product; old fields unchanged", () =>
+            test("desktop (default): /api/info says desktop, all features, version 0.14.0, product; old fields unchanged", () =>
             {
                 var i = d.Info();
                 Is(i.GetProperty("edition").GetString() == "desktop", "edition");
                 Is(Feats(i) == "True,True,True", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.13.0", "version " + i.GetProperty("appVersion"));
+                Is(i.GetProperty("appVersion").GetString() == "0.14.0", "version " + i.GetProperty("appVersion"));
                 Is(i.GetProperty("product").GetString() == SaStudio.ProductWeb, "product");
                 foreach (var k in new[] { "buildId", "folder", "project", "readOnly", "projectLost" }) Is(i.TryGetProperty(k, out _), "missing " + k);
             });
@@ -117,7 +117,7 @@ static class EditionTests
                 var i = w.Info();
                 Is(i.GetProperty("edition").GetString() == "web", "edition");
                 Is(Feats(i) == "False,False,False", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.13.0", "version");
+                Is(i.GetProperty("appVersion").GetString() == "0.14.0", "version");
             });
             test("web: /api/build/*, /api/ai/*, /mcp, /mcp-page are not mapped (404)", () =>
             {
@@ -183,6 +183,37 @@ static class EditionTests
             }
             using var w = Host.Start(Array.Empty<string>(), o => { o.NativeDialogs = true; o.Edition = Edition.Web; });
             Is(!w.Info().GetProperty("host").GetProperty("nativeDialogs").GetBoolean() && w.Index().Contains("&quot;nativeDialogs&quot;:false"), "web");
+        });
+        // ---------- round 14: page language (machine setting uiLang + <meta name="sa-lang">) ----------
+        string Lang(Host h) => JsonDocument.Parse(h.Send(HttpMethod.Get, "/api/settings").Content.ReadAsStringAsync().Result).RootElement.GetProperty("uiLang").GetString()!;
+        foreach (var web in new[] { false, true })
+            test($"round 14 ({(web ? "web" : "desktop")}): uiLang defaults to en; th is saved and served in the sa-lang meta; an unknown value is ignored", () =>
+            {
+                using var h = Host.Start(web ? new[] { "--Edition=web" } : Array.Empty<string>());
+                Is(Lang(h) == "en", "default " + Lang(h));
+                var html = h.Index();
+                int ed = html.IndexOf("name=\"sa-edition\""), lg = html.IndexOf("<meta name=\"sa-lang\" content=\"en\">");
+                Is(ed > 0 && lg > ed, "meta en after the edition meta");
+                Is(h.Post("/api/settings", """{"uiLang":"th"}""") == 200 && Lang(h) == "th", "saved th");
+                Is(h.Index().Contains("<meta name=\"sa-lang\" content=\"th\">"), "meta th without a restart");
+                Is(File.ReadAllText(Path.Combine(h.Machine, "settings.json")).Contains("\"uiLang\": \"th\""), "in settings.json");
+                Is(h.Post("/api/settings", """{"uiLang":"fr"}""") == 200 && Lang(h) == "th", "unknown value ignored");
+                Is(h.Post("/api/settings", """{"reopenLast":false}""") == 200 && Lang(h) == "th", "other fields keep it");
+            });
+        test("round 14: settings.json with a bad uiLang reads as en (old files without it too)", () =>
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "sa-lang-test-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                Is(SA.Build.MachineSettings.Load(dir).UiLang == "en", "no file");
+                File.WriteAllText(Path.Combine(dir, "settings.json"), """{"reopenLast": true}""");
+                Is(SA.Build.MachineSettings.Load(dir).UiLang == "en", "old file");
+                File.WriteAllText(Path.Combine(dir, "settings.json"), """{"uiLang": "<script>"}""");
+                Is(SA.Build.MachineSettings.Load(dir).UiLang == "en", "bad value");
+                Is(SaStudio.LangMeta("<x>") == "<meta name=\"sa-lang\" content=\"en\">", "meta never echoes a bad value");
+            }
+            finally { Directory.Delete(dir, true); }
         });
         test("round 13: setup check (desktop, Build on; Claude off here so no process is started): rows, SDKs, setupSeen flag", () =>
         {

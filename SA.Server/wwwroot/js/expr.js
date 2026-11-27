@@ -10,6 +10,8 @@
 // การคำนวณที่ต้องรู้เรขาคณิต (จุด, ผิวดิน) เรียกผ่าน ctx ที่ผู้เรียกส่งมา (Spec.evaluate) — ไฟล์นี้ไม่รู้จัก spec
 // ไฟล์นี้ไม่ใช้ DOM เพื่อให้ node โหลดไปทดสอบได้ (SA.Tests/js)
 "use strict";
+// round 14: tx() of js/i18n.js (node tests that require this file get it from there; the page and vm tests already have it)
+if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis.tx, tAll: globalThis.tAll } = require("./i18n.js"));
 const Expr = (() => {
   // ฟังก์ชัน: จำนวนค่า (เทียบชื่อแบบไม่สนตัวพิมพ์เล็ก/ใหญ่)
   const FUNCS = {
@@ -25,9 +27,9 @@ const Expr = (() => {
   const roundAway = x => Math.sign(x) * Math.round(Math.abs(x));
   const DEG = Math.PI / 180;
   const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
-  const TYPE_TH = { num: "ตัวเลข", bool: "จริง/เท็จ", str: "ข้อความ" };
+  const TYPE_TH = { num: tx("expr.number"), bool: tx("expr.trueFalse"), str: tx("expr.text") };
 
-  const fail = (at, msg) => { throw new Error(at != null ? `${msg} (ตำแหน่ง ${at + 1})` : msg); };
+  const fail = (at, msg) => { throw new Error(at != null ? tx("expr.at", { msg, v2: at + 1 }) : msg); };
 
   function tokenize(src){
     const out = [];
@@ -41,11 +43,11 @@ const Expr = (() => {
       if (id){ out.push({ t: "id", v: id[0], at: i }); i += id[0].length; continue; }
       const str = /^"([^"]*)"|^'([^']*)'/.exec(rest);
       if (str){ out.push({ t: "str", v: str[1] ?? str[2], at: i }); i += str[0].length; continue; }
-      if (c === '"' || c === "'") fail(i, "ข้อความไม่มีเครื่องหมายคำพูดปิด");
+      if (c === '"' || c === "'") fail(i, tx("expr.theTextHasNo"));
       const op = /^(<=|>=|==|!=|&&|\|\||[<>!+\-*\/(),.])/.exec(rest);
       if (op){ out.push({ t: op[0], at: i }); i += op[0].length; continue; }
-      if (c === "=") fail(i, "เทียบเท่ากันใช้ == (สองตัว)");
-      fail(i, `ใช้อักษร '${c}' ไม่ได้`);
+      if (c === "=") fail(i, tx("expr.useTwoToCompare"));
+      fail(i, tx("expr.theCharacterCannotBe", { c }));
     }
     return out;
   }
@@ -53,13 +55,13 @@ const Expr = (() => {
   // AST: num · bool · str · var (ชื่อ) · pt (P3.x) · ref (ชื่อจุดใน ground / exists) · neg · bin (+-*/) · cmp · and · or · not · call
   function parse(src){
     const s = String(src ?? "").trim();
-    if (!s) throw new Error("ว่าง");
+    if (!s) throw new Error(tx("expr.empty"));
     const tk = tokenize(s);
     let p = 0;
     const peek = () => tk[p], take = () => tk[p++];
     const is = t => !!tk[p] && tk[p].t === t;
     const isKw = w => !!tk[p] && tk[p].t === "id" && tk[p].v.toLowerCase() === w;
-    const expect = t => { const x = take(); if (!x || x.t !== t) fail(x ? x.at : null, x ? `คาดว่าจะเป็น '${t}'` : `ขาด '${t}'`); return x; };
+    const expect = t => { const x = take(); if (!x || x.t !== t) fail(x ? x.at : null, x ? tx("expr.expected", { t }) : tx("expr.missing", { t })); return x; };
     function orE(){
       let a = andE();
       while (isKw("or") || is("||")){ const at = take().at; a = { t: "or", a, b: andE(), at }; }
@@ -78,7 +80,7 @@ const Expr = (() => {
       const a = sum();
       if (peek() && CMP.has(peek().t)){
         const x = take(), b = sum();
-        if (peek() && CMP.has(peek().t)) fail(peek().at, "เปรียบเทียบต่อกันแบบ a < b < c ไม่ได้ — ใช้ a < b and b < c");
+        if (peek() && CMP.has(peek().t)) fail(peek().at, tx("expr.chainedComparisonsAB"));
         return { t: "cmp", op: x.t, a, b, at: x.at };
       }
       return a;
@@ -102,48 +104,48 @@ const Expr = (() => {
       const a = atom();
       if (!is(".")) return a;
       const dot = take();
-      if (a.t !== "var") fail(dot.at, "ใช้ .x / .y ได้กับชื่อจุดเท่านั้น เช่น P3.x");
+      if (a.t !== "var") fail(dot.at, tx("expr.xYWorkOnly"));
       const ax = take();
-      if (!ax || ax.t !== "id" || !/^[xy]$/i.test(ax.v)) fail(ax ? ax.at : null, "หลังจุด (.) ต้องเป็น x หรือ y เช่น P3.y");
+      if (!ax || ax.t !== "id" || !/^[xy]$/i.test(ax.v)) fail(ax ? ax.at : null, tx("expr.afterADotThere"));
       return { t: "pt", id: a.n, axis: ax.v.toLowerCase(), at: a.at };
     }
     function atom(){
       const x = take();
-      if (!x) fail(null, "นิพจน์จบไม่ครบ");
+      if (!x) fail(null, tx("expr.theExpressionEndsToo"));
       if (x.t === "num") return { t: "num", v: x.v, at: x.at };
       if (x.t === "str") return { t: "str", v: x.v, at: x.at };
       if (x.t === "("){ const e = orE(); expect(")"); return e; }
       if (x.t === "id"){
         const low = x.v.toLowerCase();
         if (low === "true" || low === "false") return { t: "bool", v: low === "true", at: x.at };
-        if (KEYWORDS.has(low)) fail(x.at, `ไม่คาดว่าจะเจอ '${x.v}'`);
+        if (KEYWORDS.has(low)) fail(x.at, tx("expr.unexpected", { v: x.v }));
         if (is("(")){
           const def = FUNCS[low];
-          if (!def) fail(x.at, `ไม่มีฟังก์ชัน ${x.v}()`);
+          if (!def) fail(x.at, tx("expr.noFunction", { v: x.v }));
           take();
           const args = [];
           if (!is(")")){ args.push(orE()); while (is(",")){ take(); args.push(orE()); } }
           expect(")");
           if (args.length < def.min || args.length > def.max)
-            fail(x.at, `${x.v}() ต้องมี ${def.min === def.max ? def.min : def.min + "–" + def.max} ค่า`);
+            fail(x.at, tx("expr.needsValues", { v: x.v, v2: def.min === def.max ? def.min : def.min + "–" + def.max }));
           // ground(P3) / exists(P3): ค่าแรกเป็นชื่อจุด
           if ((low === "ground" || low === "exists")){
-            if (args[0].t !== "var") fail(args[0].at, `${x.v}() ต้องใส่ชื่อจุด เช่น ${x.v}(P3)`);
+            if (args[0].t !== "var") fail(args[0].at, tx("expr.needsAPointName", { v: x.v, v2: x.v }));
             args[0] = { t: "ref", id: args[0].n, at: args[0].at };
           }
           // count(A1): ค่าแรกเป็นชื่อ Array
           if (low === "count"){
-            if (args[0].t !== "var") fail(args[0].at, "count() ต้องใส่ชื่อ Array เช่น count(A1)");
+            if (args[0].t !== "var") fail(args[0].at, tx("expr.countNeedsAnArray"));
             args[0] = { t: "aref", id: args[0].n, at: args[0].at };
           }
           return { t: "call", f: low, args, at: x.at };
         }
         return { t: "var", n: x.v, at: x.at };
       }
-      fail(x.at, `ไม่คาดว่าจะเจอ '${x.t}'`);
+      fail(x.at, tx("expr.unexpected2", { t: x.t }));
     }
     const ast = orE();
-    if (p < tk.length) fail(tk[p].at, "มีส่วนเกิน" + (tk[p].t === ")" ? " (วงเล็บปิดเกิน)" : ""));
+    if (p < tk.length) fail(tk[p].at, tx("expr.extraTextAtThe") + (tk[p].t === ")" ? tx("expr.anExtraClosingBracket") : ""));
     return ast;
   }
 
@@ -172,12 +174,12 @@ const Expr = (() => {
   function typeOf(n, sc){
     const need = (x, want, what) => {
       const t = typeOf(x, sc);
-      if (t !== want) fail(x.at, `${what} ต้องเป็น${TYPE_TH[want]} แต่ได้${TYPE_TH[t]}`);
+      if (t !== want) fail(x.at, tx("expr.mustBeButGot", { what, v2: TYPE_TH[want], v3: TYPE_TH[t] }));
       return t;
     };
     const point = (id, at) => {
-      if (!sc.points) fail(at, "ช่องนี้อ้างจุดไม่ได้");
-      if (!sc.points.has(id)) fail(at, `ไม่มีจุด ${id}`);
+      if (!sc.points) fail(at, tx("expr.thisBoxCannotRefer"));
+      if (!sc.points.has(id)) fail(at, tx("expr.noPoint", { id }));
     };
     switch (n.t){
       case "num": return "num";
@@ -186,33 +188,33 @@ const Expr = (() => {
       case "var":
         if (sc.conds && sc.conds.has(n.n)) return "bool";
         if (sc.params && sc.params.has(n.n)) return "num";
-        if (n.n === "i"){ if (sc.allowI) return "num"; fail(n.at, "i (ลำดับชุด) ใช้ได้เฉพาะใน dx / dy ของ Array"); }
-        if (sc.points && sc.points.has(n.n)) fail(n.at, `${n.n} เป็นจุด — ใช้ ${n.n}.x / ${n.n}.y / ground(${n.n}) / exists(${n.n})`);
-        fail(n.at, `ไม่มี parameter ชื่อ ${n.n}`);
+        if (n.n === "i"){ if (sc.allowI) return "num"; fail(n.at, tx("expr.iSetIndexWorks")); }
+        if (sc.points && sc.points.has(n.n)) fail(n.at, tx("expr.isAPointUse", { n: n.n, v2: n.n, v3: n.n, v4: n.n, v5: n.n }));
+        fail(n.at, tx("expr.noParameterNamed", { n: n.n }));
       case "pt": point(n.id, n.at); return "num";
       case "ref": point(n.id, n.at); return "ref";
-      case "neg": need(n.a, "num", "เครื่องหมายลบ"); return "num";
-      case "bin": need(n.a, "num", `ด้านซ้ายของ ${n.op}`); need(n.b, "num", `ด้านขวาของ ${n.op}`); return "num";
+      case "neg": need(n.a, "num", tx("expr.minusSign")); return "num";
+      case "bin": need(n.a, "num", tx("expr.leftSideOf", { op: n.op })); need(n.b, "num", tx("expr.rightSideOf", { op: n.op })); return "num";
       case "cmp": {
         if (n.op === "==" || n.op === "!="){
           const a = typeOf(n.a, sc), b = typeOf(n.b, sc);
-          if (a === "str" || b === "str") fail(n.at, "เทียบข้อความไม่ได้");
-          if (a !== b) fail(n.at, `${n.op} ต้องเทียบชนิดเดียวกัน แต่ได้${TYPE_TH[a]}กับ${TYPE_TH[b]}`);
+          if (a === "str" || b === "str") fail(n.at, tx("expr.textCannotBeCompared"));
+          if (a !== b) fail(n.at, tx("expr.mustCompareTheSame", { op: n.op, v2: TYPE_TH[a], v3: TYPE_TH[b] }));
           return "bool";
         }
-        need(n.a, "num", `ด้านซ้ายของ ${n.op}`); need(n.b, "num", `ด้านขวาของ ${n.op}`); return "bool";
+        need(n.a, "num", tx("expr.leftSideOf", { op: n.op })); need(n.b, "num", tx("expr.rightSideOf", { op: n.op })); return "bool";
       }
       case "and": case "or": {
         const w = n.t;
-        need(n.a, "bool", `ด้านซ้ายของ ${w}`); need(n.b, "bool", `ด้านขวาของ ${w}`); return "bool";
+        need(n.a, "bool", tx("expr.leftSideOf2", { w })); need(n.b, "bool", tx("expr.rightSideOf2", { w })); return "bool";
       }
       case "not": need(n.a, "bool", "not"); return "bool";
       case "call": {
         const A = n.args;
         if (n.f === "if"){
-          need(A[0], "bool", "ค่าแรกของ if()");
+          need(A[0], "bool", tx("expr.firstValueOfIf"));
           const a = typeOf(A[1], sc), b = typeOf(A[2], sc);
-          if (a !== b || a === "str") fail(n.at, `if() ค่าที่ 2 กับ 3 ต้องชนิดเดียวกัน แต่ได้${TYPE_TH[a]}กับ${TYPE_TH[b]}`);
+          if (a !== b || a === "str") fail(n.at, tx("expr.ifValues2And", { v1: TYPE_TH[a], v2: TYPE_TH[b] }));
           return a;
         }
         if (n.f === "ground" || n.f === "exists"){
@@ -221,28 +223,28 @@ const Expr = (() => {
           return n.f === "ground" ? "num" : "bool";
         }
         if (n.f === "hasground"){ if (A[0]) target(A[0]); return "bool"; }
-        if (n.f === "count"){ if (sc.arrays && !sc.arrays.has(A[0].id)) fail(A[0].at, `ไม่มี Array ${A[0].id}`); return "num"; }
-        A.forEach((x, i) => need(x, "num", `ค่าที่ ${i + 1} ของ ${n.f}()`));
+        if (n.f === "count"){ if (sc.arrays && !sc.arrays.has(A[0].id)) fail(A[0].at, tx("expr.noArray", { v1: A[0].id })); return "num"; }
+        A.forEach((x, i) => need(x, "num", tx("expr.valueOf", { v1: i + 1, f: n.f })));
         return "num";
       }
     }
-    fail(n.at, "นิพจน์ไม่ถูกต้อง");
+    fail(n.at, tx("expr.invalidExpression"));
     function target(x){
-      if (x.t !== "str") fail(x.at, `ชื่อ target ต้องอยู่ในเครื่องหมายคำพูด เช่น "TargetSurface"`);
-      if (sc.targets && !sc.targets.has(x.v)) fail(x.at, `ไม่มี target ชื่อ ${x.v}`);
+      if (x.t !== "str") fail(x.at, tx("expr.theTargetNameMust"));
+      if (sc.targets && !sc.targets.has(x.v)) fail(x.at, tx("expr.noTargetNamed", { v: x.v }));
     }
   }
 
   // คำนวณ — env = ค่า parameter · ctx (ไม่บังคับ) = { px(id), py(id), ground(id, target), exists(id), hasGround(target), cond(name) }
   function evaluate(ast, env, ctx){
     const ev = n => evaluate(n, env, ctx);
-    const need = f => { if (!ctx || !ctx[f]) throw new Error("ใช้ค่าจากจุด / ผิวดินในช่องนี้ไม่ได้"); return ctx[f]; };
+    const need = f => { if (!ctx || !ctx[f]) throw new Error(tx("expr.valuesFromPointsThe")); return ctx[f]; };
     switch (ast.t){
       case "num": case "bool": case "str": return ast.v;
       case "var": {
         if (ast.n in env) return env[ast.n];
         if (ctx && ctx.cond && ctx.isCond && ctx.isCond(ast.n)) return ctx.cond(ast.n);
-        throw new Error(`ไม่มี parameter ชื่อ ${ast.n}`);
+        throw new Error(tx("expr.noParameterNamed", { n: ast.n }));
       }
       case "pt": return ast.axis === "x" ? need("px")(ast.id) : need("py")(ast.id);
       case "neg": return -ev(ast.a);
@@ -251,7 +253,7 @@ const Expr = (() => {
         if (ast.op === "+") return a + b;
         if (ast.op === "-") return a - b;
         if (ast.op === "*") return a * b;
-        if (b === 0) throw new Error("หารด้วยศูนย์");
+        if (b === 0) throw new Error(tx("expr.divisionByZero"));
         return a / b;
       }
       case "cmp": {
@@ -283,7 +285,7 @@ const Expr = (() => {
           case "min": return Math.min(...v);
           case "max": return Math.max(...v);
           case "abs": return Math.abs(v[0]);
-          case "sqrt": if (v[0] < 0) throw new Error("sqrt ของค่าติดลบ"); return Math.sqrt(v[0]);
+          case "sqrt": if (v[0] < 0) throw new Error(tx("expr.sqrtOfANegative")); return Math.sqrt(v[0]);
           case "pow": return Math.pow(v[0], v[1]);
           case "sin": return Math.sin(v[0] * DEG);
           case "cos": return Math.cos(v[0] * DEG);
@@ -295,7 +297,7 @@ const Expr = (() => {
         }
       }
     }
-    throw new Error("นิพจน์ไม่ถูกต้อง");
+    throw new Error(tx("expr.invalidExpression"));
   }
 
   // ตรวจตอนพิมพ์: { ok, error, ast, type }
@@ -309,7 +311,7 @@ const Expr = (() => {
                    conds: opts.conds ? new Set(opts.conds) : null, targets: opts.targets ? new Set(opts.targets) : null,
                    arrays: opts.arrays ? new Set(opts.arrays) : null, allowI: !!opts.allowI };   // allowI: ช่อง dx / dy ของ Array (รอบ 5b)
       const type = typeOf(ast, sc), want = opts.want || "num";
-      if (type !== want) return { ok: false, error: `ช่องนี้ต้องเป็น${TYPE_TH[want]} แต่นิพจน์นี้ให้${TYPE_TH[type] || type}`, ast, type };
+      if (type !== want) return { ok: false, error: tx("expr.thisBoxMustBe", { v1: TYPE_TH[want], v2: TYPE_TH[type] || type }), ast, type };
       return { ok: true, ast, type };
     }catch(e){ return { ok: false, error: e.message, ast }; }
   }
@@ -324,14 +326,14 @@ const Expr = (() => {
   // คำนวณจากข้อความ (cache AST ไว้) ต้องได้ตัวเลข — โยน Error ถ้าผิด
   function value(src, env, ctx){
     const v = evaluate(astOf(src), env, ctx);
-    if (typeof v !== "number") throw new Error(`"${src}" ไม่ใช่ตัวเลข (ได้${typeof v === "boolean" ? "จริง/เท็จ" : "ข้อความ"})`);
-    if (!isFinite(v)) throw new Error(`ผลของ "${src}" ไม่ใช่ตัวเลข`);
+    if (typeof v !== "number") throw new Error(tx("expr.isNotANumber", { src, v2: typeof v === "boolean" ? tx("expr.trueFalse") : tx("expr.text") }));
+    if (!isFinite(v)) throw new Error(tx("expr.theResultOfIs", { src }));
     return v;
   }
   // คำนวณเงื่อนไข ต้องได้ จริง/เท็จ
   function test(src, env, ctx){
     const v = evaluate(astOf(src), env, ctx);
-    if (typeof v !== "boolean") throw new Error(`"${src}" ไม่ใช่เงื่อนไข (ได้ตัวเลข)`);
+    if (typeof v !== "boolean") throw new Error(tx("expr.isNotACondition", { src }));
     return v;
   }
   // จุดที่ข้อความนิพจน์อ้าง (parse ไม่ได้ = ไม่มี)

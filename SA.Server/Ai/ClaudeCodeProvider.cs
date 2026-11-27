@@ -130,7 +130,8 @@ public sealed class ClaudeCodeProvider : IAiProvider
         return a;
     }
 
-    public static string SystemPrompt(AiRequest r)
+    // uiLang (round 14): the page language of this PC (machine setting uiLang), so Claude knows which language the user sees
+    public static string SystemPrompt(AiRequest r, string uiLang = "en")
     {
         var where = r.ProjectFile != null
             ? $"The user's open project is \"{r.ProjectName}\". Pass project=\"{r.ProjectFile}\" to every sa_* tool so the user's own browser tab is used, even if another tab was focused later."
@@ -147,6 +148,7 @@ public sealed class ClaudeCodeProvider : IAiProvider
             "A text attachment comes in parts: each result states the characters it holds, the total and the next offset. Never guess the unread part; call sa_attachment again with that offset when you need it.",
             "To create a subassembly from a picture: first say in a few lines what you read (points, slopes, visible dimensions, the scale you assume). If the picture shows no reference dimension, ask the user for one before proposing. Then propose, with the numbers that may change as named parameters. Never invent a scale silently.",
             "Answer in the language the user writes in; this replaces the sa-studio server's own note about the answer language. Keep answers short.",
+            "The UI language of SA Drawing Studio is " + (uiLang == "th" ? "Thai" : "English") + ": the user sees the app's buttons and messages in that language, and the tool results you get are always English.",
         });
     }
 
@@ -174,7 +176,7 @@ public sealed class ClaudeCodeProvider : IAiProvider
             var mcp = "{\"mcpServers\":{\"sa-studio\":{\"type\":\"http\",\"url\":\"http://" + (req.McpHost == "127.0.0.1" ? "127.0.0.1" : "localhost") + ":" + req.Port + "/mcp\"}}}";
             if (!File.Exists(mcpFile) || File.ReadAllText(mcpFile) != mcp) File.WriteAllText(mcpFile, mcp);
             promptFile = Path.Combine(WorkDir, $"prompt-{Guid.NewGuid():N}.md");
-            File.WriteAllText(promptFile, SystemPrompt(req), new UTF8Encoding(false));
+            File.WriteAllText(promptFile, SystemPrompt(req, SA.Build.MachineSettings.Load(_machineDir).UiLang), new UTF8Encoding(false));
 
             using var p = new Process { StartInfo = Start(exe, Args(req, mcpFile, promptFile)) };
             try { p.Start(); }

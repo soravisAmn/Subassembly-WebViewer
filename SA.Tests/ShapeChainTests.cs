@@ -76,7 +76,7 @@ static class ShapeChainTests
             var c = compiler.Compile(byRef, "x.cs");
             if (!c.Success) throw new Exception("คอมไพล์ไม่ผ่าน");
             var o = runner.Run(c.Classes[0], Values(0), World(grounds[2], 0));
-            if (!o.Issues.Any(i => i.Message.Contains("ต่อกันไม่เป็นรูปปิด"))) throw new Exception("เทียบ reference ต้องต่อไม่ได้ + เตือน (แบบที่เห็นใน Civil 3D)");
+            if (!o.Issues.Any(i => i.Message.Contains("do not form a"))) throw new Exception("เทียบ reference ต้องต่อไม่ได้ + เตือน (แบบที่เห็นใน Civil 3D)");
         });
 
         foreach (var rel in Files)
@@ -96,7 +96,7 @@ static class ShapeChainTests
                         var o = runner.Run(c.Classes[0], Values(side), World(g, side));
                         string where = $"{g.Name} {(side == 0 ? "Right" : "Left")}";
                         if (o.Exception != null) throw new Exception($"{where}: exception {JsonSerializer.Serialize(o.Exception)}");
-                        var bad = o.Issues.FirstOrDefault(i => i.Error == "ShapeLinksNotChained" || i.Message.Contains("ต่อกันไม่เป็นรูปปิด"));
+                        var bad = o.Issues.FirstOrDefault(i => i.Error == "ShapeLinksNotChained" || i.Message.Contains("do not form a"));
                         if (bad != null) throw new Exception($"{where}: {bad.Message}");
                         foreach (var s in o.Shapes)
                         {

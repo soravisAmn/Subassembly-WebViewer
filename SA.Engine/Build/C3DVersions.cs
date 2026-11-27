@@ -48,18 +48,18 @@ public static class C3DVersions
         {
             if (!found.TryGetValue(year, out var path))
             {
-                list.Add(new(year, null, FallbackTfm(year), false, false, "ไม่ได้ติดตั้ง"));
+                list.Add(new(year, null, FallbackTfm(year), false, false, "not installed"));
                 continue;
             }
             if (year < Supported[0])
             {
-                list.Add(new(year, path, "net48", true, false, $"Civil 3D {year} ใช้ .NET Framework — ยังไม่รองรับ"));
+                list.Add(new(year, path, "net48", true, false, $"Civil 3D {year} uses .NET Framework: not supported yet"));
                 continue;
             }
             var tfm = ReadTfm(path) ?? FallbackTfm(year);
             int major = TfmMajor(tfm);
             bool ok = sdkMajors.Any(m => m >= major);
-            list.Add(new(year, path, tfm, true, ok, ok ? null : $"ไม่มี .NET SDK {major} ขึ้นไป (ดู dotnet --list-sdks)"));
+            list.Add(new(year, path, tfm, true, ok, ok ? null : $"no .NET SDK {major} or later (see dotnet --list-sdks)"));
         }
         return list;
     }

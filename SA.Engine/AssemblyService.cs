@@ -114,7 +114,7 @@ public class AssemblyService
             if (!visiting.Add(item.Id))
             {
                 res.AttachState = "lost";
-                res.AttachNote = "เกาะวนเป็นวง (ตัวลูกเกาะกลับไปหาตัวแม่) — ใช้ตำแหน่งล่าสุดแทน";
+                res.AttachNote = "circular attachment (a child is attached back to its parent): the last position is used instead";
             }
             else
             {
@@ -128,7 +128,7 @@ public class AssemblyService
                     case "point":
                         if (a.Parent == null || !byId.TryGetValue(a.Parent, out var parentReq))
                         {
-                            res.AttachState = "lost"; res.AttachNote = "ไม่พบ subassembly ตัวแม่ — ใช้ตำแหน่งล่าสุดแทน";
+                            res.AttachState = "lost"; res.AttachNote = "parent subassembly not found: the last position is used instead";
                             break;
                         }
                         var parent = Resolve(parentReq);
@@ -151,10 +151,10 @@ public class AssemblyService
                         {
                             res.AttachState = "lost";
                             res.AttachNote = pts == null
-                                ? "ตัวแม่รันไม่สำเร็จ — ใช้ตำแหน่งล่าสุดแทน"
+                                ? "the parent did not run: the last position is used instead"
                                 : !string.IsNullOrEmpty(a.Code)
-                                    ? $"ตัวแม่ไม่มีจุด code '{a.Code}' แล้ว — ใช้ตำแหน่งล่าสุดแทน"
-                                    : $"ตัวแม่ไม่มีจุดลำดับที่ {a.Index} แล้ว — ใช้ตำแหน่งล่าสุดแทน";
+                                    ? $"the parent no longer has a point with code '{a.Code}': the last position is used instead"
+                                    : $"the parent no longer has point number {a.Index}: the last position is used instead";
                         }
                         break;
                     default:
@@ -186,7 +186,7 @@ public class AssemblyService
         }
         catch (Exception e)
         {
-            res.Stage = "generate"; res.Message = "อ่านส่วนที่วาดไม่ได้: " + e.Message; return;
+            res.Stage = "generate"; res.Message = "the drawing cannot be read: " + e.Message; return;
         }
 
         if (spec != null && string.IsNullOrEmpty(item.Source) && string.IsNullOrEmpty(item.File))
@@ -194,7 +194,7 @@ public class AssemblyService
             // ADD ในเว็บ ยังไม่มีไฟล์: สร้างทั้งไฟล์ในหน่วยความจำ
             name = Path.GetFileName(item.FileName ?? spec.ClassName + ".cs");
             try { source = CodeGenerator.GenerateFile(spec, item.Spec!.Value.GetRawText(), name); }
-            catch (FormatException e) { res.Stage = "generate"; res.File = name; res.Message = "สร้างโค้ดไม่ได้: " + e.Message; return; }
+            catch (FormatException e) { res.Stage = "generate"; res.File = name; res.Message = "the code cannot be generated: " + e.Message; return; }
             res.Generated = true;
             res.LinesFor = "preview";
         }
@@ -211,14 +211,14 @@ public class AssemblyService
             if (path == null || !System.IO.File.Exists(path))
             {
                 res.Stage = "file"; res.File = name;
-                res.Message = $"ไม่พบไฟล์ {name} ในโฟลเดอร์";
+                res.Message = $"file {name} not found in the folder";
                 return;
             }
             source = disk = FileUtil.ReadShared(path);
         }
         else
         {
-            res.Stage = "file"; res.Message = "ยังไม่ได้เลือกไฟล์ .cs"; return;
+            res.Stage = "file"; res.Message = "no .cs file selected"; return;
         }
         res.File = name;
 
@@ -226,7 +226,7 @@ public class AssemblyService
         if (spec != null && !res.Generated && CodeGenerator.FindBlock(source) is { } block)
         {
             try { source = CodeGenerator.ReplaceBlock(source, block, CodeGenerator.GenerateBlock(spec, item.Spec!.Value.GetRawText(), block.Indent)); }
-            catch (FormatException e) { res.Stage = "generate"; res.Message = "สร้างโค้ดไม่ได้: " + e.Message; return; }
+            catch (FormatException e) { res.Stage = "generate"; res.Message = "the code cannot be generated: " + e.Message; return; }
             res.Generated = true;
             // ส่วนที่วาดตรงกับที่ Save ไว้ = ข้อความเดียวกับไฟล์ บรรทัดชี้ไฟล์ได้เลย
             if (disk != null && source != disk) res.LinesFor = "preview";
@@ -240,7 +240,7 @@ public class AssemblyService
         if (compiled.Classes.Count == 0)
         {
             res.Stage = "class";
-            res.Message = "ไม่พบ class ที่เป็น subassembly (ต้องเป็น public class ที่มีเมธอด public void Draw() ไม่มีพารามิเตอร์)";
+            res.Message = "no subassembly class found (it must be a public class with a method public void Draw() with no parameters)";
             return;
         }
 

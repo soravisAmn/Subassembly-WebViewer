@@ -47,7 +47,7 @@ namespace SA.Shim
                 absOffset = Math.Max(s[0].O, Math.Min(s[s.Count - 1].O, absOffset));
             if (s.Count < 2 || absOffset < s[0].O - 1e-9 || absOffset > s[s.Count - 1].O + 1e-9)
                 throw new Autodesk.Civil.PointNotOnEntityException(
-                    $"offset {absOffset:0.###} อยู่นอกขอบเขตของ surface");
+                    $"Offset {absOffset:0.###} is outside the surface");
             for (int i = 0; i < s.Count - 1; i++)
             {
                 if (absOffset <= s[i + 1].O + 1e-9)
@@ -112,7 +112,7 @@ namespace SA.Shim
             get
             {
                 if (_current.Value == null)
-                    throw new InvalidOperationException("ตัวจำลอง: ยังไม่มี CorridorState (เรียกนอกช่วงที่เว็บรัน subassembly)");
+                    throw new InvalidOperationException("simulator: there is no CorridorState yet (called outside the time the web app runs the subassembly)");
                 return _current.Value;
             }
             set => _current.Value = value;

@@ -47,7 +47,7 @@ public static class ProjectPack
     public static PackResult Pack(ProjectContext ctx, PackReq req, DateTime? now = null)
     {
         var r = new PackResult();
-        if (ctx.ProjectFile == null) { r.Message = "Save project ก่อน (Pack ใช้ไฟล์โปรเจกต์)"; return r; }
+        if (ctx.ProjectFile == null) { r.Message = "Save the project first (Pack uses the project file)"; return r; }
         var dir = ctx.ProjectDir;
         var name = ctx.Name;
         r.DefaultName = DefaultZipName(name, now ?? DateTime.Now);
@@ -138,9 +138,9 @@ public static class ProjectPack
         if (req.DryRun) { r.Ok = true; return r; }
 
         if (string.IsNullOrWhiteSpace(req.Out) || !Path.IsPathFullyQualified(req.Out) || !req.Out.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-        { r.Message = "ต้องเป็น path เต็มของไฟล์ .zip"; return r; }
+        { r.Message = "it must be a full path of a .zip file"; return r; }
         var outPath = Path.GetFullPath(req.Out);
-        if (!Directory.Exists(Path.GetDirectoryName(outPath))) { r.Message = $"ไม่พบโฟลเดอร์ {Path.GetDirectoryName(outPath)}"; return r; }
+        if (!Directory.Exists(Path.GetDirectoryName(outPath))) { r.Message = $"folder {Path.GetDirectoryName(outPath)} not found"; return r; }
         var tmp = outPath + ".packing";
         try
         {
@@ -162,7 +162,7 @@ public static class ProjectPack
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             try { File.Delete(tmp); } catch (IOException) { }
-            r.Message = $"เขียน {Path.GetFileName(outPath)} ไม่ได้: {e.Message}";
+            r.Message = $"{Path.GetFileName(outPath)} cannot be written: {e.Message}";
             return r;
         }
         r.Ok = true; r.Zip = outPath; r.Bytes = new FileInfo(outPath).Length;

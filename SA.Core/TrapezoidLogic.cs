@@ -78,13 +78,13 @@ namespace SA.Core
             if (depth < MinDepth)
             {
                 AddIssue(res, IssueKind.ValueTooSmall, false,
-                    $"{DepthParam} = {depth} < {MinDepth} m, ใช้ {MinDepth} m แทน");
+                    $"{DepthParam} = {depth} < {MinDepth} m; {MinDepth} m is used instead");
                 depth = MinDepth;
             }
 
             // กลับด้านเมื่อวางฝั่งซ้าย
             double flip = side == TrapezoidParams.Left ? -1.0 : 1.0;
-            res.Trace.Add(side == TrapezoidParams.Left ? "Side = Left → กลับด้าน (flip = -1)" : "Side = Right");
+            res.Trace.Add(side == TrapezoidParams.Left ? "Side = Left → flipped (flip = -1)" : "Side = Right");
 
             // ระยะยื่นของฐานแต่ละข้าง (บวก = ฐานกว้างกว่าด้านบน)
             double halfDiff = (bottomWidth - topWidth) / 2.0;
@@ -100,7 +100,7 @@ namespace SA.Core
 
             if (ground == null)
             {
-                res.Trace.Add("ไม่มี surface (หรือ Layout mode) → วาดคางหมูปกติ");
+                res.Trace.Add("no surface (or Layout mode) → a plain trapezoid is drawn");
             }
             else
             {
@@ -110,8 +110,8 @@ namespace SA.Core
                 }
                 catch (Exception e)
                 {
-                    AddIssue(res, IssueKind.Failure, false, "Trapezoid: คำนวณกับ surface ไม่สำเร็จ - " + e.Message);
-                    res.Trace.Add("คำนวณกับ surface ไม่สำเร็จ → กลับไปวาดคางหมูปกติ");
+                    AddIssue(res, IssueKind.Failure, false, "Trapezoid: computing with the surface failed - " + e.Message);
+                    res.Trace.Add("computing with the surface failed → back to a plain trapezoid");
                     lowerChain = null;
                 }
             }
@@ -155,14 +155,14 @@ namespace SA.Core
             Vertex l = extendInside ? ground.IntersectFrom(p4, insideDir, sideSlope, "TrapToeInside") : p4;
 
             trace.Add(extendOutside
-                ? $"P3: surface ({gOut:0.000}) ต่ำกว่าฐาน ({baseY:0.000}) → ต่อด้านข้างลงชน surface ที่ E3 (u = {r.U:0.000}, y = {r.Y:0.000})"
-                : $"P3: surface ({gOut:0.000}) ไม่ต่ำกว่าฐาน ({baseY:0.000}) → ไม่ต่อด้านข้าง");
+                ? $"P3: surface ({gOut:0.000}) is below the base ({baseY:0.000}) → the side is extended down to the surface at E3 (u = {r.U:0.000}, y = {r.Y:0.000})"
+                : $"P3: surface ({gOut:0.000}) is not below the base ({baseY:0.000}) → the side is not extended");
             trace.Add(extendInside
-                ? $"P4: surface ({gIn:0.000}) ต่ำกว่าฐาน ({baseY:0.000}) → ต่อด้านข้างลงชน surface ที่ E4 (u = {l.U:0.000}, y = {l.Y:0.000})"
-                : $"P4: surface ({gIn:0.000}) ไม่ต่ำกว่าฐาน ({baseY:0.000}) → ไม่ต่อด้านข้าง");
+                ? $"P4: surface ({gIn:0.000}) is below the base ({baseY:0.000}) → the side is extended down to the surface at E4 (u = {l.U:0.000}, y = {l.Y:0.000})"
+                : $"P4: surface ({gIn:0.000}) is not below the base ({baseY:0.000}) → the side is not extended");
 
             if (l.U >= r.U - Tolerance)
-                throw new InvalidOperationException("ด้านข้างที่ต่อลงไปตัดกันก่อนถึง surface");
+                throw new InvalidOperationException("the extended sides cross before they reach the surface");
 
             // ขอบล่าง = min(ระดับฐาน, surface) จาก L ไป R
             List<Vertex> bottom = BuildBottom(ground, l, r, baseY);
@@ -173,7 +173,7 @@ namespace SA.Core
                 if (IsOnBase(bottom[i].Y, baseY) && IsOnBase(bottom[i + 1].Y, baseY)) onBase++;
                 else onSurface++;
             }
-            trace.Add($"ขอบล่าง: {onBase} ช่วงเป็นเส้นฐาน (TrapBase), {onSurface} ช่วงวิ่งตามผิว surface (TrapOnSurface)");
+            trace.Add($"bottom edge: {onBase} parts on the base line (TrapBase), {onSurface} parts along the surface (TrapOnSurface)");
 
             // ประกอบเส้นขอบ P3 -> (E3) -> ขอบล่างจากนอกเข้าใน -> (E4) -> P4
             var chain = new List<Vertex>();

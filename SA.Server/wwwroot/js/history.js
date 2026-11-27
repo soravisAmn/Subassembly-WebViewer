@@ -22,7 +22,7 @@ function makeHistory(snap, apply, limit = 200){
       label = null;
       if (!last){ last = now; return false; }
       if (now.key === last.key){ last = now; return false; }
-      undo.push({ full: last.full, label: l || "แก้ไข" });
+      undo.push({ full: last.full, label: l || t("history.edit") });
       if (undo.length > limit) undo.shift();
       redo.length = 0; last = now;
       return true;
@@ -103,7 +103,7 @@ const History = makeHistory(docSnap, applyDoc);
 
 function undoRedo(redo){
   const l = History.step(redo);
-  if (l == null){ flashBanner(redo ? "ไม่มีอะไรให้ Redo" : "ไม่มีอะไรให้ Undo"); return; }
+  if (l == null){ flashBanner(redo ? t("history.nothingRedo") : t("history.nothingUndo")); return; }
   if (typeof projMsgsClear === "function") projMsgsClear();      // "removed with …" messages no longer describe the workspace
   persist(); run(); renderAll();
   flashBanner(`${redo ? "Redo" : "Undo"}: ${l}`);

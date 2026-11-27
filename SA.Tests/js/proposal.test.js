@@ -1,9 +1,10 @@
 // Round 6 M3: proposals. The real spec is never touched; failure leaves the proposal as it was.
 // Run: node SA.Tests/js/proposal.test.js
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("logicops.js") + "\n" + js("proposal.js") + "\nthis.Spec = Spec; this.Logic = Logic; this.Proposals = Proposals;", ctx);
 const { Spec, Logic, Proposals } = ctx;
 

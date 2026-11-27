@@ -177,27 +177,27 @@ public static class AtcWriter
         {
             var cat = XDocument.Parse(catalog);
             var href = cat.Descendants("Url").Select(u => (string?)u.Attribute("href")).FirstOrDefault();
-            if (href == null || !href.EndsWith(CategoryFile(dllName))) errors.Add("catalog ไม่ชี้ไปที่ " + CategoryFile(dllName));
+            if (href == null || !href.EndsWith(CategoryFile(dllName))) errors.Add("the catalog does not point to " + CategoryFile(dllName));
             var tools = XDocument.Parse(category).Descendants("DotNetClass").Select(d => d.Value).ToList();
             foreach (var n in fullNames)
             {
                 int k = tools.Count(t => t == n);
-                if (k != 1) errors.Add($"{n} อยู่ใน .atc {k} ครั้ง");
+                if (k != 1) errors.Add($"{n} is in the .atc {k} times");
             }
-            foreach (var extra in tools.Except(fullNames)) errors.Add($".atc มี {extra} ที่ไม่อยู่ใน DLL");
+            foreach (var extra in tools.Except(fullNames)) errors.Add($"the .atc has {extra} that is not in the DLL");
             if (palette != null)
             {
                 var pref = XDocument.Parse(category).Descendants("Palette").Descendants("Url").Select(u => (string?)u.Attribute("href")).FirstOrDefault();
-                if (pref == null || !pref.EndsWith(PaletteFile(dllName))) errors.Add("tools catalog ไม่ชี้ไปที่ " + PaletteFile(dllName));
+                if (pref == null || !pref.EndsWith(PaletteFile(dllName))) errors.Add("the tools catalog does not point to " + PaletteFile(dllName));
                 var ptools = XDocument.Parse(palette).Descendants("DotNetClass").Select(d => d.Value).ToList();
                 foreach (var n in fullNames)
                 {
                     int k = ptools.Count(t => t == n);
-                    if (k != 1) errors.Add($"{n} อยู่ใน palette {k} ครั้ง");
+                    if (k != 1) errors.Add($"{n} is in the palette {k} times");
                 }
             }
         }
-        catch (System.Xml.XmlException e) { errors.Add(".atc ไม่ใช่ XML ที่ถูกต้อง: " + e.Message); }
+        catch (System.Xml.XmlException e) { errors.Add("the .atc is not valid XML: " + e.Message); }
         return errors;
     }
 }

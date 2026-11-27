@@ -30,17 +30,17 @@ public static class SubassemblyTemplate
     }
 
     private const string Body = """
-// __FILE__.cs — subassembly ที่สร้างจากเว็บ viewer
+// __FILE__.cs: subassembly made from the web viewer
 //
-// รูปตัด (Side = Right):
+// Section (Side = Right):
 //
 //   P1 (origin)   Width    P2
 //    o======================o            <- Top
 //                            \
-//                             \  ลาดถม 1:FillSlope (หรือลาดตัด 1:CutSlope ขึ้นไป)
-//                              o P3      <- Daylight (ชน Target Surface)
+//                             \  fill slope 1:FillSlope (or cut slope 1:CutSlope going up)
+//                              o P3      <- Daylight (meets the Target Surface)
 //
-// แก้โค้ดในเว็บแล้วรูปจะวาดใหม่เอง · Console.WriteLine(...) จะขึ้นในช่อง Log ของเว็บ
+// Edit the code in the web app and the picture is drawn again · Console.WriteLine(...) shows in the Log palette of the web app
 
 using System;
 using Autodesk.Civil;
@@ -63,7 +63,7 @@ namespace TestSubassembly
         private const double LayoutSlopeLength = 3.0;
 
         // ------------------------------------------------------------------
-        // Civil 3D เรียก 4 เมธอดนี้ผ่าน .atc (ต้องเป็น public, ไม่มีพารามิเตอร์)
+        // Civil 3D calls these 4 methods through the .atc (they must be public, with no parameters)
 
         public void GetLogicalNames()
         {
@@ -87,9 +87,9 @@ namespace TestSubassembly
             {
                 corridorState = CivilApplication.ActiveDocument.CorridorState;
                 corridorState.ParamsLong.Add(SideParam, 0);
-                corridorState.ParamsDouble.Add(WidthParam, 4.0);       // ความกว้างสัน (m)
-                corridorState.ParamsDouble.Add(FillSlopeParam, 2.0);   // ลาดถม 1:2 (ดิ่ง:ราบ)
-                corridorState.ParamsDouble.Add(CutSlopeParam, 1.5);    // ลาดตัด 1:1.5
+                corridorState.ParamsDouble.Add(WidthParam, 4.0);       // crest width (m)
+                corridorState.ParamsDouble.Add(FillSlopeParam, 2.0);   // fill slope 1:2 (vertical:horizontal)
+                corridorState.ParamsDouble.Add(CutSlopeParam, 1.5);    // cut slope 1:1.5
             }
             catch (Exception e)
             {
@@ -99,7 +99,7 @@ namespace TestSubassembly
 
         public void GetOutputParameters()
         {
-            // ไม่มี output parameter
+            // no output parameters
         }
 
         public void Draw()
@@ -125,13 +125,13 @@ namespace TestSubassembly
             double fillSlope = cs.ParamsDouble.Value(FillSlopeParam);
             double cutSlope = cs.ParamsDouble.Value(CutSlopeParam);
 
-            // จุดใน Points.Add เป็นค่าเทียบ origin: offset (ขวา +), elevation (ขึ้น +)
+            // Points.Add takes values from origin: offset (right +), elevation (up +)
             Point p1 = cs.Points.Add(0.0, 0.0, "CrestIn");
             Point p2 = cs.Points.Add(flip * width, 0.0, "CrestOut");
             Link top = cs.Links.Add(new[] { p1, p2 }, "Top");
             top.Codes.TryAdd("Datum");
 
-            // Layout mode หรือไม่ได้กำหนด surface -> วาดลาดถมยาวคงที่ไว้ให้เห็นรูป
+            // Layout mode or no surface assigned -> draw a fixed-length fill slope so the shape shows
             ObjectId surfaceId = ObjectId.Null;
             if (cs.Mode != CorridorMode.Layout)
             {
@@ -145,8 +145,8 @@ namespace TestSubassembly
                 return;
             }
 
-            // หา daylight: ลองลาดถมลงไปหา surface ก่อน ถ้าไม่ชน (P2 อยู่ใต้ดิน) ใช้ลาดตัดขึ้นไปแทน
-            // IntersectSurface ใช้พิกัดจริง (absolute) จึงต้องบวก/ลบ CurrentOffset, CurrentElevation
+            // find the daylight: try the fill slope down to the surface first; if it does not meet it (P2 is below the surface), use the cut slope going up instead
+            // IntersectSurface uses real (absolute) coordinates, so add / subtract CurrentOffset, CurrentElevation
             var start = new PointInMem
             {
                 Station = cs.CurrentStation,
@@ -159,12 +159,12 @@ namespace TestSubassembly
             try
             {
                 hit = cs.IntersectSurface(surfaceId, cs.CurrentAlignmentId, start, lookRight, -1.0 / fillSlope);
-                kind = "ถม";
+                kind = "fill";
             }
             catch
             {
                 hit = cs.IntersectSurface(surfaceId, cs.CurrentAlignmentId, start, lookRight, 1.0 / cutSlope);
-                kind = "ตัด";
+                kind = "cut";
             }
 
             Point p3 = cs.Points.Add(hit.Offset - cs.CurrentOffset, hit.Elevation - cs.CurrentElevation, "Daylight");
@@ -172,7 +172,7 @@ namespace TestSubassembly
             slope.Codes.TryAdd("Top");
             slope.Codes.TryAdd("Datum");
 
-            Console.WriteLine($"{kind}: daylight ที่ offset {p3.Offset:0.000}, elev {p3.Elevation:0.000}");
+            Console.WriteLine($"{kind}: daylight at offset {p3.Offset:0.000}, elev {p3.Elevation:0.000}");
         }
 
         // ------------------------------------------------------------------

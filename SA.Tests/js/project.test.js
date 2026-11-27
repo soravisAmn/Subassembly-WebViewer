@@ -5,7 +5,7 @@ const { ProjectV3 } = (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   // only the pure part (before the page part)
   const src = fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js/project.js"), "utf8").split("// ---------------- page")[0];
-  const ctx = vm.createContext({ console });
+  const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
   vm.runInContext(src + "\nthis.ProjectV3 = ProjectV3;", ctx);
   return ctx;
 })();

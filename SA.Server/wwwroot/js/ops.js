@@ -13,10 +13,10 @@ const Ops = (() => {
   // จุดที่ตามไปเองเมื่อจุดที่อ้างถึงย้ายทั้งหมด
   const FOLLOW = { delta: d => [d.from], polar: d => [d.from], slopeLength: d => [d.from], between: d => [d.a, d.b], intersect: d => [d.a1, d.a2, d.b1, d.b2],
                    tangent: d => [d.corner, d.toward, d.other], offset: d => [d.a, d.b] };
-  const WHY = { origin: "เป็นจุด origin", slopeToSurface: "ลาดจนชนดิน (ตำแหน่งขึ้นกับผิวดิน)", onSurface: "อยู่บนผิวดิน",
-                between: "อยู่บนเส้นของจุดที่ไม่ได้ย้าย", intersect: "เป็นจุดตัดของเส้นที่ไม่ได้ย้ายทั้งหมด", external: "เป็นจุดของโค้ดเดิม",
-                tangent: "เป็นจุดสัมผัสของ Fillet ที่มุม / เส้นไม่ได้ย้ายทั้งหมด", offset: "เป็นเส้นขนาน (Offset) ของเส้นที่ไม่ได้ย้ายทั้งหมด",
-                extendToGround: "ต่อลงถึงดิน (ตำแหน่งขึ้นกับผิวดิน)" };
+  const WHY = { origin: tx("ops.why.origin"), slopeToSurface: tx("ops.why.slopeToSurface"), onSurface: tx("ops.why.onSurface"),
+                between: tx("ops.why.between"), intersect: tx("ops.why.intersect"), external: tx("ops.why.code"),
+                tangent: tx("ops.why.tangent"), offset: tx("ops.why.offset"),
+                extendToGround: tx("ops.why.extend") };
   const num = v => Expr.num(v);
 
   // ชุดที่เลือก -> จุด / link / shape ทั้งหมดที่เกี่ยว (ปลาย link, link ของ shape)
@@ -99,8 +99,8 @@ const Ops = (() => {
       if (ignore && ignore.has(g.id)){ g.points.forEach(p => set.delete(p)); continue; }
       const closed = g.points.every(m => Spec.refs(Spec.byId(spec.points, m).def).every(r => g.points.includes(r) || r === g.pivot));
       if (all && (g.pivot === pivot || closed)){ (g.pivot === pivot ? merge : compose).push(g.id); g.points.forEach(p => set.delete(p)); continue; }
-      const why = all ? `อยู่ในกลุ่มหมุน ${g.id} ที่อ้างจุดนอกกลุ่ม — หมุนซ้ำได้ด้วยจุดหมุนเดิม (${g.pivot}) หรือแก้มุมใน Properties`
-                      : `อยู่ในกลุ่มหมุน ${g.id} แล้ว (เลือกให้ครบทั้งกลุ่มเพื่อหมุนซ้ำ)`;
+      const why = all ? tx("ops.why.inGroupOut", { id: g.id, pivot: g.pivot })
+                      : tx("ops.why.inGroup", { id: g.id });
       for (const p of inSel){ blocked.push({ id: p, why }); set.delete(p); }
     }
     const done = new Set([...merge, ...compose, ...(ignore || [])]);
@@ -126,13 +126,13 @@ const Ops = (() => {
       }
       if (!bridge){
         const out = blocked.concat(pl.blocked);
-        for (const id of set) if (!M.has(id) && !out.some(b => b.id === id)) out.push({ id, why: "หมุนไม่ได้" });
+        for (const id of set) if (!M.has(id) && !out.some(b => b.id === id)) out.push({ id, why: tx("ops.why.cannotRotate") });
         return { members, merge, compose, blocked: out };
       }
       if (!set.has(bridge) && !grouped(bridge) && Spec.byId(spec.points, bridge)) set.add(bridge);
-      else { blocked.push({ id: by, why: `อ้าง ${bridge} ซึ่งอ้างจุดในชุดที่หมุน แต่ ${bridge} หมุนไม่ได้` }); set.delete(by); }
+      else { blocked.push({ id: by, why: tx("ops.why.bridge", { bridge, v2: bridge }) }); set.delete(by); }
     }
-    return { members: [], merge, compose, blocked: blocked.concat([...set].map(id => ({ id, why: "หมุนไม่ได้ (โครงสร้างซับซ้อนเกิน)" }))) };
+    return { members: [], merge, compose, blocked: blocked.concat([...set].map(id => ({ id, why: tx("ops.why.tooComplex") }))) };
   }
   // มุมเดิม + มุมที่หมุนเพิ่ม (นิพจน์ได้)
   function addAngle(a, b){

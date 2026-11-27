@@ -30,7 +30,7 @@ function asmBody(a){
 function run(){
   if (inFlight){ pending = true; return; }
   const list = asms().filter(a => a.items.some(it => hasCode(it) || it.spec));
-  if (!list.length){ asmRes = {}; setStatus("ok", "workspace ว่าง"); renderAll(); return; }
+  if (!list.length){ asmRes = {}; setStatus("ok", t("ws.empty")); renderAll(); return; }
   inFlight = true;
   const t0 = performance.now();
   const bodies = list.map(asmBody), sent = { ...sentSpec };
@@ -45,7 +45,7 @@ function run(){
         if (x && x.attachState !== "lost" && !(drag && drag.id === it.id)){ it.attach.x = x.originX; it.attach.y = x.originY; }
       }
       const n = allItems().length, bad = allItems().filter(it => itemStatus(it.id) === "e").length;
-      setStatus(bad ? "busy" : "ok", `${n} subassembly${bad ? ` · ${bad} มีปัญหา` : ""} · ${(performance.now() - t0).toFixed(0)} ms`);
+      setStatus(bad ? "busy" : "ok", `${n} subassembly${bad ? t("ws.problems", { bad }) : ""} · ${(performance.now() - t0).toFixed(0)} ms`);
       if (!drag) persist();
       renderAll();
     })
@@ -372,7 +372,7 @@ function addItem(props, a){
   const attach = n ? { type:"free", x: a.baseline.x + 2 + (n % 4) * 1.5, y: a.baseline.y + 2.5 }
                    : { type:"baseline", x: a.baseline.x, y: a.baseline.y };
   const it = Object.assign({ id: newId(), className: null, params: {}, attach }, props);
-  History.act(`เพิ่ม ${itemLabel(it)}`);
+  History.act(t("ws.add", { v1: itemLabel(it) }));
   a.items.push(it);
   setSel({ type:"item", item: it.id });
   run();
@@ -383,12 +383,12 @@ function addItem(props, a){
 // ลบหลายตัวพร้อมกัน = Undo ก้อนเดียว
 function removeItems(ids){
   const n = ids.length;
-  History.batch(n === 1 ? `ลบ ${itemLabel(itemById(ids[0]))}` : `ลบ ${n} subassembly`, () => ids.forEach(removeItem));
+  History.batch(n === 1 ? t("ws.delete", { v1: itemLabel(itemById(ids[0])) }) : t("ws.deleteItems", { n }), () => ids.forEach(removeItem));
   setSelList([]);
 }
 function removeItem(id){
   const a = asmOfItem(id); if (!a) return;
-  History.act(`เอา ${itemLabel(itemById(id))} ออก`);
+  History.act(t("ws.remove", { v1: itemLabel(itemById(id)) }));
   if (state.editing === id) state.editing = null;
   // ตัวที่เกาะอยู่กับตัวนี้: ปลดให้ลอยอยู่ที่ตำแหน่งเดิม
   for (const k of a.items) if (k.attach.type === "point" && k.attach.parent === id){
@@ -434,7 +434,7 @@ function moveToAsm(id, target){
 
 function removeAsm(id){
   const a = asmById(id); if (!a) return;
-  History.act(`ลบ ${a.name}`);
+  History.act(t("ws.deleteName", { name: a.name }));
   if (a.items.some(i => i.id === state.editing)) state.editing = null;
   WS().assemblies = asms().filter(x => x.id !== id);
   if (!asms().length) WS().assemblies.push(newAssembly("Assembly 1"));
@@ -445,7 +445,7 @@ function removeAsm(id){
 function addAsm(){
   const xs = asms().map(a => a.baseline.x);
   const a = newAssembly("Assembly " + (asms().length + 1), { x: (xs.length ? Math.max(...xs) : 0) + 20, y: asms()[0] ? asms()[0].baseline.y : 0 });
-  History.act(`เพิ่ม ${a.name}`);
+  History.act(t("ws.addName", { name: a.name }));
   asms().push(a);
   setSel({ type:"asm", asm: a.id });
   fit();
@@ -456,7 +456,7 @@ function snapCandidates(id){
   const banned = descendants(id); banned.add(id);
   const c = [];
   for (const a of asms()){
-    c.push({ x: a.baseline.x, y: a.baseline.y, asm: a.id, attach:{ type:"baseline" }, label:"แกน " + a.name });
+    c.push({ x: a.baseline.x, y: a.baseline.y, asm: a.id, attach:{ type:"baseline" }, label:t("ws.baseline", { name: a.name }) });
     for (const it of a.items){
       if (banned.has(it.id)) continue;
       const r = asmRes[it.id];
@@ -464,7 +464,7 @@ function snapCandidates(id){
       r.result.points.forEach((p, i) => {
         const code = p.codes[0] || null;
         c.push({ x:p.x, y:p.y, asm: a.id, attach:{ type:"point", parent: it.id, code, index: i },
-                 label: (code || `จุด #${i} (ไม่มี code)`) + " · " + itemLabel(it) });
+                 label: (code || t("ws.pointNoCode", { i })) + " · " + itemLabel(it) });
       });
     }
   }
@@ -477,7 +477,7 @@ function insertOnSurface(px){
   for (let i = 0; i < s.length - 1; i++){
     if (x > s[i].x && x < s[i+1].x){
       const t = (x - s[i].x) / (s[i+1].x - s[i].x);
-      History.act("เพิ่มจุด surface");
+      History.act(t("ws.surfAdd"));
       s.splice(i + 1, 0, { x: snapV(x), y: s[i].y + t * (s[i+1].y - s[i].y) });
       state.sel = { type:"spt", i: i + 1 };
       changed(); renderTree();
@@ -487,7 +487,7 @@ function insertOnSurface(px){
 }
 function deleteSurfacePoint(i){
   if (i == null || i < 0 || state.surface.length <= 2) return;
-  History.act(`ลบจุด surface #${i}`);
+  History.act(t("ws.surfDelete", { i }));
   state.surface.splice(i, 1);
   state.sel = { type:"surface" };
   changed(); renderTree();
@@ -499,7 +499,7 @@ function setAddMode(on){
 }
 function showBanner(t){
   const b = $("banner");
-  if (!t && addMode) t = "โหมด Add point: คลิกบนเส้น surface เพื่อแทรกจุด · Esc เพื่อออก";
+  if (!t && addMode) t = t("ws.addMode");
   b.textContent = t || ""; b.style.display = t ? "block" : "none";
 }
 
@@ -525,18 +525,18 @@ svg.addEventListener("pointerdown", e => {
     const i = +t.dataset.i;
     state.sel = { type:"spt", i };
     drag = { type:"spt", i };
-    History.act(`ลากจุด surface #${i}`);
+    History.act(t("ws.surfDrag", { i }));
     renderAll();
   } else if (kind === "seg"){
     const now = performance.now(), dbl = lastSegDown && now - lastSegDown.t < 350 && Math.hypot(px - lastSegDown.px, py - lastSegDown.py) < 6;
     lastSegDown = { t: now, px, py };
     if (addMode || dbl){ lastSegDown = null; insertOnSurface(px); return; }
     drag = { type:"all", py, px, ys: state.surface.map(p => p.y), moved:false };
-    History.act("เลื่อน surface");
+    History.act(t("ws.surfMove"));
   } else if (kind === "baseline"){
     const a = asmById(t.dataset.asm);
     drag = { type:"baseline", asm: a.id, px, py, x0: a.baseline.x, y0: a.baseline.y, moved:false };
-    History.act(`ย้ายแกน ${a.name}`);
+    History.act(t("ws.moveBaseline", { name: a.name }));
   } else if (ITEM_KINDS.includes(kind)){
     const id = t.dataset.id, it = itemById(id);
     if (!it) return;
@@ -548,7 +548,7 @@ svg.addEventListener("pointerdown", e => {
     } else {
       const { x: ox, y: oy } = itemOrigin(it);
       drag = { type:"item", id, obj, px, py, ox, oy, ox0: ox, oy0: oy, moved:false, attach: it.attach, cands: snapCandidates(id), hot:null };
-      History.act(`ย้าย / เกาะ ${itemLabel(it)}`);
+      History.act(t("ws.moveAttach", { v1: itemLabel(it) }));
     }
   } else {
     drag = { type:"box", px, py, qx: px, qy: py, moved:false, hit: null };
@@ -591,14 +591,14 @@ svg.addEventListener("pointermove", e => {
     if (!drag.moved) return;
     const dy = snapV(wy(py) - wy(drag.py));
     state.surface.forEach((p, i) => p.y = drag.ys[i] + dy);
-    showTip(px, py, `เลื่อน surface ${dy >= 0 ? "+" : ""}${f3(dy)} m`);
+    showTip(px, py, t("ws.surfShift", { v1: dy >= 0 ? "+" : "", v2: f3(dy) }));
     changed();
   } else if (drag.type === "baseline"){
     if (!drag.moved) return;
     const a = asmById(drag.asm);
     a.baseline.x = snapV(drag.x0 + (px - drag.px) / state.view.scale);
     a.baseline.y = snapV(drag.y0 - (py - drag.py) / (state.view.scale * state.view.ve));
-    showTip(px, py, `แกน ${a.name}\nระดับ ${f3(elevOf(a.baseline.y))}`);
+    showTip(px, py, t("ws.tipBaseline", { name: a.name, v2: f3(elevOf(a.baseline.y)) }));
     changed();
   } else if (drag.type === "item"){
     if (!drag.moved) return;
@@ -613,7 +613,7 @@ svg.addEventListener("pointermove", e => {
     if (best){ ox = best.x; oy = best.y; drag.attach = { ...best.attach, x: ox, y: oy }; }
     else { ox = snapV(ox); oy = snapV(oy); drag.attach = { type:"free", x: ox, y: oy }; }
     drag.ox = ox; drag.oy = oy; drag.target = best ? best.asm : null;
-    showBanner(best ? "ปล่อยเพื่อเกาะที่ " + best.label : "ปล่อยตรงนี้ = ยังไม่เกาะ (ลอยอยู่)");
+    showBanner(best ? t("ws.dropAttach", { label: best.label }) : t("ws.dropFloat"));
     tip.style.display = "none";
     render(); run();
   }
@@ -692,7 +692,7 @@ function hoverTip(e, px, py){
   const r = id ? asmRes[id] : null, it = id ? itemById(id) : null, a = id ? asmOfItem(id) : null;
   if (k === "pt" && r && r.result){
     const p = r.result.points[i];
-    showTip(px, py, `${itemLabel(it)} #${i} ${p.codes.join(", ") || "(no code)"}\nOffset ${f3(offOf(p.x, a))}  (จากแกน)\nElev   ${f3(elevOf(p.y))}`);
+    showTip(px, py, t("ws.tipPoint", { v1: itemLabel(it), i, v3: p.codes.join(", ") || "(no code)", v4: f3(offOf(p.x, a)), v5: f3(elevOf(p.y)) }));
   } else if (k === "link" && r && r.result){
     const l = r.result.links[i];
     showTip(px, py, `${itemLabel(it)} link #${i}: ${l.pts.join("→")}\n${l.codes.join(", ") || "(no code)"}`);
@@ -701,17 +701,17 @@ function hoverTip(e, px, py){
     showTip(px, py, `${itemLabel(it)} shape #${i}\n${s.codes.join(", ") || "(no code)"}`);
   } else if (k === "h"){
     const p = state.surface[i];
-    showTip(px, py, `surface #${i}\nOffset ${f3(offOf(p.x))}  (จากแกน)\nElev   ${f3(elevOf(p.y))}`);
+    showTip(px, py, t("ws.tipSurf", { i, v2: f3(offOf(p.x)), v3: f3(elevOf(p.y)) }));
   } else if (k === "baseline"){
     const b = asmById(e.target.dataset.asm);
-    showTip(px, py, `แกน ${b.name} (ลากเพื่อย้าย)\nระดับ ${f3(elevOf(b.baseline.y))}`);
+    showTip(px, py, t("ws.tipBaselineDrag", { name: b.name, v2: f3(elevOf(b.baseline.y)) }));
   } else if (k === "item" && it){
-    showTip(px, py, `${itemLabel(it)}\nลากไปปล่อยที่แกน/จุดเพื่อเกาะ`);
+    showTip(px, py, t("ws.tipItemDrag", { v1: itemLabel(it) }));
   } else if ((k === "dpt" || k === "dlink" || k === "dshape") && it && drawRes[id]){
     const sid = e.target.dataset.sid, d = drawRes[id];
     if (k === "dpt"){
       const p = Spec.byId(it.spec.points, sid), q = d.pts[sid];
-      showTip(px, py, `${itemLabel(it)} ${sid} ${p.codes.join(", ") || ""}\n${Spec.POINT_TYPES[p.def.type]}\nOffset ${f3(offOf(d.ox + q.x, a))}  (จากแกน)\nElev   ${f3(elevOf(d.oy + q.y))}`);
+      showTip(px, py, t("ws.tipItemPoint", { v1: itemLabel(it), sid, v3: p.codes.join(", ") || "", v4: Spec.POINT_TYPES[p.def.type], v5: f3(offOf(d.ox + q.x, a)), v6: f3(elevOf(d.oy + q.y)) }));
     } else {
       const o = k === "dlink" ? Spec.byId(it.spec.links, sid) : Spec.byId(it.spec.shapes, sid);
       showTip(px, py, `${itemLabel(it)} ${sid}\n${o.codes.join(", ") || "(no code)"}`);

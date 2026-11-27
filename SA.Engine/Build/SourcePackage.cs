@@ -46,7 +46,7 @@ public partial class BuildEngine
                 File.Move(t, t + ".template");
             }
             var report = ReportWriter.Build(new ReportData(plan.DllName, plan.Project, null, null, cat, check, plan.Classes, DateTime.Now,
-                $"Source package: {plan.DllName}.dll (ยังไม่ได้ build)"));
+                $"Source package: {plan.DllName}.dll (not built)"));
             File.WriteAllText(Path.Combine(stage, "report.md"), report);
             File.WriteAllText(Path.Combine(stage, "README.txt"), Readme(plan.DllName, plan.Classes), new UTF8Encoding(true));
 
@@ -73,7 +73,7 @@ if not defined C3DInstall (
   for /d %%D in ("%ProgramFiles%\Autodesk\AutoCAD 20*") do if exist "%%~D\C3D\AeccDbMgd.dll" set "C3DInstall=%%~D\"
 )
 if not defined C3DInstall (
-  echo ไม่พบ Civil 3D ^(AutoCAD 20xx\C3D\AeccDbMgd.dll^) - ตั้ง C3DInstall เองแล้วรันใหม่
+  echo Civil 3D not found ^(AutoCAD 20xx\C3D\AeccDbMgd.dll^) - set C3DInstall yourself and run again
   exit /b 1
 )
 if not "%C3DInstall:~-1%"=="\" set "C3DInstall=%C3DInstall%\"
@@ -90,21 +90,21 @@ if not errorlevel 1 (
   for %%A in ({{dll}}_tools.atc {{dll}}_palette.atc) do (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = [IO.File]::ReadAllText('%~dp0%%A.template'); [IO.File]::WriteAllText('%~dp0%%A', $t.Replace('{{DllPathToken}}', [Security.SecurityElement]::Escape('%~dp0{{dll}}.dll')), (New-Object Text.UTF8Encoding $false))"
     if errorlevel 1 (
-      echo เขียน %%A ไม่ได้
+      echo cannot write %%A
       exit /b 1
     )
   )
   echo OK: %~dp0{{dll}}.dll
-  echo ต่อไป: CONTENTBROWSER - Add Catalog - %~dp0{{dll}}.atc
+  echo next: CONTENTBROWSER - Add Catalog - %~dp0{{dll}}.atc
   exit /b 0
 )
 findstr /c:"being used by another process" /c:"MSB3027" /c:"MSB3021" build.log >nul && (
-  echo ปิด Civil 3D ก่อน
+  echo close Civil 3D first
   exit /b 1
 )
 echo FAILED:
 findstr /r /c:": error " build.log
-echo (log ทั้งหมด: build.log)
+echo (full log: build.log)
 exit /b 1
 """;
         return s.Replace("\r\n", "\n").Replace("\n", "\r\n");
@@ -112,21 +112,21 @@ exit /b 1
 
     static string Readme(string dll, IReadOnlyList<ClassInfo> classes) => string.Join("\r\n", (string[])
     [
-        $"{dll} — subassembly สำหรับ Civil 3D (source package จาก SA Drawing Studio)",
+        $"{dll}: subassemblies for Civil 3D (source package from SA Drawing Studio)",
         "",
-        "ในนี้มีไฟล์ .cs, โปรเจกต์ .csproj, build.bat, Tool Catalog (.atc + icons) และ report.md — ไม่มี DLL ของ Autodesk",
+        "It holds the .cs files, the .csproj project, build.bat, the Tool Catalog (.atc + icons) and report.md; no Autodesk DLLs",
         "",
-        "ขั้นตอน (เครื่องที่มี Civil 3D 2025-2027):",
-        "1. ติดตั้ง .NET SDK: Civil 3D 2025 / 2026 ใช้ .NET 8, Civil 3D 2027 ใช้ .NET 10 (https://dotnet.microsoft.com)",
-        "2. แตก zip ไว้ในโฟลเดอร์ที่จะใช้จริง แล้วเพิ่มโฟลเดอร์นั้นเป็น Trusted Location ของ Civil 3D (Options → Files)",
-        "3. ปิด Civil 3D แล้วดับเบิลคลิก build.bat (ถ้ามี Civil 3D หลายรุ่น: set C3DInstall=C:\\Program Files\\Autodesk\\AutoCAD 2026\\ ก่อนรัน)",
-        $"4. ได้ {dll}.dll ข้าง {dll}.atc (build.bat เขียน path เต็มของ DLL ลง {dll}_tools.atc ให้ — ถ้าย้ายโฟลเดอร์ ให้รัน build.bat ใหม่) — เปิด Civil 3D พิมพ์ CONTENTBROWSER → Add Catalog → เลือก {dll}.atc",
-        "5. ลากเครื่องมือไปใส่ Tool Palette แล้วใส่ลง assembly",
+        "Steps (on a PC with Civil 3D 2025-2027):",
+        "1. Install the .NET SDK: Civil 3D 2025 / 2026 use .NET 8, Civil 3D 2027 uses .NET 10 (https://dotnet.microsoft.com)",
+        "2. Unzip into the folder you will really use, then add that folder as a Trusted Location of Civil 3D (Options → Files)",
+        "3. Close Civil 3D and double-click build.bat (with several Civil 3D versions: set C3DInstall=C:\\Program Files\\Autodesk\\AutoCAD 2026\\ before running it)",
+        $"4. You get {dll}.dll next to {dll}.atc (build.bat writes the full path of the DLL into {dll}_tools.atc; if you move the folder, run build.bat again). Open Civil 3D, type CONTENTBROWSER → Add Catalog → choose {dll}.atc",
+        "5. Drag the tools onto a Tool Palette, then into an assembly",
         "",
-        "class ใน DLL:",
+        "Classes in the DLL:",
         .. classes.Select(c => "  " + c.FullName),
         "",
-        "ถ้า build ไม่ผ่าน ดู build.log · ถ้าขึ้น \"ปิด Civil 3D ก่อน\" ให้ปิด Civil 3D แล้วรันใหม่",
+        "If the build fails, see build.log · if it says \"close Civil 3D first\", close Civil 3D and run it again",
         ""
     ]);
 }

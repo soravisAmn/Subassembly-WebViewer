@@ -25,11 +25,11 @@ function startCmd(name){
   closeTyping();
   const fresh = { name, base: null, pt: null, cand: null, convert: false, ghost: null, geom: null, n: 0,
                   baseCand: null, ang: 0, copyRot: false, sub: null, ref1: null, refAng: 0, refText: null };
-  if (name === "rotate" && !state.editing) return flashBanner("Rotate ใช้กับส่วนที่วาดใน Edit mode (คลิกขวาที่ subassembly → Edit)");
+  if (name === "rotate" && !state.editing) return flashBanner(t("cmdline.rotateNeedEdit"));
   if (name === "paste"){
-    if (!clip) return flashBanner("คลิปบอร์ดว่าง — Ctrl+C / Ctrl+X ก่อน");
-    if (clip.kind === "drawn" && !state.editing) return flashBanner("วางส่วนที่วาดได้ใน Edit mode (เข้า Edit ตัวที่จะวางก่อน)");
-    if (clip.kind === "items" && state.editing) return flashBanner("วาง subassembly ได้นอก Edit mode (ออกจาก Edit ก่อน)");
+    if (!clip) return flashBanner(t("cmdline.clipEmpty"));
+    if (clip.kind === "drawn" && !state.editing) return flashBanner(t("cmdline.pasteDrawnNeedEdit"));
+    if (clip.kind === "items" && state.editing) return flashBanner(t("cmdline.pasteItemsNoEdit"));
     Object.assign(cmd, fresh, { stage: "dest", base: clip.base, geom: clip.geom || null });
   } else Object.assign(cmd, fresh, { stage: pickedList().length ? "base" : "select" });
   draw.lastCyc = null;
@@ -45,30 +45,30 @@ function endCmd(msg){
 // Enter / คลิกขวา: จบการเลือก · จบ Copy
 function cmdEnter(){
   if (cmd.stage === "select"){
-    if (!pickedList().length) return endCmd("ยังไม่ได้เลือกอะไร — ยกเลิก " + CMD_NAMES[cmd.name]);
+    if (!pickedList().length) return endCmd(t("cmdline.nothingCancel", { cmd: CMD_NAMES[cmd.name] }));
     cmd.stage = "base";
     if (!state.editing) cmd.geom = itemsGeom(cmdItems());
     cmdBanner(); refreshSnap(); return;
   }
-  if (cmd.name === "copy" && cmd.stage === "dest") return endCmd(cmd.n ? `Copy แล้ว ${cmd.n} ครั้ง` : "");
+  if (cmd.name === "copy" && cmd.stage === "dest") return endCmd(cmd.n ? t("cmdline.copiedN", { n: cmd.n }) : "");
 }
 
 function cmdBanner(){
   const b = $("banner"), N = CMD_NAMES[cmd.name], n = cmd.name === "paste" ? clip.n : pickedList().length;
   const rot = cmd.name === "rotate";
-  const t = {
-    select: `${N}: เลือก object (คลิก / คลุม) แล้วกด Enter · Esc = ยกเลิก`,
-    base: rot ? `Rotate ${n} objects: คลิกจุดหมุน (base point) · Esc = ยกเลิก` : `${N} ${n} objects: คลิกจุดฐาน (base point) · Esc = ยกเลิก`,
+  const text = {
+    select: t("cmdline.b.select", { cmd: N }),
+    base: rot ? t("cmdline.b.rotBase", { n }) : t("cmdline.b.base", { cmd: N, n }),
     dest: rot ? rotBannerText(n)
-              : `${N} ${n} objects: คลิกปลายทาง · Tab / พิมพ์ตัวเลข = พิมพ์ระยะ · Esc = ยกเลิก` + (cmd.name === "copy" ? ` · Enter = จบ${cmd.n ? ` (วางแล้ว ${cmd.n})` : ""}` : "")
+              : t("cmdline.b.dest", { cmd: N, n }) + (cmd.name === "copy" ? (cmd.n ? t("cmdline.b.copyEndN", { n: cmd.n }) : t("cmdline.b.copyEnd")) : "")
   }[cmd.stage];
-  b.innerHTML = esc(t); b.style.display = "block";
+  b.innerHTML = esc(text); b.style.display = "block";
   if (rot){
     // จุดที่หมุนไม่ได้: บอกเหตุผล (รอบนี้ยังไม่มีตัวเลือกแปลงเป็นค่าคงที่)
     const bl = cmd.stage !== "select" ? rotTrialPlan().blocked : [];
     if (bl.length){
       const d = document.createElement("div"); d.className = "banner-warn";
-      d.textContent = "⚠ ไม่หมุน: " + bl.slice(0, 6).map(x => `${x.id} (${x.why})`).join(", ") + (bl.length > 6 ? ` … +${bl.length - 6}` : "");
+      d.textContent = t("cmdline.notRotated", { list: bl.slice(0, 6).map(x => `${x.id} (${x.why})`).join(", ") + (bl.length > 6 ? ` … +${bl.length - 6}` : "") });
       b.appendChild(d);
     }
     return;
@@ -78,9 +78,9 @@ function cmdBanner(){
   const blocked = info ? info.blocked : [];
   if (blocked.length || cmd.convert){
     const d = document.createElement("div"); d.className = "banner-warn";
-    d.textContent = cmd.convert ? "แปลงจุดที่ขึ้นกับสิ่งอื่นเป็นระยะคงที่ (delta) แล้วย้าย "
-      : "⚠ ไม่ย้าย: " + blocked.slice(0, 6).map(x => `${x.id} (${x.why})`).join(", ") + (blocked.length > 6 ? ` … +${blocked.length - 6}` : "") + " ";
-    d.appendChild(btn(cmd.convert ? "ไม่แปลง" : "แปลงเป็นระยะคงที่ (delta) แล้วย้าย", () => { cmd.convert = !cmd.convert; cmdBanner(); refreshSnap(); }));
+    d.textContent = cmd.convert ? t("cmdline.convertOn")
+      : t("cmdline.notMoved", { list: blocked.slice(0, 6).map(x => `${x.id} (${x.why})`).join(", ") + (blocked.length > 6 ? ` … +${blocked.length - 6}` : "") });
+    d.appendChild(btn(cmd.convert ? t("cmdline.convertOff") : t("cmdline.convert"), () => { cmd.convert = !cmd.convert; cmdBanner(); refreshSnap(); }));
     b.appendChild(d);
   }
 }
@@ -164,7 +164,7 @@ function placeAttach(id, o, banned){
 }
 function moveItems(ids, v){
   const set = new Set(ids), banned = new Set(ids.flatMap(id => [id, ...descendants(id)]));
-  History.batch(`ย้าย ${ids.length} subassembly`, () => {
+  History.batch(t("cmdline.moveItems", { n: ids.length }), () => {
     for (const id of ids){
       const it = itemById(id), at = it.attach;
       if (at.type === "point" && set.has(at.parent)) continue;          // ตัวที่เกาะตัวในชุด = ตามไปเอง
@@ -222,7 +222,7 @@ function cmdSnap(m){
   return pickSnap(Track.merge(list, trackCands(m)), () => cmdFree(m, A));     // Tracking: ตำแหน่งอย่างเดียว (ไม่เก็บลง spec)
 }
 function wsSnapPoints(){
-  const pts = asms().map(a => ({ x: a.baseline.x, y: a.baseline.y, label: "แกน " + a.name }));
+  const pts = asms().map(a => ({ x: a.baseline.x, y: a.baseline.y, label: t("cmdline.baseline", { name: a.name }) }));
   for (const it of allItems()){
     const rr = asmRes[it.id], d = drawRes[it.id], o = itemOrigin(it);
     pts.push({ x: o.x, y: o.y, label: "origin · " + itemLabel(it) });
@@ -238,7 +238,7 @@ function cmdFree(m, A){
   const sl = slopeLock();
   if (sl) dy = (m.y < A.y ? -1 : 1) * Expr.value(slopeMag(sl), {}) * Math.abs(dx);
   else if (state.bar.ortho){ if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0; }
-  return { kind: "free", x: A.x + dx, y: A.y + dy, label: sl ? `ลาด ${sl}` : "" };
+  return { kind: "free", x: A.x + dx, y: A.y + dy, label: sl ? t("cmdline.slope", { s: sl }) : "" };
 }
 function cmdMove(px, py){
   draw.lastPx = px; draw.lastPy = py;
@@ -263,18 +263,18 @@ function cmdTip(px, py){
   if (!c) return;
   if (c.label) lines.push((OSNAP_LABEL[c.kind] ? `${OSNAP_LABEL[c.kind]}: ` : "") + c.label);
   if (cmd.name === "rotate" && cmd.stage === "dest"){
-    lines.push(cmd.sub === "ref1" ? "มุมอ้างอิง: จุดแรก" : cmd.sub === "ref2" ? "มุมอ้างอิง: จุดที่สอง"
-             : `หมุน ${f3(cmd.ang)}° (${cmd.ang >= 0 ? "ทวนเข็ม" : "ตามเข็ม"})` + (cmd.refText != null || cmd.refAng ? ` · อ้างอิง ${cmd.refText != null ? cmd.refText : f3(cmd.refAng)}°` : ""));
-    lines.push(n >= 2 ? `Tab = snap ตัวถัดไป (${draw.cyc.i + 1}/${n}) · พิมพ์ตัวเลข = พิมพ์มุม` : "พิมพ์ตัวเลข / Tab = พิมพ์มุม (นิพจน์ / parameter ได้)");
+    lines.push(cmd.sub === "ref1" ? t("cmdline.tip.ref1") : cmd.sub === "ref2" ? t("cmdline.tip.ref2")
+             : t(cmd.ang >= 0 ? "cmdline.tip.rotCcw" : "cmdline.tip.rotCw", { a: f3(cmd.ang) }) + (cmd.refText != null || cmd.refAng ? t("cmdline.tip.rotRef", { a: cmd.refText != null ? cmd.refText : f3(cmd.refAng) }) : ""));
+    lines.push(n >= 2 ? t("cmdline.tip.nextSnapAngle", { i: draw.cyc.i + 1, n }) : t("cmdline.tip.typeAngle"));
     return showTip(px, py, lines.join("\n"));
   }
   if (cmd.stage === "dest"){
     const dx = cmd.pt.x - cmd.base.x, dy = cmd.pt.y - cmd.base.y;
-    lines.push(`dx ${f3(dx)} · dy ${f3(dy)} · ยาว ${f3(Math.hypot(dx, dy))} m`);
-    if (cmd.ghost && cmd.ghost.follow.length) lines.push("ขยับตาม: " + cmd.ghost.follow.slice(0, 8).join(", ") + (cmd.ghost.follow.length > 8 ? " …" : ""));
-  } else lines.push("จุดฐาน (base point)");
-  if (n >= 2) lines.push(`Tab = snap ตัวถัดไป (${draw.cyc.i + 1}/${n})`);
-  if (cmd.stage === "dest") lines.push(n >= 2 ? "พิมพ์ตัวเลข = พิมพ์ระยะ" : "พิมพ์ตัวเลข / Tab = พิมพ์ระยะ");
+    lines.push(t("cmdline.tip.dxdy", { dx: f3(dx), dy: f3(dy), len: f3(Math.hypot(dx, dy)) }));
+    if (cmd.ghost && cmd.ghost.follow.length) lines.push(t("cmdline.tip.follow", { list: cmd.ghost.follow.slice(0, 8).join(", ") + (cmd.ghost.follow.length > 8 ? " …" : "") }));
+  } else lines.push(t("cmdline.tip.base"));
+  if (n >= 2) lines.push(t("cmdline.tip.nextSnap", { i: draw.cyc.i + 1, n }));
+  if (cmd.stage === "dest") lines.push(n >= 2 ? t("cmdline.tip.typeDist") : t("cmdline.tip.typeDistTab"));
   showTip(px, py, lines.join("\n"));
 }
 function cmdClick(px, py){
@@ -289,7 +289,7 @@ function cmdClick(px, py){
   if (cmd.name === "rotate"){
     if (cmd.sub === "ref1"){ cmd.ref1 = cmd.pt; cmd.sub = "ref2"; cmdBanner(); return cmdMove(px, py); }
     if (cmd.sub === "ref2"){
-      if (Math.hypot(cmd.pt.x - cmd.ref1.x, cmd.pt.y - cmd.ref1.y) < 1e-9) return flashBanner("คลิกจุดที่สองให้ห่างจากจุดแรก");
+      if (Math.hypot(cmd.pt.x - cmd.ref1.x, cmd.pt.y - cmd.ref1.y) < 1e-9) return flashBanner(t("cmdline.refApart"));
       cmd.refAng = rotAngleOf(cmd.ref1, cmd.pt); cmd.refText = null; cmd.sub = null; cmdBanner(); return cmdMove(px, py);
     }
     return rotCommit(rotMouseText());
@@ -301,11 +301,11 @@ function cmdCommit(v){
   let msg = "";
   if (state.editing){
     const it = editItem(), n = cmd.name === "paste" ? clip.n : pickedList().length;
-    const label = cmd.name === "move" ? `ย้าย ${n} objects` : `${N} ${n} objects`;
+    const label = cmd.name === "move" ? t("cmdline.moveN", { n }) : `${N} ${n} objects`;
     const g = cmdTrial(v);
     specEdit(spec => applyDrawn(spec, it, v), it, label);
-    msg = label + (g.info.blocked.length ? " · ไม่ย้าย: " + g.info.blocked.map(x => x.id).join(", ") : "")
-                + (g.follow.length ? ` · ขยับตาม ${g.follow.length} จุด` : "");
+    msg = label + (g.info.blocked.length ? t("cmdline.notMovedTail", { list: g.info.blocked.map(x => x.id).join(", ") }) : "")
+                + (g.follow.length ? t("cmdline.followTail", { n: g.follow.length }) : "");
   } else {
     const ids = cmdItems();
     if (cmd.name === "move") moveItems(ids, v);
@@ -320,11 +320,11 @@ function cmdCommit(v){
 const rotAngleOf = (a, b) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
 const normAng = a => { a = ((a + 180) % 360 + 360) % 360 - 180; return Math.abs(a + 180) < 1e-9 ? 180 : a; };
 function rotBannerText(n){
-  const opt = ` · [C] Copy${cmd.copyRot ? " (เปิด)" : ""} · [R] Reference · Esc = ยกเลิก`;
-  if (cmd.sub === "ref1") return `Rotate ${n} objects — Reference: คลิกจุดแรกของมุมอ้างอิง (หรือ Tab = พิมพ์มุมอ้างอิง)` + opt;
-  if (cmd.sub === "ref2") return `Rotate ${n} objects — Reference: คลิกจุดที่สองของมุมอ้างอิง` + opt;
-  const ref = cmd.refText != null || cmd.refAng ? ` (มุมใหม่ − อ้างอิง ${cmd.refText != null ? cmd.refText : Expr.num(cmd.refAng)}°)` : "";
-  return `Rotate ${n} objects${cmd.copyRot ? " (สำเนา)" : ""}: ลากเมาส์ = มุม${ref} ทวนเข็ม + · คลิก = ตกลง · Tab / พิมพ์ = พิมพ์มุม` + opt;
+  const opt = t(cmd.copyRot ? "cmdline.rot.optOn" : "cmdline.rot.opt");
+  if (cmd.sub === "ref1") return t("cmdline.rot.ref1", { n }) + opt;
+  if (cmd.sub === "ref2") return t("cmdline.rot.ref2", { n }) + opt;
+  const ref = cmd.refText != null || cmd.refAng ? t("cmdline.rot.refPart", { a: cmd.refText != null ? cmd.refText : Expr.num(cmd.refAng) }) : "";
+  return t(cmd.copyRot ? "cmdline.rot.dragCopy" : "cmdline.rot.drag", { n, ref }) + opt;
 }
 // ตัวเลือกระหว่างระบุมุม: C = สลับ Copy · R = Reference
 function rotOption(k){
@@ -363,10 +363,10 @@ function rotCommit(screenTxt){
     const pos = posOf(drawRes[it.id]);
     const ids = cmd.copyRot ? Ops.clone(spec, cmdFrag(it), spec, { pos }).points : cmdFrag(it).points;
     res = Ops.rotate(spec, ids, rotPivot(spec, F), stored);
-  }, it, `${cmd.copyRot ? "หมุนสำเนา" : "หมุน"} ${n} objects ${txt}°`);
+  }, it, t(cmd.copyRot ? "cmdline.rot.undoCopy" : "cmdline.rot.undo", { n, a: txt }));
   const bl = res ? res.blocked : [];
-  endCmd(`หมุน ${txt}°` + (res && res.group ? ` (กลุ่มหมุน ${res.group})` : res && res.merge.length ? ` (เพิ่มมุมของ ${res.merge.join(", ")})` : "")
-         + (bl.length ? " · ไม่หมุน: " + bl.map(x => x.id).join(", ") : ""));
+  endCmd(t("cmdline.rot.done", { a: txt }) + (res && res.group ? t("cmdline.rot.group", { g: res.group }) : res && res.merge.length ? t("cmdline.rot.merge", { list: res.merge.join(", ") }) : "")
+         + (bl.length ? t("cmdline.rot.notTail", { list: bl.map(x => x.id).join(", ") }) : ""));
 }
 // เงา: ชุดที่เลือก (จุด + link) หมุนรอบจุดหมุนตามมุมจากเมาส์ (ดูรูปคร่าวๆ — ของที่อ้างตามจะเห็นหลังคลิก)
 function rotGhost(){
@@ -378,9 +378,9 @@ function rotGhost(){
 function openRotTyping(first){
   const it = editItem(), box = $("dyn"), ref = cmd.sub === "ref1" || cmd.sub === "ref2";
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">Rotate: ${ref ? "มุมอ้างอิง (องศา ทวนเข็มจาก +x บนจอ)" : "มุมหมุน (องศา ทวนเข็ม + บนจอ" + (cmd.refText != null || cmd.refAng ? " — มุมใหม่ แล้วหักมุมอ้างอิง" : "") + ")"} · นิพจน์ / ชื่อ parameter ได้ · Enter = ตกลง · Esc = ยกเลิก</div>
-    <label>${ref ? "อ้างอิง" : "มุม"}<input data-f="a" placeholder="${ref ? "0" : f3(cmd.ang + (cmd.refText != null || cmd.refAng ? cmd.refAng : 0))}"><button type="button" class="dyn-par" title="สร้าง parameter ใหม่จากช่องนี้">+</button></label>`
-    + (ref ? "" : `<label class="dyn-chk"><input type="checkbox" data-f="copy"${cmd.copyRot ? " checked" : ""}> Copy (ต้นฉบับอยู่ที่เดิม)</label>`);
+  box.innerHTML = `<div class="dyn-h">${t(ref ? "cmdline.dyn.refAngle" : cmd.refText != null || cmd.refAng ? "cmdline.dyn.angleRef" : "cmdline.dyn.angle")}</div>
+    <label>${ref ? t("cmdline.dyn.ref") : t("cmdline.dyn.ang")}<input data-f="a" placeholder="${ref ? "0" : f3(cmd.ang + (cmd.refText != null || cmd.refAng ? cmd.refAng : 0))}"><button type="button" class="dyn-par" title="${esc(t("dyn.newParam"))}">+</button></label>`
+    + (ref ? "" : `<label class="dyn-chk"><input type="checkbox" data-f="copy"${cmd.copyRot ? " checked" : ""}> ${t("cmdline.dyn.copy")}</label>`);
   const inp = box.querySelector("[data-f=a]"), names = () => specNames(it);
   const check = () => { const r = checkTyped("a", inp.value.trim(), names()); inp.classList.toggle("bad", !r.ok); inp.title = r.ok ? "" : r.error; };
   inp.addEventListener("input", check);
@@ -427,11 +427,11 @@ function openCmdTyping(first){
   const R = trackOn() && trk.list.length ? Track.main(trk.list) : null, B = R || cmd.base;
   const box = $("dyn"), m = { x: cmd.pt.x - B.x, y: cmd.pt.y - B.y };
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">${CMD_NAMES[cmd.name]}: ${R ? `<b>ระยะจาก ${esc(R.label || OSNAP_LABEL[R.kind])}</b> (Tracking)` : "ระยะจากจุดฐาน"} · เว้นว่าง = ใช้ค่าจากเมาส์ · dx พิมพ์ ระยะ&lt;มุม ได้ · Enter = ตกลง · Esc = ยกเลิก</div>
+  box.innerHTML = `<div class="dyn-h">${R ? t("cmdline.dyn.fromTrack", { cmd: CMD_NAMES[cmd.name], from: esc(R.label || OSNAP_LABEL[R.kind]) }) : t("cmdline.dyn.fromBase", { cmd: CMD_NAMES[cmd.name] })}</div>
     <label>dx<input data-f="dx" placeholder="${f3(m.x)}"></label>
     <label>dy<input data-f="dy" placeholder="${f3(m.y)}"></label>
-    <label>slope<input data-f="slope" placeholder="เช่น 1:2"></label>
-    <label>ยาว<input data-f="length" placeholder="ตามแนวลาด"></label>`;
+    <label>slope<input data-f="slope" placeholder="${esc(t("dyn.slopePh"))}"></label>
+    <label>${t("dyn.length")}<input data-f="length" placeholder="${esc(t("dyn.alongSlope"))}"></label>`;
   for (const inp of box.querySelectorAll("input")){
     inp.addEventListener("input", () => {
       const chk = checkTyped(inp.dataset.f, inp.value.trim(), []);
@@ -516,20 +516,20 @@ function renderCmdOverlay(){
 function copyClip(cut){
   if (state.editing){
     const it = editItem(), r = it && drawRes[it.id];
-    if (!r || !pickedList().length) return flashBanner("ยังไม่ได้เลือกอะไร");
+    if (!r || !pickedList().length) return flashBanner(t("cmdline.nothingSelected"));
     const frag = cmdFrag(it), pos = posOf(r), P = frag.points.map(id => pos[id]).filter(Boolean);
     clip = { kind: "drawn", spec: JSON.parse(JSON.stringify(it.spec)), frag, pos, raw: JSON.parse(JSON.stringify(r.raw || {})), F: r.flip, from: it.id, n: pickedList().length,
              base: { x: Math.min(...P.map(p => p.x)), y: Math.min(...P.map(p => p.y)) } };
     if (cut) deleteDrawnSet(it, pickedList());
   } else {
     const ids = cmdItems();
-    if (!ids.length) return flashBanner("ยังไม่ได้เลือก subassembly");
+    if (!ids.length) return flashBanner(t("cmdline.noItemSelected"));
     const geom = itemsGeom(ids), P = geom.flat();
     clip = { kind: "items", srcs: itemSrcs(ids), geom, n: ids.length,
              base: { x: Math.min(...P.map(p => p.x)), y: Math.min(...P.map(p => p.y)) } };
     if (cut) removeItems(ids);
   }
-  flashBanner(`${cut ? "ตัด" : "คัดลอก"} ${clip.n} objects แล้ว — Ctrl+V = วาง`);
+  flashBanner(t(cut ? "cmdline.cutDone" : "cmdline.copyDone", { n: clip.n }));
 }
 
 // ---------------- ตาราง shortcut (? / F1) — generated from the command registry (js/commands.js HELP) ----------------

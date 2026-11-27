@@ -66,7 +66,7 @@ static class DrawingTests
             var json1 = cases[0]!["spec"]!.ToJsonString();
             var file = CodeGenerator.GenerateFile(DrawingSpec.Parse(json1), json1, "Crest.cs");
             // ผู้ใช้เขียนโค้ดเพิ่มนอกช่วงป้าย
-            file = file.Replace("// ไม่มี output parameter", "// ไม่มี output parameter\r\n            // ผู้ใช้เขียนเอง: ห้ามหาย");
+            file = file.Replace("// no output parameters", "// no output parameters\r\n            // ผู้ใช้เขียนเอง: ห้ามหาย");   // round 14: the generated comment is English
             var b1 = CodeGenerator.FindBlock(file) ?? throw new Exception("หาช่วงป้ายไม่เจอ");
             if (!CodeGenerator.BlockMatchesSpec(b1)) throw new Exception("ช่วงที่เพิ่งสร้างต้องตรงกับ sa-spec");
             if (b1.SpecJson == null || JsonNode.Parse(b1.SpecJson)!.ToJsonString() != JsonNode.Parse(json1)!.ToJsonString()) throw new Exception("อ่าน sa-spec กลับมาไม่ตรง");

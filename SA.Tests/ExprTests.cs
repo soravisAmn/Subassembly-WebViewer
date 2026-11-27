@@ -45,15 +45,15 @@ static class ExprTests
         });
         test("ชนิด / error ภาษาไทยพร้อมตำแหน่ง", () =>
         {
-            Throws(() => Cs("Width > 1"), "ช่องนี้ต้องเป็นตัวเลข", "ช่องตัวเลข");
-            Throws(() => Cs("Width + 1", "bool"), "ช่องนี้ต้องเป็นจริง/เท็จ", "ช่องเงื่อนไข");
-            Throws(() => Cs("true + 1"), "ด้านซ้ายของ + ต้องเป็นตัวเลข แต่ได้จริง/เท็จ (ตำแหน่ง 1)", "true + 1");
+            Throws(() => Cs("Width > 1"), "This box must be number", "ช่องตัวเลข");
+            Throws(() => Cs("Width + 1", "bool"), "This box must be true/false", "ช่องเงื่อนไข");
+            Throws(() => Cs("true + 1"), "left side of + must be number but got true/false (at 1)", "true + 1");
             Throws(() => Cs("1 < 2 < 3", "bool"), "a < b < c", "ต่อกัน");
             Throws(() => Cs("Width = 3", "bool"), "==", "= ตัวเดียว");
-            Throws(() => Cs("P4.y"), "ไม่มีจุด P4", "จุดที่ไม่มี");
-            Throws(() => Cs("P3 + 1"), "P3 เป็นจุด", "ชื่อจุดลอยๆ");
-            Throws(() => Cs("ground(P3, \"Rock\")"), "ไม่มี target ชื่อ Rock", "target");
-            Throws(() => SpecExpr.ToCs("P3.y", new HashSet<string>()), "อ้างจุดไม่ได้", "ช่องที่อ้างจุดไม่ได้");
+            Throws(() => Cs("P4.y"), "No point P4", "จุดที่ไม่มี");
+            Throws(() => Cs("P3 + 1"), "P3 is a point", "ชื่อจุดลอยๆ");
+            Throws(() => Cs("ground(P3, \"Rock\")"), "No target named Rock", "target");
+            Throws(() => SpecExpr.ToCs("P3.y", new HashSet<string>()), "cannot refer to points", "ช่องที่อ้างจุดไม่ได้");
         });
         test("คำสงวน and / or / not / true / false ตั้งเป็นชื่อ parameter ไม่ได้ (ไม่สนตัวพิมพ์)", () =>
         {
@@ -73,7 +73,7 @@ static class ExprTests
             """;
             var code = CodeGenerator.GenerateFile(DrawingSpec.Parse(json), json, "Old4b.cs");
             if (code.Contains("Limit(")) throw new Exception("ต้องไม่มี Limit");
-            Throws(() => Cs("limited(P2)", "bool"), "ไม่มีฟังก์ชัน limited()", "limited()");
+            Throws(() => Cs("limited(P2)", "bool"), "No function limited()", "limited()");
         });
 
         Console.WriteLine("\nกิ่ง -> C#");
@@ -103,7 +103,7 @@ static class ExprTests
                                          "FirstOf(cs, \"P4\", P2, P3)", "B1 ? AddPoint(cs, P2", "B1 ? AddLink(cs, \"L2\"" })
                 if (!code.Contains(part)) throw new Exception($"โค้ดต้องมี: {part}\n{code}");
             var dup = json.Replace("\"name\": \"Up\"", "\"name\": \"Side\"").Replace("\"test\": \"Up\"", "\"test\": \"Side\"");
-            Throws(() => CodeGenerator.GenerateFile(DrawingSpec.Parse(dup), dup, "Br.cs"), "ซ้ำ", "ชื่อเงื่อนไขซ้ำกับ parameter");
+            Throws(() => CodeGenerator.GenerateFile(DrawingSpec.Parse(dup), dup, "Br.cs"), "is the same as a parameter", "ชื่อเงื่อนไขซ้ำกับ parameter");
         });
     }
 }

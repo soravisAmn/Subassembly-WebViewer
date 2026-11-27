@@ -2,10 +2,11 @@
 // รัน: node SA.Tests/js/logic.test.js
 // (ไม่มี node: รันใน console ของหน้าเว็บได้ด้วย globalThis.SA_LIB = { Expr, Spec, Ops } แล้ว eval ไฟล์นี้ในฟังก์ชัน)
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const { Expr, Spec, Ops } = typeof require === "function" ? (() => {
   const fs = require("fs"), path = require("path"), vm = require("vm");
   const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-  const ctx = vm.createContext({ console });
+  const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
   vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("ops.js") + "\nthis.Expr = Expr; this.Spec = Spec; this.Ops = Ops;", ctx);
   return ctx;
 })() : globalThis.SA_LIB;

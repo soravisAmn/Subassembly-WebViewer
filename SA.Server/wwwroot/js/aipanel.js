@@ -14,7 +14,7 @@ function aiCheckEdits(){
     if (!it){ Proposals.finish(p, "cancelled", "subassembly removed"); continue; }
     if (it.spec && JSON.stringify(it.spec) !== p.base){
       Proposals.finish(p, "cancelled", "user edited the subassembly");
-      flashBanner(`ข้อเสนอ AI ${p.id} ถูกยกเลิก เพราะมีการแก้ ${itemLabel(it)} — ให้ Claude อ่านใหม่แล้วเสนออีกครั้ง`);
+      flashBanner(t("ai.cancelled", { id: p.id, v2: itemLabel(it) }));
     }
   }
 }
@@ -31,11 +31,11 @@ function aiAccept(p){
     if (it.spec) specEdit(s => {
       for (const k of Object.keys(s)) if (!(k in p.spec)) delete s[k];
       Object.assign(s, JSON.parse(JSON.stringify(p.spec)));
-    }, it, `รับข้อเสนอ AI ${p.id}`);
+    }, it, t("ai.acceptUndo", { id: p.id }));
     else { it.spec = p.spec; persist(); }
   }
   aiAddScenarios(p, it);
-  flashBanner(`รับข้อเสนอ ${p.id} แล้ว — ยังไม่ได้เขียนไฟล์ กด Save (.cs) เมื่อพร้อม (Ctrl+Z ย้อนได้)`);
+  flashBanner(t("ai.accepted", { id: p.id }));
   renderAll();
 }
 // accepted AI scenarios -> scenarios of the project (round 8 format; ground given relative to the item origin)
@@ -54,7 +54,7 @@ function aiAddScenarios(p, it){
 function aiReject(p){
   if (p.status !== "pending") return;
   Proposals.finish(p, "rejected");
-  flashBanner(`ปฏิเสธข้อเสนอ ${p.id} แล้ว — ไม่มีอะไรเปลี่ยน`);
+  flashBanner(t("ai.rejected", { id: p.id }));
   renderAll();
 }
 
@@ -103,7 +103,7 @@ function renderAi(){
   const pend = Proposals.pending();
   $("n-ai").textContent = pend.length ? String(pend.length) : "";
   const st = $("ai-status");
-  st.textContent = aiLastCall ? `Claude เชื่อมต่อแล้ว${pend.length ? ` · ข้อเสนอรอ ${pend.length}` : ""}` : "";
+  st.textContent = aiLastCall ? t("ai.connected", { v1: pend.length ? t("ai.pending", { n: pend.length }) : "" }) : "";
   st.classList.toggle("wait", pend.length > 0);
   if (typeof updateRibbon === "function") updateRibbon();
   const box = $("ai-pane");
@@ -111,30 +111,30 @@ function renderAi(){
   box.innerHTML = "";
   if (!pend.length){
     const done = Proposals.all().slice(-1)[0];
-    div("empty", done ? `ไม่มีข้อเสนอที่รออยู่ · ล่าสุด ${done.id}: ${({ accepted: "รับแล้ว", rejected: "ปฏิเสธแล้ว", cancelled: "ถูกยกเลิก" })[done.status] || done.status}` : "ยังไม่มีข้อเสนอจาก Claude", box);
+    div("empty", done ? t("ai.noneWaiting", { id: done.id, v2: ({ accepted: t("ai.st.accepted"), rejected: t("ai.st.rejected"), cancelled: t("ai.st.cancelled") })[done.status] || done.status }) : t("ai.none"), box);
     return;
   }
   for (const p of pend){
     const it = aiItemOf(p), card = div("ai-card", "", box);
     card.dataset.pid = p.id;                   // round 11: the chat's proposal chip scrolls to this card
     const head = div("ai-head", "", card);
-    head.textContent = `${p.id} · ${itemLabel(it)}${p.isNew ? " (ตัวใหม่)" : ""} · ${Proposals.opCount(p)} ขั้น`;
+    head.textContent = t("ai.head", { id: p.id, v2: itemLabel(it), v3: p.isNew ? t("ai.new") : "", v4: Proposals.opCount(p) });
     if (p.summary){ const s = div("ai-sum", "", card); s.textContent = p.summary; }
     const bar = div("btns", null, card);
-    const yes = btn("รับทั้งหมด", () => aiAccept(p), false, "รับทุกขั้น เป็น Undo ก้อนเดียว ยังไม่เขียนไฟล์"); yes.classList.add("primary");
-    bar.append(yes, btn("ปฏิเสธ", () => aiReject(p), false, "ทิ้งข้อเสนอ ไม่มีอะไรเปลี่ยน"));
+    const yes = btn(t("ai.acceptAll"), () => aiAccept(p), false, t("ai.acceptAllTip")); yes.classList.add("primary");
+    bar.append(yes, btn(t("ai.reject"), () => aiReject(p), false, t("ai.rejectTip")));
     const n = Proposals.opCount(p);
     if (n > 1){
       const row = div("ai-step", "", card), lab = document.createElement("span"), r = document.createElement("input");
       r.type = "range"; r.min = 0; r.max = n; r.value = p.step == null ? n : p.step;
-      lab.textContent = `ดูทีละขั้น ${r.value} / ${n}`;
-      r.oninput = () => { p.step = +r.value === n ? null : +r.value; lab.textContent = `ดูทีละขั้น ${r.value} / ${n}`; render(); };
+      lab.textContent = t("ai.step", { value: r.value, n });
+      r.oninput = () => { p.step = +r.value === n ? null : +r.value; lab.textContent = t("ai.step", { value: r.value, n }); render(); };
       row.append(lab, r);
     }
-    const legend = div("ai-legend", `<i style="background:${AI_COLOR.added}"></i>เพิ่ม <i style="background:${AI_COLOR.changed}"></i>แก้ <i style="background:${AI_COLOR.removed}"></i>ลบ`, card);
-    legend.title = "สีบนรูป";
+    const legend = div("ai-legend", t("ai.legend", { added: AI_COLOR.added, changed: AI_COLOR.changed, removed: AI_COLOR.removed }), card);
+    legend.title = t("ai.colours");
     if (p.warnings.length){ const w = div("ai-warn", "", card); w.textContent = "⚠ " + [...new Set(p.warnings)].join("\n⚠ "); }
-    if (p.scenarios.length){ const s = div("ai-sum", "", card); s.textContent = "Scenario ที่เสนอ: " + p.scenarios.map(c => c.name).join(", "); }
+    if (p.scenarios.length){ const s = div("ai-sum", "", card); s.textContent = t("ai.scenarios", { v1: p.scenarios.map(c => c.name).join(", ") }); }
     const pre = document.createElement("pre"); pre.className = "lg-text"; pre.textContent = Logic.diffText(JSON.parse(p.base), p.spec); card.appendChild(pre);
   }
 }

@@ -14,11 +14,11 @@ const AUX_TOOLS = ["point", "link", "polygon", "ngon", "arc", "fillet", "interse
 // เครื่องมือที่คลิกบน link (ไม่ใช่ snap จุด)
 const LINK_TOOLS = ["fillet", "intersect", "offset", "extend"];
 // ข้อความ "ไม่เกิดตอนนี้" ของ object ที่ off: กิ่งที่ไม่เกิด / ต่อลงถึงดินที่ไม่ต้องต่อ
-const offText = (sp, off) => off === Spec.GROUND_OFF ? "ไม่เกิดตอนนี้ (Extend to Surface: ปลายไม่ลอยเหนือดิน / ไม่มีผิวดิน — ไม่ต่อ)" : `ไม่เกิดตอนนี้ (กิ่ง ${branchPath(sp, off)})`;
+const offText = (sp, off) => off === Spec.GROUND_OFF ? tx("draw.offGround") : tx("draw.offBranch", { v1: branchPath(sp, off) });
 const auxDrawing = () => draw.aux && AUX_TOOLS.includes(draw.tool);
 // X ระหว่างวาด: สลับโหมด Auxiliary ของชิ้นที่กำลังจะสร้าง (จุด / link ที่สร้างใหม่ = aux · จุดเดิมที่ snap ไม่เปลี่ยน)
 function toggleDrawAux(){
-  if (!AUX_TOOLS.includes(draw.tool)) return flashBanner(`X (Auxiliary) ใช้กับ Point / Link / Polygon / Arc / Fillet / Intersect / Offset — ${TOOL_NAMES[draw.tool]} ไม่มีโหมดนี้`);
+  if (!AUX_TOOLS.includes(draw.tool)) return flashBanner(tx("draw.auxNot", { v1: TOOL_NAMES[draw.tool] }));
   draw.aux = !draw.aux;
   showBanner(drawBanner()); refreshSnap();
 }
@@ -61,15 +61,15 @@ function drawBranch(){
 function chooseDrawBranch(){
   const it = editItem(); if (!it || !it.spec) return;
   const sp = it.spec, brs = (sp.logic || {}).branches || [];
-  if (!brs.length) return flashBanner("ยังไม่มีกิ่ง — สร้างเงื่อนไขก่อน (Properties → เกิดเมื่อ → + เงื่อนไขใหม่ / ปุ่ม Daylight Cut/Fill)");
-  openDialog("วาดลงกิ่ง (B)", b => {
-    div("hint", "object ที่สร้างด้วยเครื่องมือวาดหลังจากนี้จะเข้ากิ่งที่เลือก (Copy / Paste คงกิ่งเดิมของต้นฉบับ)", b);
+  if (!brs.length) return flashBanner(tx("draw.noBranch"));
+  openDialog(tx("draw.branchTitle"), b => {
+    div("hint", tx("draw.branchHint"), b);
     const list = div("flist", null, b);
-    const pick = id => { draw.branch = id; closeDialog(); showBanner(drawBanner()); renderEditBar(); flashBanner(id ? `วาดลงกิ่ง: ${branchPath(sp, id)}` : "วาดแบบเกิดเสมอ"); };
-    const x0 = btn("", () => pick(null)); x0.innerHTML = `เกิดเสมอ<small>${draw.branch ? "" : "ใช้อยู่"}</small>`; list.appendChild(x0);
+    const pick = id => { draw.branch = id; closeDialog(); showBanner(drawBanner()); renderEditBar(); flashBanner(id ? tx("draw.branchSet", { v1: branchPath(sp, id) }) : tx("draw.branchAlways")); };
+    const x0 = btn("", () => pick(null)); x0.innerHTML = tx("draw.always", { v1: draw.branch ? "" : tx("draw.inUse") }); list.appendChild(x0);
     for (const br of brs){
       const x = btn("", () => pick(br.id));
-      x.innerHTML = `<i class="brdot" style="background:${branchColor(sp, br.id)}"></i>${esc(br.id)}: ${esc(branchPath(sp, br.id))}<small>${draw.branch === br.id ? "ใช้อยู่" : ""}</small>`;
+      x.innerHTML = `<i class="brdot" style="background:${branchColor(sp, br.id)}"></i>${esc(br.id)}: ${esc(branchPath(sp, br.id))}<small>${draw.branch === br.id ? tx("draw.inUse") : ""}</small>`;
       list.appendChild(x);
     }
   });
@@ -88,7 +88,7 @@ const arcOpt = () => (state.arc ||= { mode: "3p" });
 const filletOpt = () => (state.fillet ||= { r: "0.5" });
 // Offset: ระยะที่ใช้ล่าสุด (นิพจน์ / ชื่อ parameter ได้ เช่น RockThickness)
 const offsetOpt = () => (state.offset ||= { d: "0.5" });
-const OSNAP_LABEL = { end: "Endpoint", mid: "Midpoint", cen: "Center", int: "Intersection", surf: "Surface", perp: "Perpendicular", near: "Nearest", ray: "ลาดชนดิน", trk: "Tracking" };
+const OSNAP_LABEL = { end: "Endpoint", mid: "Midpoint", cen: "Center", int: "Intersection", surf: "Surface", perp: "Perpendicular", near: "Nearest", ray: tx("draw.snapRay"), trk: "Tracking" };
 
 // ---------------- spec ของ item ----------------
 const editItem = () => itemById(state.editing);
@@ -145,12 +145,12 @@ function csharpMismatch(it){
   if (!rr || !rr.generated || !rr.result || !d || inFlight || pending || rr.specJson !== JSON.stringify(it.spec)) return null;
   const exp = [];
   for (const p of it.spec.points){ const q = d.pts[p.id]; if (q && !q.err && !Spec.isAux(p)) exp.push([p.id, q.x, q.y]); }   // จุด auxiliary ไม่ Points.Add
-  for (const l of it.spec.links){ const q = d.links[l.id]; if (q && !q.err && !q.aux) for (let i = 1; i < q.path.length - 1; i++) exp.push([l.id + " จุดกลาง", q.path[i].x, q.path[i].y]); }
+  for (const l of it.spec.links){ const q = d.links[l.id]; if (q && !q.err && !q.aux) for (let i = 1; i < q.path.length - 1; i++) exp.push([tx("draw.midPoint", { id: l.id }), q.path[i].x, q.path[i].y]); }
   const P = rr.result.points;
-  if (P.length !== exp.length) return `ผลรันโค้ด C# ได้ ${P.length} จุด แต่ที่วาดคำนวณได้ ${exp.length} จุด` + (hasCode(it) ? " (โค้ดนอกช่วงป้ายสร้างจุดเองด้วย?)" : "");
+  if (P.length !== exp.length) return tx("draw.codeCount", { n: P.length, v2: exp.length }) + (hasCode(it) ? tx("draw.codeExtra") : "");
   for (let i = 0; i < exp.length; i++){
     const [id, x, y] = exp[i], px = P[i].x - rr.originX, py = P[i].y - rr.originY;
-    if (Math.abs(px - x) > 1e-6 || Math.abs(py - y) > 1e-6) return `${id}: ที่วาด (${f3(x)}, ${f3(y)}) แต่โค้ด C# ได้ (${f3(px)}, ${f3(py)})`;
+    if (Math.abs(px - x) > 1e-6 || Math.abs(py - y) > 1e-6) return tx("draw.codeDiff", { id, v2: f3(x), v3: f3(y), v4: f3(px), v5: f3(py) });
   }
   return null;
 }
@@ -166,7 +166,7 @@ function normItem(it){
 }
 function limitDroppedNotice(it, ids){
   if (!ids.length) return;
-  const msg = `Max / Min ถูกเอาออกแล้ว — จุด ${ids.join(", ")} ของ ${itemLabel(it)} ใช้ตำแหน่งตามนิยามเดิม`;
+  const msg = tx("draw.maxMinGone", { v1: ids.join(", "), v2: itemLabel(it) });
   setTimeout(() => { showBanner(msg); setTimeout(() => { if ($("banner").textContent === msg) showBanner(draw.tool ? drawBanner() : ""); }, 8000); }, 300);
 }
 const drawingDirty = it => !!it.spec && it.savedSpec !== JSON.stringify(it.spec);
@@ -178,7 +178,7 @@ const canSaveDrawing = it => !!it && !!it.spec && (!hasCode(it) || (!!it.file &&
 function specEdit(fn, it, label){
   it = it || editItem();
   if (!it || !it.spec) return;
-  History.act(label || "แก้ส่วนที่วาด");
+  History.act(label || tx("draw.editUndo"));
   // วาดลงกิ่ง: ของที่เครื่องมือวาดเพิ่งสร้างเข้ากิ่งที่เลือก (ถ้าตัด / ถม ตั้งกิ่งเอง)
   // ถ้าตัด / ถม ตั้งกิ่งเอง · Extend to Surface ใช้กิ่งของเส้นเดิม
   const br = draw.tool && draw.tool !== "cutfill" && draw.tool !== "extend" && it.id === state.editing ? drawBranch() : null, s0 = br ? snapshotIds(it.spec) : null;
@@ -207,15 +207,15 @@ function deleteDrawnSet(it, list){
   const extra = [...gone].filter(g => !picked.has(g));
   // dimensions / slope labels bound to what goes (round 10 M2) are named too
   const annLeft = new Set(Display.all(trial).map(x => x.ann.id)), annLost = Display.all(it.spec).map(x => x.ann.id).filter(id => !annLeft.has(id));
-  const what = objs.length === 1 ? objs[0].id : `${objs.length} objects ที่เลือก`;
-  const list_ = extra.length > 15 ? extra.slice(0, 15).join(", ") + ` … และอีก ${extra.length - 15} ชิ้น` : extra.join(", ");
+  const what = objs.length === 1 ? objs[0].id : tx("draw.nSelected", { n: objs.length });
+  const list_ = extra.length > 15 ? extra.slice(0, 15).join(", ") + tx("draw.andMore", { v1: extra.length - 15 }) : extra.join(", ");
   const annTxt = annLost.length ? `annotation ${annLost.join(", ")}` : "";
-  if ((extra.length || annLost.length) && !confirm(`ลบ ${what} จะลบ ${[extra.length ? `${list_} ที่พึ่งอยู่ (รวม ${extra.length} ชิ้น)` : "", annTxt].filter(Boolean).join(" และ ")} ไปด้วย ตกลงไหม? (Ctrl+Z ย้อนได้)`)) return;
+  if ((extra.length || annLost.length) && !confirm(tx("draw.deleteAsk", { what, v2: [extra.length ? tx("draw.dependents", { list_, n: extra.length }) : "", annTxt].filter(Boolean).join(tx("draw.and")) }))) return;
   // Array ที่เสียชิ้นส่วน = เลิกเป็นกลุ่ม (ถามก่อน)
   const lostArr = (it.spec.arrays || []).filter(g => !(trial.arrays || []).some(x => x.id === g.id)).map(g => g.id);
-  if (lostArr.length && !confirm(`${what} เป็นส่วนของ Array ${lostArr.join(", ")} — ลบแล้วจะเลิกเป็น Array (ที่เหลือเป็นจุด / link ธรรมดา แก้ N / dx / dy รวมไม่ได้อีก) ตกลงไหม? (Ctrl+Z ย้อนได้)`)) return;
+  if (lostArr.length && !confirm(tx("draw.deleteArray", { what, v2: lostArr.join(", ") }))) return;
   const n = picked.size + extra.length;
-  specEdit(s => { for (const o of objs) Spec.removeCascade(s, DRAWN_KIND[o.type], o.id); }, it, n === 1 ? `ลบ ${objs[0].id}` : `ลบ ${n} objects`);
+  specEdit(s => { for (const o of objs) Spec.removeCascade(s, DRAWN_KIND[o.type], o.id); }, it, n === 1 ? tx("draw.deleteOne", { v1: objs[0].id }) : tx("draw.deleteN", { n }));
   setSel({ type:"item", item: it.id });
 }
 
@@ -234,37 +234,37 @@ function setTool(t){
 function drawBanner(){
   if (!draw.tool) return "";
   const t = {
-    point: "Point: คลิกเพื่อวางจุด (อ้างจากจุดที่เลือกอยู่)",
-    link: draw.chain.length ? "Link: คลิกจุดถัดไป · คลิกขวา/Enter = จบเส้นนี้" : "Link: คลิกจุดเริ่ม",
-    shape: draw.chain.length ? `Shape: คลิกจุดรอบรูปต่อ (${draw.chain.length} จุด) · คลิกจุดแรก/Enter = ปิดรูป` : "Shape: คลิกจุดรอบรูปตามลำดับ",
-    daylight: draw.chain.length ? "Slope to Surface: เลื่อนเมาส์เลือกทิศ แล้วคลิก (slope ตามปุ่มที่ล็อกในแถบล่าง ไม่ล็อก = 1:2)" : "Slope to Surface: คลิกจุดเริ่ม",
-    follow: draw.chain.length ? "Follow Surface: คลิกจุดปลาย" : "Follow Surface: คลิกจุดเริ่ม",
-    polygon: draw.chain.length ? `Polygon: คลิกจุดถัดไป (${draw.chain.length} จุด) · คลิกจุดแรก / Enter / C = ปิดรูป` : "Polygon: คลิกจุดแรก",
-    ngon: draw.chain.length ? `Regular Polygon ${ngonOpt().n} ด้าน (${ngonOpt().mode === "circumscribed" ? "รัศมีถึงกึ่งกลางด้าน" : "รัศมีถึงมุม"}): ลากรัศมี / มุม แล้วคลิก · Tab = พิมพ์ N, R, θ`
-                            : `Regular Polygon ${ngonOpt().n} ด้าน: คลิกจุดศูนย์กลาง (เกาะจุดเดิมได้) · Tab = ตั้ง N / โหมด`,
+    point: tx("draw.p.point"),
+    link: draw.chain.length ? tx("draw.p.linkNext") : tx("draw.p.linkStart"),
+    shape: draw.chain.length ? tx("draw.p.shapeNext", { n: draw.chain.length }) : tx("draw.p.shapeStart"),
+    daylight: draw.chain.length ? tx("draw.p.daylightDir") : tx("draw.p.daylightStart"),
+    follow: draw.chain.length ? tx("draw.p.followEnd") : tx("draw.p.followStart"),
+    polygon: draw.chain.length ? tx("draw.p.polygonNext", { n: draw.chain.length }) : tx("draw.p.polygonStart"),
+    ngon: draw.chain.length ? tx("draw.p.ngonDrag", { v1: ngonOpt().n, v2: ngonOpt().mode === "circumscribed" ? tx("draw.p.toSide") : tx("draw.p.toCorner") })
+                            : tx("draw.p.ngonCentre", { v1: ngonOpt().n }),
     arc: arcBanner(),
-    fillet: `Fillet R = ${filletOpt().r}: ` + (draw.chain.length ? `คลิก link ที่ 2 (ต่อกับ ${draw.chain[0]} ที่มุม)` : "คลิก link ที่ 1") + " · Tab / พิมพ์ = เปลี่ยน R"
-            + (auxDrawing() ? " · Auxiliary = โค้งช่วยสร้างทับมุมเดิม (เส้นเดิมไม่เปลี่ยน)" : ""),
-    intersect: draw.chain.length === 2 && draw.ix ? `Intersect ${draw.chain[0]} กับ ${draw.chain[1]}: [T] ตัด / ยืดเส้นให้จบที่จุดตัด · [N] ไม่ตัด (ได้แค่จุดตัด)`
-             : "Intersect: " + (draw.chain.length ? `คลิก link ที่ 2 (ตัดกับ ${draw.chain[0]})` : "คลิก link เส้นตรงที่ 1 (ฝั่งที่คลิก = ฝั่งที่เก็บไว้ถ้าเลือกตัด)")
-               + (auxDrawing() ? " · Auxiliary = จุดตัดช่วยสร้าง (ใช้กับ ไม่ตัด)" : ""),
-    offset: `Offset ระยะ = ${offsetOpt().d}: ` + (draw.chain.length ? `คลิกด้านที่จะวางเส้นขนานของ ${draw.chain[0]}` : "คลิก link เส้นตรง") + " · Tab / พิมพ์ = เปลี่ยนระยะ",
-    extend: "Extend to Surface: คลิก link เส้นตรงใกล้ปลายที่จะต่อ (ปลายลอยเหนือดิน = ต่อแนวเดิมลงไปชนดิน · ไม่ลอย = ไม่ต่อ)",
-    clip: "Clipped Surface Link: " + ["คลิกจุดเริ่ม (จุดที่วาดแล้ว)", `คลิกจุดปลาย (เริ่มที่ ${draw.chain[0]})`,
-                                      `คลิกเส้นอ้างอิง (link เส้นตรง — ไม่เกินเส้นนี้) · Tab = ใช้ระดับคงที่แทน`][Math.min(draw.chain.length, 2)],
-    cutfill: "Daylight Cut/Fill: คลิกจุดไหล่ (ไหล่คันดิน / ขอบไหล่ทาง — จุดที่วาดแล้ว)"
+    fillet: (draw.chain.length ? tx("draw.p.fillet2", { v1: filletOpt().r, v2: draw.chain[0] }) : tx("draw.p.fillet1", { v1: filletOpt().r }))
+            + (auxDrawing() ? tx("draw.p.filletAux") : ""),
+    intersect: draw.chain.length === 2 && draw.ix ? tx("draw.p.ixChoose", { v1: draw.chain[0], v2: draw.chain[1] })
+             : "Intersect: " + (draw.chain.length ? tx("draw.p.ix2", { v1: draw.chain[0] }) : tx("draw.p.ix1"))
+               + (auxDrawing() ? tx("draw.p.ixAux") : ""),
+    offset: draw.chain.length ? tx("draw.p.offsetSide", { v1: offsetOpt().d, v2: draw.chain[0] }) : tx("draw.p.offsetLink", { v1: offsetOpt().d }),
+    extend: tx("draw.p.extend"),
+    clip: "Clipped Surface Link: " + [tx("draw.p.clipStart"), tx("draw.p.clipEnd", { v1: draw.chain[0] }),
+                                      tx("draw.p.clipRef")][Math.min(draw.chain.length, 2)],
+    cutfill: tx("draw.p.cutfill")
   }[draw.tool];
   document.body.classList.toggle("aux-mode", auxDrawing());
   // โหมด Auxiliary: ป้ายชัดๆ หน้าข้อความ (X = สลับ)
-  const br = draw.tool !== "cutfill" && draw.tool !== "extend" && drawBranch() ? `▶ กิ่ง ${branchPath(editItem().spec, draw.branch)} · ` : "";
-  return br + (auxDrawing() ? "◇ AUXILIARY (ช่วยสร้าง — ไม่ลง Civil 3D) · " : "") + t + (["cutfill", "intersect", "offset", "fillet", "extend", "clip"].includes(draw.tool) ? "" : " · Tab = พิมพ์ค่า")
-       + (AUX_TOOLS.includes(draw.tool) ? ` · X = ${draw.aux ? "กลับเป็นของจริง" : "Auxiliary"}` : "") + " · Esc = ยกเลิก";
+  const br = draw.tool !== "cutfill" && draw.tool !== "extend" && drawBranch() ? tx("draw.p.branch", { v1: branchPath(editItem().spec, draw.branch) }) : "";
+  return br + (auxDrawing() ? tx("draw.p.aux") : "") + t + (["cutfill", "intersect", "offset", "fillet", "extend", "clip"].includes(draw.tool) ? "" : tx("draw.p.tabType"))
+       + (AUX_TOOLS.includes(draw.tool) ? ` · X = ${draw.aux ? tx("draw.p.backToReal") : "Auxiliary"}` : "") + tx("draw.p.esc");
 }
 function arcBanner(){
   const o = arcOpt(), n = draw.chain.length;
-  const sw = "[T] 3 จุด · [E] เริ่ม-ปลาย-รัศมี";
-  if (o.mode === "3p") return `Arc 3 จุด: ${["คลิกจุดเริ่ม", "คลิกจุดที่โค้งผ่าน (เป็นจุด auxiliary)", "คลิกจุดปลาย"][Math.min(n, 2)]} · ${sw}`;
-  return `Arc เริ่ม-ปลาย-รัศมี: ${["คลิกจุดเริ่ม", "คลิกจุดปลาย", "ลากเมาส์เลือกความโค้ง / ทิศ แล้วคลิก · Tab = พิมพ์ R"][Math.min(n, 2)]} · ${sw}`;
+  const sw = tx("draw.p.arcModes");
+  if (o.mode === "3p") return tx("draw.p.arc3", { v1: [tx("draw.p.clickStart"), tx("draw.p.clickThrough"), tx("draw.p.clickEnd")][Math.min(n, 2)], sw });
+  return tx("draw.p.arcSER", { v1: [tx("draw.p.clickStart"), tx("draw.p.clickEnd"), tx("draw.p.arcBulge")][Math.min(n, 2)], sw });
 }
 // เปลี่ยนโหมด Arc ระหว่างวาด (จุดที่คลิกไว้แล้วเริ่มใหม่ ยกเว้นจุดเริ่ม)
 function setArcMode(m){
@@ -326,7 +326,7 @@ function trackHover(c){
     if (trk.hoverKey !== k) return;
     const had = trk.list.length;
     trk.list = Track.toggle(trk.list, c);
-    flashBanner(trk.list.length > had ? `Tracking: จับ ${c.label || OSNAP_LABEL[c.kind]} (${trk.list.length} จุด)` : `Tracking: ปล่อย ${c.label || OSNAP_LABEL[c.kind]}`);
+    flashBanner(trk.list.length > had ? tx("draw.trackOn", { v1: c.label || OSNAP_LABEL[c.kind], n: trk.list.length }) : tx("draw.trackOff", { v1: c.label || OSNAP_LABEL[c.kind] }));
     refreshSnap();
   }, state.bar.trackMs || 500);
 }
@@ -385,13 +385,13 @@ function editSnapList(m, A, withRay){
   const vis = o => auxShown() || !Spec.isAux(o);
   for (const p of spec.points){
     const q = ptOf(it, r, p.id), off = q && r.pts[p.id].err;
-    if (q && vis(p)) points.push({ x: q.x, y: q.y, label: p.id + (p.codes.length ? " " + p.codes.join(",") : "") + (Spec.isAux(p) ? " (aux)" : "") + (off ? ` (ไม่เกิดตอนนี้ · ${/#/.test(r.pts[p.id].off || "") ? "" : "กิ่ง "}${Spec.offLabel(spec, r.pts[p.id].off)})` : ""),
+    if (q && vis(p)) points.push({ x: q.x, y: q.y, label: p.id + (p.codes.length ? " " + p.codes.join(",") : "") + (Spec.isAux(p) ? " (aux)" : "") + (off ? tx("draw.offNow", { v1: /#/.test(r.pts[p.id].off || "") ? "" : tx("draw.branchPrefix"), v2: Spec.offLabel(spec, r.pts[p.id].off) }) : ""),
                                    make: () => p.id, ref: { type:"pt", id: p.id } });
   }
   const rr = asmRes[it.id];
   if (rr && rr.result && !rr.generated) rr.result.points.forEach((p, i) => {
     const x = p.x - rr.originX, y = p.y - rr.originY, code = p.codes[0];
-    points.push({ x, y, label: code ? `${code} (โค้ดเดิม)` : `#${i} โค้ดเดิม (ไม่มี code)`, ref: code ? { type:"code", code } : { type:"fixed", x, y }, make: () => {
+    points.push({ x, y, label: code ? tx("draw.oldCode", { code }) : tx("draw.oldCodeNoCode", { i }), ref: code ? { type:"code", code } : { type:"fixed", x, y }, make: () => {
       if (code){ const ex = spec.points.find(q => q.def.type === "external" && q.def.code === code); return ex ? ex.id : Spec.addPoint(spec, { type:"external", code }); }
       return Spec.addPoint(spec, { type:"delta", dx: Expr.num(x * F), dy: Expr.num(y) });
     } });
@@ -407,8 +407,8 @@ function editSnapList(m, A, withRay){
     if (!q || q.err || !q.arc || !vis(l)) continue;
     for (let i = 0; i < q.path.length - 1; i++) segs.push({ id: l.id, a: q.path[i], b: q.path[i + 1], curve: true });
     const g = q.arc, am = g.a1 + g.sw / 2, M = { x: g.cx + g.r * Math.cos(am), y: g.cy + g.r * Math.sin(am) };
-    mids.push({ ...M, label: `กึ่งกลางโค้ง ${l.id} (ค่าคงที่)`, ref: { type:"fixed", x: M.x, y: M.y }, make: () => Spec.addPoint(spec, { type:"delta", dx: Expr.num(M.x * F), dy: Expr.num(M.y) }) });
-    arcCenters.push({ x: g.cx, y: g.cy, label: `ศูนย์กลาง ${l.id} (ค่าคงที่)`, ref: { type:"fixed", x: g.cx, y: g.cy },
+    mids.push({ ...M, label: tx("draw.arcMid", { id: l.id }), ref: { type:"fixed", x: M.x, y: M.y }, make: () => Spec.addPoint(spec, { type:"delta", dx: Expr.num(M.x * F), dy: Expr.num(M.y) }) });
+    arcCenters.push({ x: g.cx, y: g.cy, label: tx("draw.centreFixed", { id: l.id }), ref: { type:"fixed", x: g.cx, y: g.cy },
                       make: () => Spec.addPoint(spec, { type:"delta", dx: Expr.num(g.cx * F), dy: Expr.num(g.cy) }, [], true) });
   }
   // ล็อก slope แล้วลากไปทางผิวดิน = จุดที่ลาดชนดิน (daylight)
@@ -417,7 +417,7 @@ function editSnapList(m, A, withRay){
 
   // ศูนย์กลางของ polygon ด้านเท่า (Center)
   const centers = [];
-  for (const g of spec.polygons || []){ const q = r.pts[g.center]; if (q && !q.err && vis(Spec.byId(spec.points, g.center))) centers.push({ x: q.x, y: q.y, label: `ศูนย์กลาง ${g.id}`, ref: { type:"pt", id: g.center }, make: () => g.center }); }
+  for (const g of spec.polygons || []){ const q = r.pts[g.center]; if (q && !q.err && vis(Spec.byId(spec.points, g.center))) centers.push({ x: q.x, y: q.y, label: tx("draw.centre", { id: g.id }), ref: { type:"pt", id: g.center }, make: () => g.center }); }
   centers.push(...arcCenters);
 
   const list = Snap.collect({ mouse: m, scale: { x: state.view.scale, y: state.view.scale * state.view.ve }, R: OSNAP_PX,
@@ -479,9 +479,9 @@ function daylightCand(m, A, F, ground){
   const make = () => Spec.addPoint(it.spec, { type:"slopeToSurface", from: A.id, slope, dir: dirA * F, target: "TargetSurface", maxDistance: "50", layoutLength: "3" });
   let hit = null;
   if (ground){ try{ hit = ground.intersect(A.x, A.y, dirA, s); }catch{} }
-  if (hit && Math.abs(hit.x - A.x) <= 50) return { kind: "ray", x: hit.x, y: hit.y, label: `ลาด ${s < 0 ? "-" : ""}${sl} ชนดิน`, make };
+  if (hit && Math.abs(hit.x - A.x) <= 50) return { kind: "ray", x: hit.x, y: hit.y, label: tx("draw.slopeHits", { v1: s < 0 ? "-" : "", sl }), make };
   const run = ground ? 50 : 3;
-  return { kind: "free", x: A.x + dirA * run, y: A.y + s * run, label: ground ? `ลาด ${sl} ไม่ชนดินใน 50 m` : `ลาด ${sl} (ไม่มีผิวดิน: ยาวคงที่ 3 m)`, make };
+  return { kind: "free", x: A.x + dirA * run, y: A.y + s * run, label: ground ? tx("draw.slopeMiss", { sl }) : tx("draw.slopeNoSurf", { sl }), make };
 }
 
 // ไม่ชน snap: ล็อก slope / Ortho / grid แล้วเก็บเป็น slopeLength หรือ delta จากจุดก่อนหน้า
@@ -490,7 +490,7 @@ function freePoint(m, A, F){
   if (A && sl && draw.tool !== "daylight"){
     const dirA = Math.sign(m.x - A.x) || 1, mag = Expr.value(slopeMag(sl), {}), s = (m.y < A.y ? -1 : 1) * mag;
     const run = g(Math.abs(m.x - A.x)), along = run * Math.sqrt(1 + s * s);
-    return { kind: "free", x: A.x + dirA * run, y: A.y + s * run, label: `ลาด ${s < 0 ? "-" : ""}${sl}`,
+    return { kind: "free", x: A.x + dirA * run, y: A.y + s * run, label: tx("draw.slope", { v1: s < 0 ? "-" : "", sl }),
              make: () => Spec.addPoint(spec, { type:"slopeLength", from: A.id, slope: (s < 0 ? "-" : "") + slopeMag(sl), length: Expr.num(along), dir: dirA * F, measure: "along" }) };
   }
   const bx = A ? A.x : 0, by = A ? A.y : 0;
@@ -512,31 +512,31 @@ function drawMove(px, py){
   if (draw.tool === "fillet"){
     draw.hover = filletLinkAt(draw.mouse);
     render();
-    return showTip(px, py, draw.hover ? `${draw.hover} · R = ${filletOpt().r}` : "ชี้ที่ link เส้นตรง");
+    return showTip(px, py, draw.hover ? `${draw.hover} · R = ${filletOpt().r}` : tx("draw.pointLink"));
   }
   if (draw.tool === "intersect"){
     if (draw.ix) return;                                // รอเลือก ตัด / ไม่ตัด
     draw.hover = filletLinkAt(draw.mouse);
     render();
-    return showTip(px, py, draw.hover || "ชี้ที่ link เส้นตรง");
+    return showTip(px, py, draw.hover || tx("draw.pointLink"));
   }
   if (draw.tool === "clip" && draw.chain.length >= 2){
     draw.hover = filletLinkAt(draw.mouse);
     render();
-    return showTip(px, py, draw.hover ? `เส้นอ้างอิง ${draw.hover}` : "ชี้ที่ link เส้นตรง (เส้นอ้างอิง) · Tab = ใช้ระดับคงที่");
+    return showTip(px, py, draw.hover ? tx("draw.refLine", { hover: draw.hover }) : tx("draw.pointRef"));
   }
   if (draw.tool === "extend"){
     draw.hover = filletLinkAt(draw.mouse);
     render();
     const e = draw.hover ? extendEnd(draw.hover) : null;
-    return showTip(px, py, e ? `${draw.hover} · ต่อที่ปลาย ${e}` : "ชี้ที่ link เส้นตรง ใกล้ปลายที่จะต่อ");
+    return showTip(px, py, e ? tx("draw.extendAt", { hover: draw.hover, e }) : tx("draw.pointExtend"));
   }
   if (draw.tool === "offset"){
     draw.hover = draw.chain.length ? null : filletLinkAt(draw.mouse);
     render();
     const g = draw.chain.length ? offsetPreview() : null;
-    return showTip(px, py, draw.chain.length ? (g ? `ไปทาง${g.side * g.F === 1 ? "ซ้าย" : "ขวา"}ของทิศ ${g.a}→${g.b} · ระยะ ${offsetOpt().d}` : "หาระยะ / ทิศไม่ได้")
-                                             : draw.hover ? `${draw.hover} · ระยะ ${offsetOpt().d}` : "ชี้ที่ link เส้นตรง");
+    return showTip(px, py, draw.chain.length ? (g ? tx("draw.offsetDir", { v1: g.side * g.F === 1 ? tx("draw.left") : tx("draw.right"), a: g.a, b: g.b, v4: offsetOpt().d }) : tx("draw.offsetNoDir"))
+                                             : draw.hover ? tx("draw.offsetHover", { hover: draw.hover, v2: offsetOpt().d }) : tx("draw.pointLink"));
   }
   draw.cand = snapAt(draw.mouse);
   render();
@@ -550,14 +550,14 @@ function drawTip(px, py){
   if (c.label) lines.push((OSNAP_LABEL[c.kind] ? `${OSNAP_LABEL[c.kind]}: ` : "") + c.label);
   const ng = draw.tool === "ngon" && draw.chain.length ? ngonFromMouse(c) : null;
   const ar = arcSerStage() ? arcFromMouse(c) : null;
-  if (ng) lines.push(`รัศมี ${f3(ng.R)} m (${ngonOpt().mode === "circumscribed" ? "ถึงกึ่งกลางด้าน" : "ถึงมุม"}) · θ ${ng.angle}° · ${ngonOpt().n} ด้าน`);
-  else if (arcSerStage()) lines.push(ar ? `รัศมี ${f3(ar.R)} m · ${ar.sweep === "cw" ? "ตามเข็ม" : "ทวนเข็ม"} (กรอบ Side = Right)${ar.large ? " · ทางยาว" : ""}` : "เมาส์อยู่บนเส้นตรงเริ่ม-ปลาย");
+  if (ng) lines.push(tx("draw.ngonTip", { v1: f3(ng.R), v2: ngonOpt().mode === "circumscribed" ? tx("draw.toSide") : tx("draw.toCorner"), angle: ng.angle, v4: ngonOpt().n }));
+  else if (arcSerStage()) lines.push(ar ? tx("draw.arcTip", { v1: f3(ar.R), v2: ar.sweep === "cw" ? tx("draw.cw") : tx("draw.ccw"), v3: ar.large ? tx("draw.longWay") : "" }) : tx("draw.onChord"));
   else if (A && draw.tool !== "shape"){
     const dx = c.x - A.x, dy = c.y - A.y;
-    lines.push(`slope ${slopeText(dx, dy)}`, `ยาว ${f3(Math.hypot(dx, dy))} m · dx ${f3(dx)} · dy ${f3(dy)}`);
-  } else lines.push(`offset ${f3(c.x)} · elev ${f3(c.y)} (เทียบ origin)`);
-  if (n >= 2) lines.push(`Tab = snap ตัวถัดไป (${draw.cyc.i + 1}/${n})`);
-  if (draw.tool !== "shape" && draw.tool !== "follow") lines.push(n >= 2 ? "พิมพ์ตัวเลข = พิมพ์ค่า" : "พิมพ์ตัวเลข / Tab = พิมพ์ค่า / ชื่อ parameter");
+    lines.push(`slope ${slopeText(dx, dy)}`, tx("draw.lenTip", { v1: f3(Math.hypot(dx, dy)), v2: f3(dx), v3: f3(dy) }));
+  } else lines.push(tx("draw.offElevTip", { v1: f3(c.x), v2: f3(c.y) }));
+  if (n >= 2) lines.push(tx("draw.nextSnap", { v1: draw.cyc.i + 1, n }));
+  if (draw.tool !== "shape" && draw.tool !== "follow") lines.push(n >= 2 ? tx("draw.typeValue") : tx("draw.typeValueTab"));
   showTip(px, py, lines.join("\n"));
 }
 
@@ -570,13 +570,13 @@ function drawClick(px, py){
   if (draw.tool === "offset") return offsetClick();
   if (draw.tool === "extend"){
     const id = filletLinkAt(draw.mouse);
-    if (!id) return flashBanner("Extend to Surface ได้เฉพาะ link เส้นตรง — คลิกบนเส้นใกล้ปลายที่จะต่อ");
+    if (!id) return flashBanner(tx("draw.extendStraight"));
     return openExtend(it, id, extendEnd(id));
   }
   // Clipped Surface Link ขั้นที่ 3: คลิกเส้นอ้างอิง
   if (draw.tool === "clip" && draw.chain.length >= 2){
     const id = filletLinkAt(draw.mouse);
-    if (!id) return flashBanner("เส้นอ้างอิงต้องเป็น link เส้นตรง — คลิกบนเส้น หรือกด Tab เพื่อใช้ระดับคงที่");
+    if (!id) return flashBanner(tx("draw.refStraight"));
     const [a, b] = draw.chain; draw.chain = []; draw.hover = null; showBanner(drawBanner()); render();
     return openClip(it, a, b, id);
   }
@@ -585,29 +585,29 @@ function drawClick(px, py){
   // Arc เริ่ม-ปลาย-รัศมี คลิกที่สาม = รัศมี / ทิศจากตำแหน่งเมาส์ (โค้งผ่านจุดนั้น)
   if (arcSerStage()){
     const g = arcFromMouse(c);
-    if (!g) return flashBanner("เมาส์อยู่บนเส้นตรงเริ่ม-ปลาย — ลากออกไปด้านข้างเพื่อให้โค้ง");
+    if (!g) return flashBanner(tx("draw.onChordDrag"));
     return arcRCommit(Expr.num(g.R), g.sweep, g.large);
   }
   // Polygon ด้านเท่า คลิกที่สอง = ได้รัศมี / มุมจากตำแหน่ง (snap ได้)
   if (draw.tool === "ngon" && draw.chain.length){
     const g = ngonFromMouse(c);
-    if (!g || g.R < 1e-6) return flashBanner("รัศมีต้องมากกว่า 0 — ลากออกจากจุดศูนย์กลางก่อนคลิก");
+    if (!g || g.R < 1e-6) return flashBanner(tx("draw.radiusZero"));
     return ngonCommit(Expr.num(g.R), Expr.num(g.angle), ngonOpt().n, ngonOpt().mode);
   }
   // จุด auxiliary ไม่อยู่ใน Civil 3D จึงเป็นปลาย link / shape จริงไม่ได้ (ศูนย์กลาง polygon ด้านเท่าเป็นได้)
   // Shape / Polygon: ขอบที่เป็น link auxiliary เดิมใช้ไม่ได้ (shape ใน Civil 3D ประกอบจาก link จริงเท่านั้น)
   if ((draw.tool === "shape" || (draw.tool === "polygon" && !auxDrawing())) && draw.chain.length && c.kind === "end" && c.point.ref && c.point.ref.type === "pt"){
     const l = Spec.findLink(it.spec, draw.chain[draw.chain.length - 1], c.point.ref.id);
-    if (l && Spec.isAux(l)) return flashBanner(`${l.id} เป็น link auxiliary — ใช้เป็นขอบของ shape ไม่ได้ (ทำเป็นของจริงใน Properties ก่อน)`);
+    if (l && Spec.isAux(l)) return flashBanner(tx("draw.auxEdge", { id: l.id }));
   }
   const viaStage = draw.tool === "arc" && arcOpt().mode === "3p" && draw.chain.length === 1;   // จุดที่โค้งผ่านเป็นจุด auxiliary ได้
   // ปลายจริง (firstOf aux) ต่อได้ถ้าจุดในรายการเป็นจุดจริงทั้งหมด (Spec.auxEnd)
   if (c.kind === "end" && c.point.ref && c.point.ref.type === "pt" && draw.tool !== "point" && draw.tool !== "ngon" && !viaStage && !auxDrawing() && Spec.auxEnd(it.spec, c.point.ref.id))
-    return flashBanner(Spec.isAlias(it.spec, c.point.ref.id) ? `${c.point.ref.id} (ปลายจริง) มีจุด auxiliary ในรายการ — ต่อ link จริงไม่ได้`
-                                                             : `${c.point.ref.id} เป็นจุด auxiliary ต่อ link จริงไม่ได้ — ปิด "Auxiliary (ช่วยสร้าง)" ใน Properties ของ ${c.point.ref.id} ก่อน`);
+    return flashBanner(Spec.isAlias(it.spec, c.point.ref.id) ? tx("draw.auxInTip", { id: c.point.ref.id })
+                                                             : tx("draw.auxPoint", { id: c.point.ref.id, v2: c.point.ref.id }));
   // Clipped Surface Link ขั้นที่ 1–2: จุดเริ่ม / จุดปลาย (จุดที่วาดแล้ว — ปลายจริงของ Extend to Surface ได้)
   if (draw.tool === "clip"){
-    if (c.kind !== "end" || !c.point.ref || c.point.ref.type !== "pt") return flashBanner("Clipped Surface Link: คลิกบนจุดที่วาดแล้ว (เช่น ปลายจริงของ Extend to Surface)");
+    if (c.kind !== "end" || !c.point.ref || c.point.ref.type !== "pt") return flashBanner(tx("draw.clipPick"));
     const id = c.point.ref.id;
     if (draw.chain.includes(id)) return;
     draw.chain.push(id);
@@ -615,7 +615,7 @@ function drawClick(px, py){
     showBanner(drawBanner()); return render();
   }
   if (draw.tool === "cutfill"){
-    if (c.kind !== "end" || !c.point.ref || c.point.ref.type !== "pt") return flashBanner("Daylight Cut/Fill: คลิกบนจุดที่วาดแล้ว (จุดไหล่) — วาดจุดก่อนถ้ายังไม่มี");
+    if (c.kind !== "end" || !c.point.ref || c.point.ref.type !== "pt") return flashBanner(tx("draw.cutfillPick"));
     return openCutFill(it, c.point.ref.id);
   }
   commitPoint(c.make, c.kind);
@@ -628,7 +628,7 @@ function commitPoint(make){
     // โหมด Auxiliary: ทุกอย่างที่เพิ่งสร้าง (จุด / link) เป็น aux — จุดเดิมที่ snap ไม่เปลี่ยน
     try{ return commitInSpec(spec, make, t, before); }
     finally{ if (auxDrawing()) markNewAux(spec, snap0); }
-  }, null, `วาด ${TOOL_NAMES[t]}${auxDrawing() ? " (Auxiliary)" : ""}`);
+  }, null, tx("draw.drawUndo", { v1: TOOL_NAMES[t], v2: auxDrawing() ? " (Auxiliary)" : "" }));
   if (draw.closeShape) finishShape();
   if (draw.closePoly) closePolygon();
   draw.closeShape = draw.closePoly = false;
@@ -687,9 +687,9 @@ function finishChain(){
 const auxEdge = ids => ids.map((a, i) => Spec.findLink(editItem().spec, a, ids[(i + 1) % ids.length])).find(l => l && Spec.isAux(l));
 function closePolygon(){
   const ids = draw.chain.slice();
-  if (ids.length < 3) return flashBanner("Polygon ต้องมีอย่างน้อย 3 จุด");
+  if (ids.length < 3) return flashBanner(tx("draw.polygonMin"));
   const aux = auxDrawing(), ax = aux ? null : auxEdge(ids);
-  if (ax) return flashBanner(`${ax.id} เป็น link auxiliary — ใช้เป็นขอบของ shape ไม่ได้ (ทำเป็นของจริงใน Properties ก่อน)`);
+  if (ax) return flashBanner(tx("draw.auxEdge", { id: ax.id }));
   draw.chain = [];
   specEdit(spec => {
     const s0 = snapshotIds(spec);
@@ -697,7 +697,7 @@ function closePolygon(){
     // Auxiliary: เส้นรอบรูปช่วยสร้าง ไม่มี shape (shape ใน Civil 3D ใช้ link จริงเท่านั้น)
     if (aux){ markNewAux(spec, s0); state.sel = { type:"dlink", item: state.editing, id: links[links.length - 1] }; }
     else state.sel = { type:"dshape", item: state.editing, id: Spec.addShape(spec, links) };
-  }, null, `วาด Polygon ${ids.length} จุด${aux ? " (Auxiliary)" : ""}`);
+  }, null, tx("draw.polygonUndo", { n: ids.length, v2: aux ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
 }
 
@@ -721,7 +721,7 @@ function arcRCommit(R, sweep, large){
     const s0 = snapshotIds(spec);
     state.sel = { type:"dlink", item: state.editing, id: Spec.addLink(spec, a, b, { type:"arcR", from: a, to: b, radius: String(R), sweep, large: !!large }) };
     if (aux) markNewAux(spec, s0);
-  }, null, `วาด Arc เริ่ม-ปลาย-รัศมี${aux ? " (Auxiliary)" : ""}`);
+  }, null, tx("draw.arcSERUndo", { v1: aux ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
 }
 // จุดบนโค้งสำหรับเงาตอนลาก (เทียบ origin)
@@ -745,7 +745,7 @@ function filletLinkAt(m){
 }
 function filletClick(){
   const it = editItem(), id = filletLinkAt(draw.mouse);
-  if (!id) return flashBanner("Fillet ได้เฉพาะ link เส้นตรง — คลิกบนเส้น");
+  if (!id) return flashBanner(tx("draw.filletStraight"));
   if (!draw.chain.length || draw.chain[0] === id){ draw.chain = [id]; showBanner(drawBanner()); return render(); }
   const first = draw.chain[0], R = filletOpt().r;
   // ลองกับสำเนาก่อน: ไม่ได้ต่อกันที่มุม ฯลฯ = บอกเหตุผล ไม่เกิดรายการ Undo เปล่า
@@ -756,9 +756,9 @@ function filletClick(){
   draw.chain = [];
   let kept = null;
   specEdit(spec => { const f = Spec.addFillet(spec, first, id, R, opt); if (f.kept) kept = f.corner; state.sel = { type:"dlink", item: state.editing, id: f.link }; },
-           null, `Fillet ${first} กับ ${id} R = ${R}${opt.overlay ? " (Auxiliary)" : ""}`);
+           null, tx("draw.filletUndo", { first, id, R, v4: opt.overlay ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
-  if (kept) flashBanner(`จุดมุม ${kept} มี point code จึงยังเพิ่มลง Civil 3D (ติ๊ก "Auxiliary (ช่วยสร้าง)" ใน Properties ถ้าไม่ต้องการ)`);
+  if (kept) flashBanner(tx("draw.filletKept", { kept }));
 }
 
 // ---------------- Intersect (รอบ 4c) ----------------
@@ -772,13 +772,13 @@ function linkClickT(id){
 function intersectClick(){
   if (draw.ix) return;                                  // รอเลือก ตัด / ไม่ตัด
   const it = editItem(), r = drawRes[it.id], id = filletLinkAt(draw.mouse);
-  if (!id) return flashBanner("Intersect ได้เฉพาะ link เส้นตรง — คลิกบนเส้น");
+  if (!id) return flashBanner(tx("draw.ixStraight"));
   if (!draw.chain.length || draw.chain[0].id === id){ draw.chain = [{ id, t: linkClickT(id) }]; showBanner(drawBanner()); return render(); }
   const c1 = draw.chain[0], c2 = { id, t: linkClickT(id) };
   const test = Logic.addIntersect(JSON.parse(JSON.stringify(it.spec)), c1.id, c2.id, {});   // ลองบนสำเนา (Logic API)
   if (!test.ok){ draw.chain = []; showBanner(drawBanner()); render(); return flashBanner(test.error); }
   const P1 = r.links[c1.id].path, P2 = r.links[c2.id].path, X = Spec.lineX(P1[0], P1[1], P2[0], P2[1]);
-  if (!X){ draw.chain = []; showBanner(drawBanner()); render(); return flashBanner(`${c1.id} กับ ${c2.id} ขนานกัน ไม่มีจุดตัด`); }
+  if (!X){ draw.chain = []; showBanner(drawBanner()); render(); return flashBanner(tx("draw.ixParallel", { id: c1.id, v2: c2.id })); }
   // ปลายที่เก็บ: ฝั่งเดียวกับที่คลิก เมื่อเทียบกับจุดตัด (tX = ตำแหน่งของจุดตัดบนเส้น ต่อออกไปได้)
   const keepOf = (c, P) => {
     const l = Spec.byId(it.spec.links, c.id), dx = P[1].x - P[0].x, dy = P[1].y - P[0].y;
@@ -794,9 +794,7 @@ function intersectClick(){
 function openIntersectChoice(){
   const box = $("dyn"), ix = draw.ix, r = drawRes[editItem().id];
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">Intersect ${esc(ix.l1)} กับ ${esc(ix.l2)} · Esc = ยกเลิก</div>
-    <div class="ix-choice"><button type="button" data-k="t"><b>[T]</b> ตัด / ยืดเส้นให้จบที่จุดตัด</button>
-    <button type="button" data-k="n"><b>[N]</b> ไม่ตัด (ได้แค่จุดตัด)</button></div>`;
+  box.innerHTML = tx("draw.ixBox", { v1: esc(ix.l1), v2: esc(ix.l2) });
   box.tabIndex = -1;
   box.onkeydown = e => {
     const k = e.key.toLowerCase();
@@ -824,11 +822,11 @@ function intersectCommit(trim){
   const aux = auxDrawing() && !trim, opt = trim ? { trim: true, keep1: ix.keep1, keep2: ix.keep2 } : { aux };
   let res = null;
   specEdit(spec => { res = Logic.addIntersect(spec, ix.l1, ix.l2, opt); if (res.ok && res.point) state.sel = { type:"dpt", item: state.editing, id: res.point }; },
-           null, `Intersect ${ix.l1} กับ ${ix.l2}${trim ? " (ตัด / ยืด)" : ""}${aux ? " (Auxiliary)" : ""}`);
+           null, tx("draw.ixUndo", { l1: ix.l1, l2: ix.l2, v3: trim ? tx("draw.ixTrimmed") : "", v4: aux ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
   if (res && !res.ok) return;                         // ข้อความ error ขึ้นจาก specEdit แล้ว
-  if (res && res.kept.length) flashBanner(`ปลายเดิม ${res.kept.join(", ")} มี point code จึงยังเพิ่มลง Civil 3D (ติ๊ก "Auxiliary (ช่วยสร้าง)" ใน Properties ถ้าไม่ต้องการ)`);
-  else if (trim && auxDrawing()) flashBanner("ตัด / ยืด: จุดตัดเป็นปลายของ link จริง จึงเป็นของจริง (Auxiliary ใช้กับ ไม่ตัด)");
+  if (res && res.kept.length) flashBanner(tx("draw.ixKept", { v1: res.kept.join(", ") }));
+  else if (trim && auxDrawing()) flashBanner(tx("draw.ixTrimReal"));
 }
 
 // ---------------- Extend to Surface (รอบ 4c) ----------------
@@ -857,17 +855,17 @@ function offsetPreview(){
 function offsetClick(){
   const it = editItem(), id = draw.chain.length ? null : filletLinkAt(draw.mouse);
   if (!draw.chain.length){
-    if (!id) return flashBanner("Offset ได้เฉพาะ link เส้นตรง — คลิกบนเส้น");
+    if (!id) return flashBanner(tx("draw.offsetStraight"));
     draw.chain = [id]; showBanner(drawBanner()); return render();
   }
   const g = offsetPreview(), src = draw.chain[0], D = offsetOpt().d;
-  if (!g) return flashBanner(`ระยะ ${D} ใช้ไม่ได้ (ต้องไม่เป็น 0) — Tab = เปลี่ยนระยะ`);
+  if (!g) return flashBanner(tx("draw.offsetZero", { D }));
   const aux = auxDrawing();
   const test = Logic.addOffset(JSON.parse(JSON.stringify(it.spec)), src, D, g.side, { aux });   // ลองบนสำเนา (Logic API)
   draw.chain = [];
   if (!test.ok){ showBanner(drawBanner()); render(); return flashBanner(test.error); }
   specEdit(spec => { const o = Logic.addOffset(spec, src, D, g.side, { aux }); if (o.ok) state.sel = { type:"dlink", item: state.editing, id: o.link }; return o; },
-           null, `Offset ${src} ระยะ ${D}${aux ? " (Auxiliary)" : ""}`);
+           null, tx("draw.offsetUndo", { src, D, v3: aux ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
 }
 
@@ -891,7 +889,7 @@ function ngonCommit(R, angle, n, mode){
   specEdit(spec => {
     const g = Spec.addPolygon(spec, { center, n, radius: R, angle, mode, aux });
     state.sel = aux ? { type:"dlink", item: state.editing, id: g.links[0] } : { type:"dshape", item: state.editing, id: g.shape };
-  }, null, `วาด Polygon ${n} ด้าน${aux ? " (Auxiliary)" : ""}`);
+  }, null, tx("draw.ngonUndo", { n, v2: aux ? " (Auxiliary)" : "" }));
   showBanner(drawBanner());
 }
 // จุดยอดของ polygon (เทียบ origin บนจอ) สำหรับเงาตอนลาก
@@ -902,13 +900,13 @@ function ngonPreview(C, R, angle, n, mode, F){
 }
 function finishShape(){
   const ids = draw.chain.slice(), ax = auxEdge(ids);
-  if (ax) return flashBanner(`${ax.id} เป็น link auxiliary — ใช้เป็นขอบของ shape ไม่ได้ (ทำเป็นของจริงใน Properties ก่อน)`);
+  if (ax) return flashBanner(tx("draw.auxEdge", { id: ax.id }));
   draw.chain = [];
   specEdit(spec => {
     const links = ids.map((a, i) => Spec.addLink(spec, a, ids[(i + 1) % ids.length]));
     const sid = Spec.addShape(spec, links);
     state.sel = { type:"dshape", item: state.editing, id: sid };
-  }, null, "วาด Shape");
+  }, null, tx("draw.shapeUndo"));
   showBanner(drawBanner());
 }
 
@@ -920,17 +918,14 @@ function openNgonTyping(first){
   const g = stage2 ? ngonFromMouse(draw.cand) : null;
   const A = prevPoint(), R = typingRef(), B = R || A;
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">Regular Polygon · ${stage2 ? "รัศมี / มุม (θ ในกรอบ Side = Right, 0 = จุดแรกอยู่บนสุด)" : `จุดศูนย์กลาง ${R ? "อ้างจาก " + esc(R.label) : A ? "จาก " + A.id : "จาก origin"}`} · เว้นว่าง = ใช้ค่าจากเมาส์ · Enter = ตกลง</div>
-    <label>N<input data-f="n" placeholder="${o.n}" style="width:44px"></label>
-    <label class="dyn-chk"><input type="checkbox" data-f="circ"${o.mode === "circumscribed" ? " checked" : ""}> ถึงกึ่งกลางด้าน</label>`
-    + (stage2 ? `<label>R<input data-f="r" placeholder="${g ? f3(g.R) : ""}"><button type="button" class="dyn-par" data-p="r" title="สร้าง parameter ใหม่จากช่องนี้">+</button></label>
-                 <label>θ<input data-f="t" placeholder="${g ? g.angle : 0}"><button type="button" class="dyn-par" data-p="t" title="สร้าง parameter ใหม่จากช่องนี้">+</button></label>`
+  box.innerHTML = tx("draw.dyn.ngonBox", { v1: stage2 ? tx("draw.dyn.ngonRA") : tx("draw.dyn.centre", { v1: R ? tx("draw.dyn.from", { v1: esc(R.label) }) : A ? tx("draw.dyn.fromId", { id: A.id }) : tx("draw.dyn.fromOrigin") }), n: o.n, v3: o.mode === "circumscribed" ? " checked" : "" })
+    + (stage2 ? tx("draw.dyn.ngonRT", { v1: g ? f3(g.R) : "", v2: g ? g.angle : 0 })
               : `<label>dx<input data-f="dx" placeholder="${f3((draw.cand ? draw.cand.x : 0) - (B ? B.x : 0))}"></label>
                  <label>dy<input data-f="dy" placeholder="${f3((draw.cand ? draw.cand.y : 0) - (B ? B.y : 0))}"></label>`);
   const names = () => specNames(it);
   const check = inp => {
     const v = inp.value.trim();
-    const r = inp.dataset.f === "n" ? (!v || (/^\d+$/.test(v) && +v >= 3 && +v <= 24) ? { ok: true } : { ok: false, error: "N ต้องเป็นจำนวนเต็ม 3–24" })
+    const r = inp.dataset.f === "n" ? (!v || (/^\d+$/.test(v) && +v >= 3 && +v <= 24) ? { ok: true } : { ok: false, error: tx("draw.dyn.nRange") })
                                    : checkTyped(inp.dataset.f, v, names());
     inp.classList.toggle("bad", !r.ok); inp.title = r.ok ? "" : r.error;
   };
@@ -986,10 +981,8 @@ function openRadiusTyping(first){
   const it = editItem(), box = $("dyn"), ofs = draw.tool === "offset", fil = draw.tool === "fillet" || ofs;
   const g = fil ? null : arcFromMouse(draw.cand);
   draw.typing = true;
-  box.innerHTML = `<div class="dyn-h">${ofs ? "Offset: ระยะของเส้นขนาน (ด้าน = ตามเมาส์)" : fil ? "Fillet: รัศมีที่ใช้กับมุมถัดไป" : "Arc เริ่ม-ปลาย-รัศมี · เว้นว่าง = ค่าจากเมาส์ · ทิศในกรอบ Side = Right"} · Enter = ตกลง · Esc = ยกเลิก</div>
-    <label>${ofs ? "ระยะ" : "R"}<input data-f="r" placeholder="${ofs ? esc(offsetOpt().d) : fil ? esc(filletOpt().r) : g ? f3(g.R) : ""}"><button type="button" class="dyn-par" data-p="r" title="สร้าง parameter ใหม่จากช่องนี้">+</button></label>`
-    + (fil ? "" : `<label class="dyn-chk"><input type="checkbox" data-f="cw"${g && g.sweep === "cw" ? " checked" : ""}> ตามเข็ม</label>
-                   <label class="dyn-chk"><input type="checkbox" data-f="large"${g && g.large ? " checked" : ""}> ทางยาว (&gt; 180°)</label>`);
+  box.innerHTML = tx("draw.dyn.oneBox", { v1: ofs ? tx("draw.dyn.offset") : fil ? tx("draw.dyn.fillet") : tx("draw.dyn.arc"), v2: ofs ? tx("draw.dyn.distance") : "R", v3: ofs ? esc(offsetOpt().d) : fil ? esc(filletOpt().r) : g ? f3(g.R) : "" })
+    + (fil ? "" : tx("draw.dyn.arcChecks", { v1: g && g.sweep === "cw" ? " checked" : "", v2: g && g.large ? " checked" : "" }));
   const inp = box.querySelector("[data-f=r]"), names = () => specNames(it);
   const check = () => { const r = checkTyped("r", inp.value.trim(), names()); inp.classList.toggle("bad", !r.ok); inp.title = r.ok ? "" : r.error; };
   inp.addEventListener("input", check);
@@ -1014,7 +1007,7 @@ function commitRadiusTyping(){
   const box = $("dyn"), inp = box.querySelector("[data-f=r]");
   if (inp.classList.contains("bad")) return inp.focus();
   const v = inp.value.trim();
-  if (/^-?[\d.]+$/.test(v) && +v <= 0){ inp.classList.add("bad"); inp.title = draw.tool === "offset" ? "ระยะต้องมากกว่า 0 (ด้านเลือกด้วยเมาส์)" : "รัศมีต้องมากกว่า 0"; return inp.focus(); }
+  if (/^-?[\d.]+$/.test(v) && +v <= 0){ inp.classList.add("bad"); inp.title = draw.tool === "offset" ? tx("draw.dyn.distPos") : tx("draw.dyn.radiusPos"); return inp.focus(); }
   if (draw.tool === "offset"){
     if (v){ offsetOpt().d = v; persist(); }
     closeTyping(); showBanner(drawBanner()); return render();
@@ -1056,13 +1049,9 @@ function openTyping(first){
   const it = editItem(), box = $("dyn");
   draw.typing = true;
   const A = prevPoint(), R = typingRef(), B = R || A;
-  box.innerHTML = `<div class="dyn-h">${R ? `<b>อ้างจาก ${esc(R.label || OSNAP_LABEL[R.kind])}</b> (Tracking)` : A ? "จาก " + A.id : "จาก origin"} · เว้นว่าง = ใช้ค่าจากเมาส์ · dx พิมพ์ ระยะ&lt;มุม ได้ · Enter = ตกลง · Esc = ยกเลิก</div>
-    <label>dx<input data-f="dx" placeholder="${f3((draw.cand ? draw.cand.x : 0) - (B ? B.x : 0))}"></label>
-    <label>dy<input data-f="dy" placeholder="${f3((draw.cand ? draw.cand.y : 0) - (B ? B.y : 0))}"></label>
-    <label>slope<input data-f="slope" placeholder="1:2 · SideSlope · 2%"></label>
-    <label>ยาว<input data-f="length" placeholder="ตามแนวลาด"></label>`;
+  box.innerHTML = tx("draw.dyn.pointBox", { v1: R ? tx("draw.dyn.fromTrack", { v1: esc(R.label || OSNAP_LABEL[R.kind]) }) : A ? tx("draw.dyn.fromId", { id: A.id }) : tx("draw.dyn.fromOrigin"), v2: f3((draw.cand ? draw.cand.x : 0) - (B ? B.x : 0)), v3: f3((draw.cand ? draw.cand.y : 0) - (B ? B.y : 0)) });
   if (draw.tool === "daylight") for (const k of ["dx", "dy", "length"]) box.querySelector(`[data-f=${k}]`).parentElement.hidden = true;
-  if (R) showBanner(`อ้างจาก ${R.label || OSNAP_LABEL[R.kind]} (Tracking) — ค่าที่พิมพ์คิดจากจุดนี้`);
+  if (R) showBanner(tx("draw.dyn.trackNote", { v1: R.label || OSNAP_LABEL[R.kind] }));
   const names = specNames(it);
   for (const inp of box.querySelectorAll("input")){
     inp.addEventListener("input", () => {

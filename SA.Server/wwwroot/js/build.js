@@ -26,9 +26,9 @@ const Build = (() => {
   const unsaved = () => allItems().filter(it => it.file && drawingDirty(it) && (!st.check || st.check.files.includes(it.file)));
 
   async function open(){
-    if (!WS().path){ alert("Save project ก่อน (ไฟล์ ▾ → Save project) — Build ใช้ไฟล์ project และไฟล์ .cs ที่บันทึกแล้ว"); return; }
+    if (!WS().path){ alert(t("build.needSave")); return; }
     if (st.project !== WS().name){ st.project = WS().name; st.files = null; st.allFiles = []; st.dllName = ""; st.result = null; st.years.clear(); }
-    openDialog("Build — " + st.project, b => { b.innerHTML = '<div class="hint">กำลังอ่าน…</div>'; });
+    openDialog("Build — " + st.project, b => { b.innerHTML = t("build.reading"); });
     $("modal").firstElementChild.classList.add("wide");
     const [v, s] = await Promise.all([get("/api/build/versions"), get("/api/settings")]);
     st.versions = v && v.versions || [];
@@ -56,13 +56,13 @@ const Build = (() => {
     const b = $("dlg-body"); b.innerHTML = "";
     if (fatal){ div("bd-err", esc(fatal), b); return; }
     const c = st.check;
-    if (!c){ div("hint", "กำลังตรวจ…", b); return; }
+    if (!c){ div("hint", t("build.checking"), b); return; }
     const issuesOf = f => c.issues.filter(i => i.file === f);
 
     // contents + class table
-    div("pg-h", "สิ่งที่อยู่ใน DLL <small>(ไฟล์ .cs ของ project)</small>", b);
+    div("pg-h", t("build.contents"), b);
     const tb = document.createElement("table"); tb.className = "bd-table";
-    tb.innerHTML = "<thead><tr><th></th><th>ไฟล์</th><th>namespace</th><th>class</th><th>ตรวจ</th></tr></thead>";
+    tb.innerHTML = t("build.tableHead");
     const body = document.createElement("tbody"); tb.appendChild(body);
     const allFiles = st.allFiles.length ? st.allFiles : c.files;
     for (const f of allFiles){
@@ -73,22 +73,22 @@ const Build = (() => {
         const tr = document.createElement("tr"); if (!on) tr.className = "off";
         const ck = document.createElement("td");
         if (idx === 0){
-          const box = document.createElement("input"); box.type = "checkbox"; box.checked = on; box.title = "รวมไฟล์นี้ใน DLL";
+          const box = document.createElement("input"); box.type = "checkbox"; box.checked = on; box.title = t("build.include");
           box.onchange = () => { st.files = box.checked ? allFiles.filter(x => x === f || (st.files || []).includes(x)) : (st.files || allFiles).filter(x => x !== f); recheck(); };
           ck.appendChild(box);
         }
         tr.appendChild(ck);
-        const tdF = document.createElement("td"); tdF.className = "mono"; tdF.innerHTML = idx === 0 ? `${esc(f)}<small>${web ? "สร้างจากเว็บ" : "เขียนเอง"}</small>` : ""; tr.appendChild(tdF);
+        const tdF = document.createElement("td"); tdF.className = "mono"; tdF.innerHTML = idx === 0 ? `${esc(f)}<small>${web ? t("build.fromWeb") : t("build.handWritten")}</small>` : ""; tr.appendChild(tdF);
         const tdN = document.createElement("td"), tdC = document.createElement("td");
         if (k && web && on){
           const ns = input(k.namespace, "namespace"), cn = input(k.name, "class");
-          const go = btn("เปลี่ยน", () => rename(f, k, ns.value.trim(), cn.value.trim()), true, "เปลี่ยนชื่อในส่วนที่วาด (Logic API) แล้ว Save (.cs)");
+          const go = btn(t("build.change"), () => rename(f, k, ns.value.trim(), cn.value.trim()), true, t("build.changeTip"));
           const dirty = () => { go.disabled = ns.value.trim() === k.namespace && cn.value.trim() === k.name; };
           ns.oninput = cn.oninput = dirty;
           tdN.appendChild(ns); tdC.append(cn, go);
         } else {
           tdN.innerHTML = k ? `<span class="mono">${esc(k.namespace || "—")}</span>` : "—";
-          tdC.innerHTML = k ? `<span class="mono">${esc(k.name)}</span>${web ? "" : '<small title="ไฟล์ที่เขียนเอง: แก้ชื่อในโค้ด">แก้ในโค้ด</small>'}` : "—";
+          tdC.innerHTML = k ? `<span class="mono">${esc(k.name)}</span>${web ? "" : t("build.editInCode")}` : "—";
         }
         tr.append(tdN, tdC);
         const tdS = document.createElement("td");
@@ -102,17 +102,15 @@ const Build = (() => {
     // export mode + DLL name
     const g = div("bd-grid", null, b);
     div("bd-l", "Export", g);
-    const mv = div("bd-v", `<label title="build DLL บนเครื่องนี้ + .atc + icons + report"><input type="radio" name="bd-mode" value="build"> Build (DLL package)</label>
-      <label title="zip ของไฟล์ .cs + .csproj + build.bat + .atc + icons + report ให้คนที่มี Civil 3D build เอง (ไม่มี DLL ของ Autodesk)"><input type="radio" name="bd-mode" value="source"> Source package</label>
-      <label class="dis" title="ทดลองภายหลัง"><input type="radio" name="bd-mode" disabled> .pkt (ทดลองภายหลัง)</label>`, g);
+    const mv = div("bd-v", t("build.modes"), g);
     for (const r of mv.querySelectorAll("input[value]")){ r.checked = r.value === st.mode; r.onchange = () => { st.mode = r.value; render(); }; }
     div("bd-l", ".atc", g);
-    div("bd-v", "<small>อ้าง DLL ด้วย path เต็ม (Civil 3D ต้องการ) — โฟลเดอร์ Copy to ถ้าเปิดไว้ ไม่งั้นโฟลเดอร์ Output · ย้ายไฟล์แล้วต้อง Build ใหม่</small>", g);
-    div("bd-l", "ชื่อ DLL", g);
+    div("bd-v", t("build.atcPath"), g);
+    div("bd-l", t("build.dllName"), g);
     const dv = div("bd-v", null, g);
-    const dn = input(st.dllName, "ชื่อ DLL"); dn.classList.add("bd-dll");
+    const dn = input(st.dllName, t("build.dllName")); dn.classList.add("bd-dll");
     dn.onchange = () => { st.dllName = dn.value.trim(); st.result = null; recheck(); };
-    dv.appendChild(dn); dv.insertAdjacentHTML("beforeend", '<small>.dll · ใช้ได้ A-Z a-z 0-9 _ - .</small>');
+    dv.appendChild(dn); dv.insertAdjacentHTML("beforeend", t("build.dllChars"));
 
     // Civil 3D versions
     div("bd-l", "Civil 3D", g);
@@ -126,49 +124,49 @@ const Build = (() => {
       l.title = v.path || v.reason || "";
       vv.appendChild(l);
     }
-    if (!st.versions.length) vv.textContent = "ไม่พบ Civil 3D";
+    if (!st.versions.length) vv.textContent = t("build.noC3d");
 
     // output folders
     div("bd-l", "Output", g);
     const ov = div("bd-v", null, g);
     const ys = c.years.filter(y => st.years.has(y.year));
-    ov.innerHTML = ys.length ? ys.map(y => `<div class="mono bd-path">${esc(y.outDir)}</div>`).join("") : '<span class="hint">เลือก Civil 3D ก่อน</span>';
+    ov.innerHTML = ys.length ? ys.map(y => `<div class="mono bd-path">${esc(y.outDir)}</div>`).join("") : t("build.pickC3dHint");
 
     // Copy to: app settings ("ตั้งค่า…", round 8), shown here only
     div("bd-l", "Copy to", g);
     const cv = div("bd-v", null, g);
     cv.innerHTML = st.settings.copyToOn && st.settings.copyTo
-      ? `<span class="mono">${esc(st.settings.copyTo)}</span>` : '<span class="hint">ปิดอยู่</span>';
-    cv.appendChild(btn("ตั้งค่า…", () => { closeDialog(); openSettings(); }, false, "Copy to อยู่ใน ไฟล์ ▾ → ตั้งค่า… (ค่าของเครื่องนี้)"));
-    cv.insertAdjacentHTML("beforeend", "<small>ค่าของเครื่องนี้ (ไม่อยู่ในไฟล์ project) · คัดลอกหลัง build สำเร็จ · เลือกหลายปี = คัดลอกเฉพาะปีล่าสุด · แก้ใน ไฟล์ ▾ → ตั้งค่า…</small>");
+      ? `<span class="mono">${esc(st.settings.copyTo)}</span>` : t("build.off");
+    cv.appendChild(btn(t("cmd.settings.menu"), () => { closeDialog(); openSettings(); }, false, t("build.copyToTip")));
+    cv.insertAdjacentHTML("beforeend", t("build.copyToNote"));
 
     // checks
-    const head = div("pg-h", `ตรวจก่อน build <small>${st.checking ? "กำลังตรวจ…" : `${c.scenarioRuns} scenario run · ${(c.ms / 1000).toFixed(1)} s`}</small>`, b);
-    head.appendChild(btn("ตรวจอีกครั้ง", () => recheck(), st.checking || st.busy, "รันการตรวจทั้งหมดใหม่ (ไฟล์บนดิสก์)"));
+    const head = div("pg-h", t("build.precheck", { v1: st.checking ? t("build.checking") : `${c.scenarioRuns} scenario run · ${(c.ms / 1000).toFixed(1)} s` }), b);
+    head.appendChild(btn(t("setup.again"), () => recheck(), st.checking || st.busy, t("build.recheckTip")));
     const list = div("bd-issues", null, b);
-    const extra = unsaved().map(it => ({ severity: "warning", kind: "unsaved", file: it.file, message: `ส่วนที่วาดยังไม่ได้ Save (.cs) — build ใช้ไฟล์บนดิสก์ (กด Save (.cs) ก่อน)` }));
+    const extra = unsaved().map(it => ({ severity: "warning", kind: "unsaved", file: it.file, message: t("build.unsavedDrawing") }));
     const all = c.issues.concat(extra).sort((x, y) => (x.severity === "error" ? 0 : 1) - (y.severity === "error" ? 0 : 1));
-    if (!all.length) div("bd-ok", "✓ ไม่พบปัญหา", list);
+    if (!all.length) div("bd-ok", t("build.noProblems"), list);
     for (const i of all){
       const d = div("bd-i " + (i.severity === "error" ? "e" : "w"), null, list);
       d.innerHTML = `<b>${i.severity === "error" ? "✖" : "⚠"}</b> ${i.file ? `<span class="mono">${esc(i.file)}</span> ` : ""}${esc(i.message)}`
-        + (i.scenarios && i.scenarios.length ? `<small>${esc(i.scenarios.slice(0, 6).join(", "))}${i.scenarios.length > 6 ? ` … (${i.scenarios.length} กรณี)` : ""}</small>` : "");
+        + (i.scenarios && i.scenarios.length ? `<small>${esc(i.scenarios.slice(0, 6).join(", "))}${i.scenarios.length > 6 ? t("build.moreCases", { n: i.scenarios.length }) : ""}</small>` : "");
     }
 
     // result of the last build / source package
     if (st.result && st.mode === "build") renderResult(div("bd-result", null, b), st.result);
     if (st.source && st.mode === "source") renderSource(div("bd-result", null, b), st.source);
-    if (st.busy) div("bd-busy", `<span class="spin"></span> ${st.mode === "source" ? "กำลังสร้าง source package" : "กำลัง build"}… <span id="bd-sec">0</span> s${st.mode === "source" ? "" : " (ครั้งแรกใช้เวลานานกว่า)"}`, b);
+    if (st.busy) div("bd-busy", `<span class="spin"></span> ${st.mode === "source" ? t("build.makingSource") : t("build.building")}… <span id="bd-sec">0</span> s${st.mode === "source" ? "" : t("build.firstSlow")}`, b);
 
     // buttons
     const errs = c.issues.some(i => i.severity === "error");
     const src = st.mode === "source";
-    const reason = st.busy ? "กำลังทำงาน" : st.checking ? "กำลังตรวจ" : !src && !st.years.size ? "เลือก Civil 3D ก่อน" : !(st.files || []).length ? "ไม่ได้เลือกไฟล์" : errs ? "แก้ error ก่อน" : "";
+    const reason = st.busy ? t("build.working") : st.checking ? t("build.checkingShort") : !src && !st.years.size ? t("build.pickC3d") : !(st.files || []).length ? t("build.noFiles") : errs ? t("build.fixErrors") : "";
     const bb = div("btns bd-btns", null, b);
-    const go = src ? btn("สร้าง Source package", doSource, !!reason, reason || "zip สำหรับเครื่องที่มี Civil 3D (build.bat build เอง)")
-                   : btn("Build", doBuild, !!reason, reason || "build DLL ตาม Civil 3D ที่เลือก");
+    const go = src ? btn(t("build.makeSource"), doSource, !!reason, reason || t("build.makeSourceTip"))
+                   : btn("Build", doBuild, !!reason, reason || t("build.buildTip"));
     go.classList.add("primary");
-    bb.append(go, btn("ปิด", () => closeDialog()));
+    bb.append(go, btn(t("setup.close"), () => closeDialog()));
     if (reason && !st.busy && !st.checking) bb.insertAdjacentHTML("beforeend", `<span class="hint">${esc(reason)}</span>`);
   }
 
@@ -179,19 +177,19 @@ const Build = (() => {
       const okY = y.status === "ok";
       const d = div("bd-i " + (okY ? "ok" : y.status === "skipped" ? "w" : "e"), null, box);
       d.innerHTML = `<b>${okY ? "✓" : "✖"}</b> Civil 3D ${y.year}: ${esc(y.message || y.status)}${okY ? ` <span class="mono">${esc(y.dll)}</span> · ${(y.ms / 1000).toFixed(1)} s` : ""}`;
-      if (okY) d.appendChild(btn("คัดลอก path", () => navigator.clipboard && navigator.clipboard.writeText(y.dll)));
+      if (okY) d.appendChild(btn(t("build.copyPath"), () => navigator.clipboard && navigator.clipboard.writeText(y.dll)));
       if (okY && y.atc){
         const atc = y.copiedTo ? y.copiedTo.replace(/\\?$/, "\\") + y.atc.split("\\").pop() : y.atc;
-        const a = div("bd-sub", `Tool Catalog: <span class="mono">${esc(atc)}</span> · ไอคอน ${y.icons} รูป — Civil 3D: CONTENTBROWSER → Add Catalog → เลือกไฟล์นี้ · ลากทั้ง palette ครั้งแรก · build ใหม่แล้วคลิกขวา palette → Refresh Palette`, box);
-        a.appendChild(btn("คัดลอก path", () => navigator.clipboard && navigator.clipboard.writeText(atc)));
+        const a = div("bd-sub", t("build.catalog", { v1: esc(atc), icons: y.icons }), box);
+        a.appendChild(btn(t("build.copyPath"), () => navigator.clipboard && navigator.clipboard.writeText(atc)));
       }
-      if (y.copiedTo) div("bd-sub", `คัดลอก DLL + .atc + icons ไป <span class="mono">${esc(y.copiedTo)}</span> แล้ว`, box);
+      if (y.copiedTo) div("bd-sub", t("build.copied", { v1: esc(y.copiedTo) }), box);
       if (y.copyError) div("bd-i e", "✖ " + esc(y.copyError), box);
       if (y.report) reportToggle(box, "y" + y.year, y.report, y.reportPath);
       for (const e of (y.errors || []).slice(0, 30)) div("bd-sub mono", esc(e), box);
-      if ((y.errors || []).length > 30) div("bd-sub", `… อีก ${y.errors.length - 30} (ดู build.log ใน ${esc(y.outDir)})`, box);
+      if ((y.errors || []).length > 30) div("bd-sub", t("build.more", { v1: y.errors.length - 30, v2: esc(y.outDir) }), box);
       if ((y.changes || []).length){
-        div("bd-sub", "parameter เปลี่ยนจาก build ครั้งก่อน — ใน Civil 3D ต้องลบเครื่องมือเก่าออกจาก palette แล้วลากใหม่จาก catalog:", box);
+        div("bd-sub", t("build.paramsChanged"), box);
         for (const ch of y.changes) div("bd-sub mono", esc(ch.text), box);
       }
       for (const w of y.warnings || []) div("bd-sub", "⚠ " + esc(w.message), box);
@@ -202,8 +200,8 @@ const Build = (() => {
   // ---------- report (report.md shown in the dialog) ----------
   function reportToggle(box, key, md, path){
     const row = div("bd-sub", null, box);
-    row.appendChild(btn(st.showReport[key] ? "ซ่อนรายงาน" : "ดูรายงาน", () => { st.showReport[key] = !st.showReport[key]; render(); }));
-    if (path){ row.insertAdjacentHTML("beforeend", ` <span class="mono">${esc(path)}</span>`); row.appendChild(btn("คัดลอก path", () => navigator.clipboard && navigator.clipboard.writeText(path))); }
+    row.appendChild(btn(st.showReport[key] ? t("build.hideReport") : t("build.showReport"), () => { st.showReport[key] = !st.showReport[key]; render(); }));
+    if (path){ row.insertAdjacentHTML("beforeend", ` <span class="mono">${esc(path)}</span>`); row.appendChild(btn(t("build.copyPath"), () => navigator.clipboard && navigator.clipboard.writeText(path))); }
     if (st.showReport[key]) div("bd-report", mdHtml(md), box);
   }
   // Markdown of ReportWriter only: # headings, | tables |, - lists, 1. lists, `code`
@@ -239,8 +237,8 @@ const Build = (() => {
   function renderSource(box, r){
     if (!r.ok){ for (const i of r.issues || []) if (i.severity === "error") div("bd-i e", "✖ " + esc(i.message), box); if (r.message) div("bd-i e", "✖ " + esc(r.message), box); return; }
     const d = div("bd-i ok", `<b>✓</b> Source package: <span class="mono">${esc(r.zip)}</span>`, box);
-    d.appendChild(btn("คัดลอก path", () => navigator.clipboard && navigator.clipboard.writeText(r.zip)));
-    div("bd-sub", "ส่ง zip นี้ให้คนที่มี Civil 3D: แตกไฟล์ → ดับเบิลคลิก build.bat → Add Catalog (ขั้นตอนอยู่ใน README.txt)", box);
+    d.appendChild(btn(t("build.copyPath"), () => navigator.clipboard && navigator.clipboard.writeText(r.zip)));
+    div("bd-sub", t("build.sendZip"), box);
     for (const w of r.warnings || []) div("bd-sub", "⚠ " + esc(w.message), box);
     if (r.report) reportToggle(box, "source", r.report, null);
   }
@@ -252,7 +250,7 @@ const Build = (() => {
     const r = await post("/api/build/source", { project: st.project, dllName: st.dllName, years: [...st.years], files: st.files, scenarios: savedScenarios() });
     clearInterval(timer);
     st.busy = false; st.source = r;
-    setStatus(r.ok ? "ok" : "err", r.ok ? `สร้าง ${st.dllName}-source.zip แล้ว` : "สร้าง source package ไม่สำเร็จ");
+    setStatus(r.ok ? "ok" : "err", r.ok ? t("build.sourceDone", { dllName: st.dllName }) : t("build.sourceFailed"));
     render();
   }
 
@@ -263,9 +261,7 @@ const Build = (() => {
     let allow = false;
     if (same.length){
       const where = same.map(y => `Civil 3D ${y.year}:\n` + y.sameName.map(p => "  " + p).join("\n")).join("\n");
-      allow = confirm(`มี DLL ชื่อนี้อยู่แล้ว\n\n${st.dllName}.dll มีอยู่แล้วที่:\n${where}\n\n`
-        + "ถ้า Civil 3D เคยโหลดตัวนั้นไปแล้วใน session นี้ จะโหลดตัวใหม่จากโฟลเดอร์อื่นไม่ได้ (subassembly .Net classes could not be found)\n"
-        + "แนะนำ: ปิด Civil 3D ก่อน หรือใช้โฟลเดอร์ Copy-to เดียวกันเสมอ\n\nต้องการ build ทับต่อไหม?\nOK = build ต่อ · Cancel = ไม่ build");
+      allow = confirm(t("build.dllExists", { dllName: st.dllName, where }));
       if (!allow) return;
     }
     st.busy = true; st.result = null; render();
@@ -274,18 +270,18 @@ const Build = (() => {
     clearInterval(timer);
     st.busy = false; st.result = r;
     const okAll = r.ok && (r.builds || []).length;
-    setStatus(okAll ? "ok" : "err", okAll ? `Build ${st.dllName}.dll สำเร็จ` : `Build ${st.dllName}.dll ไม่สำเร็จ`);
+    setStatus(okAll ? "ok" : "err", okAll ? t("build.done", { dllName: st.dllName }) : t("build.failed", { dllName: st.dllName }));
     await recheck();     // manifest / locked / same-name changed
   }
 
   // ---------- namespace / class of a web file ----------
   async function rename(file, k, ns, cn){
     const items = allItems().filter(it => it.file === file && it.spec);
-    if (!items.length){ alert(`${file}: ยังไม่ได้เปิดส่วนที่วาดของไฟล์นี้ใน workspace — Import ไฟล์นี้ก่อน`); return; }
+    if (!items.length){ alert(t("build.notImported", { file })); return; }
     const it = items[0];
-    const dirtyNote = drawingDirty(it) ? "\n(ส่วนที่วาดที่ยังไม่ได้ Save จะถูก Save ไปด้วย)" : "";
-    if (!confirm(`เปลี่ยนชื่อเป็น ${ns}.${cn}\n\nต้อง Save ไฟล์ ${file} ด้วย (ชื่อในไฟล์เปลี่ยนตาม)${dirtyNote}\n\nOK = เปลี่ยนแล้ว Save · Cancel = ไม่เปลี่ยน`)) return;
-    History.act(`เปลี่ยนชื่อ ${k.namespace}.${k.name} → ${ns}.${cn}`);
+    const dirtyNote = drawingDirty(it) ? t("build.renameDirty") : "";
+    if (!confirm(t("build.renameAsk", { ns, cn, file, dirtyNote }))) return;
+    History.act(t("build.renameUndo", { namespace: k.namespace, name: k.name, ns, cn }));
     for (const x of items){
       const r = Logic.setClassName(x.spec, { className: cn, namespace: ns });
       if (!r.ok){ alert(r.error); return; }

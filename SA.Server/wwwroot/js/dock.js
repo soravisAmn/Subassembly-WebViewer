@@ -94,7 +94,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
       element: w,
       init(params){
         w.appendChild(label[id]);
-        const x = document.createElement("button"); x.className = "pal-x"; x.textContent = "×"; x.title = "ปิด palette (เปิดคืนได้ที่ View › Palettes)";
+        const x = document.createElement("button"); x.className = "pal-x"; x.textContent = "×"; x.title = t("dock.close");
         x.onpointerdown = e => e.stopPropagation();
         x.onclick = e => { e.stopPropagation(); params.api.close(); };
         w.appendChild(x);
@@ -201,7 +201,7 @@ const Dock = typeof window === "undefined" || !window["dockview-core"] ? null : 
     buildDefault();
     save();
     for (const p of DockLayout.PALETTES) if (has(p.id)) refresh(p.id);
-    flashBanner("Reset layout: palette กลับตำแหน่งเริ่มต้น");
+    flashBanner(t("dock.reset"));
   }
   start();
   return { show, hide, toggle, shown, has, reset, get api(){ return api; } };

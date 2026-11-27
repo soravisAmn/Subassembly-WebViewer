@@ -1,9 +1,10 @@
 // ทดสอบ Logic API ของรอบ 5 M1 (js/logicops.js) — ทุกฟังก์ชัน กรณีปกติ + error · error แล้ว spec ต้องไม่เปลี่ยนเลย
 // รัน: node SA.Tests/js/logicops.test.js
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("logicops.js") + "\nthis.Expr = Expr; this.Spec = Spec; this.Logic = Logic;", ctx);
 const { Spec, Logic } = ctx;
 

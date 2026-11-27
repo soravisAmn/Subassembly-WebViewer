@@ -20,13 +20,14 @@ const ctx = o => Object.assign({}, base, o);
 const ribbonIds = () => Commands.RIBBON.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
 
 console.log("registry");
-test("every command has id, label, Thai tip (English via t() when en: true, round 11) and run()", () => {
+test("every command has id, run() and its label / tip keys in both tables (round 14: cmd.<id>, cmd.<id>.tip)", () => {
+  const { I18N } = require("../../SA.Server/wwwroot/js/i18n.js");
   for (const c of Commands.LIST){
-    ok(c.id && c.label, `missing id / label: ${JSON.stringify(c.id)}`);
-    if (c.en) ok(typeof c.tip === "string" && c.tip.length > 10 && !/[฀-๿]/.test(c.tip), `${c.id}: en tip must be an English line from t()`);
-    else ok(typeof c.tip === "string" && /[฀-๿]/.test(c.tip), `${c.id}: tip must be a Thai line`);
-    ok(typeof c.run === "function", `${c.id}: no run()`);
+    ok(c.id && typeof c.run === "function", `${c.id}: no run()`);
+    for (const k of ["cmd." + c.id, "cmd." + c.id + ".tip"]) ok(I18N.EN[k] && I18N.TH[k], `${c.id}: missing key ${k}`);
+    ok(c.label === I18N.EN["cmd." + c.id] && c.tip === I18N.EN["cmd." + c.id + ".tip"], `${c.id}: label / tip not from the table`);
   }
+  for (const [id, v] of Object.entries(Commands.MENU_LABEL)) ok(Commands.get(id) && v && !v.startsWith("cmd."), "menu label " + id);
 });
 test("ids are unique", () => {
   const seen = new Set();
@@ -122,9 +123,9 @@ test("Save project is off in a read-only tab; Undo / Redo follow the history; Pa
   eq(true, Commands.enabled("undo", ctx({ undo: true })), "undo");
   ok(typeof Commands.enabled("clip.paste", ctx()) === "string", "paste empty");
 });
-test("tooltips: name + shortcut + Thai line + reason when disabled", () => {
+test("tooltips: name + shortcut + tip line + reason when disabled", () => {
   const t = Commands.tooltip("edit.enter", ctx());
-  ok(/^Edit\n/.test(t) && /ใช้ไม่ได้ตอนนี้: เลือก subassembly ก่อน/.test(t), t);
+  ok(/^Edit\n/.test(t) && /Not available now: Select a subassembly first/.test(t), t);
   ok(/^Fit \(F\)\n/.test(Commands.tooltip("view.fit", ctx())), "Fit (F)");
 });
 test("View toggles read the same state as the status bar", () => {

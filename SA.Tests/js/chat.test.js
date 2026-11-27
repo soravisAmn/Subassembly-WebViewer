@@ -130,7 +130,7 @@ test("New chat: drops the session, adds one divider (not twice), divider never s
 console.log("\ncommand + palette");
 test("ai.chat is in the registry, on the AI ribbon tab, with an English tip from t()", () => {
   const c = Commands.LIST.find(x => x.id === "ai.chat");
-  ok(c && c.en && c.tip === I18N.EN["cmd.ai.chat"] && !c.keys, "ai.chat");
+  ok(c && c.tip === I18N.EN["cmd.ai.chat.tip"] && !c.keys, "ai.chat");
   const ai = Commands.RIBBON.find(tb => tb.id === "ai");
   ok(ai.panels.some(p => p.items.includes("ai.chat")), "ribbon");
 });

@@ -53,19 +53,19 @@ public static class ClassReader
     {
         var issues = new List<BuildIssue>();
         foreach (var f in filesWithoutClass)
-            issues.Add(new("error", f, "ไม่พบ class ที่เป็น subassembly (ต้องมีเมธอด Draw)"));
+            issues.Add(new("error", f, "no subassembly class found (it needs a Draw method)"));
         foreach (var c in classes)
         {
-            if (!ValidIdentifier(c.Name)) issues.Add(new("error", c.File, $"ชื่อ class '{c.Name}' ใช้เป็นชื่อใน C# ไม่ได้"));
-            if (!ValidNamespace(c.Namespace)) issues.Add(new("error", c.File, $"namespace '{c.Namespace}' ใช้เป็นชื่อใน C# ไม่ได้"));
-            if (!c.IsPublic) issues.Add(new("error", c.File, $"{c.FullName} ต้องเป็น public class (Civil 3D มองไม่เห็น class ที่ไม่ public)"));
+            if (!ValidIdentifier(c.Name)) issues.Add(new("error", c.File, $"class name '{c.Name}' cannot be used as a C# name"));
+            if (!ValidNamespace(c.Namespace)) issues.Add(new("error", c.File, $"namespace '{c.Namespace}' cannot be used as a C# name"));
+            if (!c.IsPublic) issues.Add(new("error", c.File, $"{c.FullName} must be a public class (Civil 3D cannot see a class that is not public)"));
             if (c.MissingMethods.Length > 0)
-                issues.Add(new("warning", c.File, $"{c.FullName} ไม่มีเมธอด public {string.Join(", ", c.MissingMethods)}() ที่ Civil 3D เรียก"));
+                issues.Add(new("warning", c.File, $"{c.FullName} has no public method {string.Join(", ", c.MissingMethods)}() that Civil 3D calls"));
         }
         foreach (var g in classes.GroupBy(c => c.FullName).Where(g => g.Count() > 1))
-            issues.Add(new("error", null, $"ชื่อเต็ม {g.Key} ซ้ำกันใน DLL เดียว: {string.Join(", ", g.Select(c => c.File))}"));
+            issues.Add(new("error", null, $"full name {g.Key} appears twice in one DLL: {string.Join(", ", g.Select(c => c.File))}"));
         foreach (var g in classes.GroupBy(c => c.FullName, StringComparer.OrdinalIgnoreCase).Where(g => g.Select(c => c.FullName).Distinct().Count() > 1))
-            issues.Add(new("warning", null, $"ชื่อเต็มต่างกันแค่ตัวพิมพ์เล็ก/ใหญ่: {string.Join(", ", g.Select(c => c.FullName).Distinct())}"));
+            issues.Add(new("warning", null, $"full names differ only in upper / lower case: {string.Join(", ", g.Select(c => c.FullName).Distinct())}"));
         return issues;
     }
 }

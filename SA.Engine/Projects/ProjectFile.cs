@@ -65,9 +65,9 @@ public static class ProjectFile
     // Reads any version, returns v3. dir = folder of the project file (for the .cs specs and the missing-file list).
     public static ProjectOpenResult Open(string json, string dir)
     {
-        var root = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("ไฟล์ project ไม่ใช่ JSON object");
+        var root = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("the project file is not a JSON object");
         int ver = root["version"] is JsonValue vv && vv.TryGetValue<int>(out var n) ? n : 1;
-        if (ver > Version) throw new FormatException($"ไฟล์ project รุ่น {ver} ใหม่กว่าเว็บนี้ (รองรับถึงรุ่น {Version})");
+        if (ver > Version) throw new FormatException($"the project file is version {ver}, newer than this web app (it supports up to version {Version})");
         var r = new ProjectOpenResult { FromVersion = ver };
 
         // 1. shape: always assemblies[]
@@ -119,8 +119,8 @@ public static class ProjectFile
                         {
                             draft = new JsonObject { ["spec"] = spec.DeepClone() };            // kept until the user answers
                             r.Questions.Add(new(id, name, file, fs == null
-                                ? "ไฟล์ .cs ไม่มีส่วนที่วาด (sa-spec) แต่ไฟล์ project มี"
-                                : "ส่วนที่วาดในไฟล์ project ไม่ตรงกับใน .cs (ไฟล์ .cs ถูกแก้หลังบันทึก project)"));
+                                ? "the .cs file has no drawing (sa-spec) but the project file has one"
+                                : "the drawing in the project file does not match the one in the .cs (the .cs file was changed after the project was saved)"));
                         }
                     }
                 }
@@ -172,12 +172,12 @@ public static class ProjectFile
     // A v3 content from the page before it is written: version 3, relative paths only, no embedded spec outside draft.
     public static string? Validate(JsonObject c)
     {
-        if (!(c["version"] is JsonValue v && v.TryGetValue<int>(out var n) && n == Version)) return "ต้องเป็นไฟล์ project รุ่น 3";
-        if (c["assemblies"] is not JsonArray) return "ไม่มี assemblies";
+        if (!(c["version"] is JsonValue v && v.TryGetValue<int>(out var n) && n == Version)) return "it must be a version 3 project file";
+        if (c["assemblies"] is not JsonArray) return "no assemblies";
         if (c.ContainsKey("styleFile") && c["styleFile"] != null)
         {
             if (Str(c["styleFile"]) is not { } sf || Path.IsPathRooted(sf) || sf.Contains(':') || !sf.EndsWith(StyleExt, StringComparison.OrdinalIgnoreCase))
-                return "styleFile ต้องเป็น path แบบ relative ของไฟล์ *.style.json";
+                return "styleFile must be a relative path of a *.style.json file";
         }
         if (c.ContainsKey("chatFile") && c["chatFile"] != null)
         {
@@ -186,8 +186,8 @@ public static class ProjectFile
         }
         foreach (var it in Items(c))
         {
-            if (Str(it["file"]) is { } f && (Path.IsPathRooted(f) || f.Contains(':'))) return $"path ของไฟล์ต้องเป็นแบบ relative: {f}";
-            if (it.ContainsKey("spec") || it.ContainsKey("savedSpec")) return "spec ต้องอยู่ใน .cs หรือ draft เท่านั้น";
+            if (Str(it["file"]) is { } f && (Path.IsPathRooted(f) || f.Contains(':'))) return $"file paths must be relative: {f}";
+            if (it.ContainsKey("spec") || it.ContainsKey("savedSpec")) return "the spec must be in the .cs or a draft only";
         }
         return null;
     }

@@ -18,7 +18,7 @@ namespace SA.Core
                          .OrderBy(p => p.U)
                          .ToList();
             if (_pts.Count < 2)
-                throw new ArgumentException("surface ต้องมีอย่างน้อย 2 จุด");
+                throw new ArgumentException("the surface needs at least 2 points");
         }
 
         public double MinU => _pts[0].U;
@@ -27,7 +27,7 @@ namespace SA.Core
         public double ElevationAt(double u)
         {
             if (u < MinU - 1e-6 || u > MaxU + 1e-6)
-                throw new InvalidOperationException($"ตำแหน่ง u = {u:0.###} อยู่นอกขอบเขต surface");
+                throw new InvalidOperationException($"position u = {u:0.###} is outside the surface");
 
             for (int i = 0; i < _pts.Count - 1; i++)
             {
@@ -75,7 +75,7 @@ namespace SA.Core
                 fs = fe;
             }
 
-            throw new InvalidOperationException("เส้น slope ไม่ชน surface ภายในขอบเขตของเส้น surface");
+            throw new InvalidOperationException("the slope line does not meet the surface within the surface line");
         }
 
         public List<(double U, double Y)> Profile(double u1, double u2)

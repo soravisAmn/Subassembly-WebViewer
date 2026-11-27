@@ -3,7 +3,8 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({});
+const I18n = require("../../SA.Server/wwwroot/js/i18n.js");   // round 14: EN (default), compared with the English C# messages
+const ctx = vm.createContext({ ...I18n });   // round 14: t() / tx() of the page
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\nthis.Spec = Spec;", ctx);
 
 const cases = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));

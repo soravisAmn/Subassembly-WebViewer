@@ -1,9 +1,10 @@
 // ทดสอบ Object Snap Tracking (SA.Server/wwwroot/js/track.js) + polar / จุดช่วยสร้างใน spec.js
 // รัน: node SA.Tests/js/track.test.js
 "use strict";
+if (typeof require === "function") require("../../SA.Server/wwwroot/js/i18n.js").setLang("th");   // round 14: these checks compare the Thai messages (TH table = the old wording)
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 vm.runInContext(["expr.js", "spec.js", "snap.js", "track.js"].map(js).join("\n") + "\nthis.Spec = Spec; this.Snap = Snap; this.Track = Track;", ctx);
 const { Spec, Track } = ctx;
 

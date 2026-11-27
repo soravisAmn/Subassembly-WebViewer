@@ -61,12 +61,12 @@ public record ParamChange(string Class, string? Param, string Change, string? Ol
 {
     public string Text => Change switch
     {
-        "class-added" => $"{Class}: class ใหม่",
-        "class-removed" => $"{Class}: class ถูกเอาออก",
-        "added" => $"{Class}: เพิ่ม parameter {Param}",
-        "removed" => $"{Class}: ลบ parameter {Param}",
-        "default" => $"{Class}: {Param} ค่าเริ่มต้น {Old} → {New}",
-        "type" => $"{Class}: {Param} ชนิด {Old} → {New}",
+        "class-added" => $"{Class}: new class",
+        "class-removed" => $"{Class}: class removed",
+        "added" => $"{Class}: parameter {Param} added",
+        "removed" => $"{Class}: parameter {Param} removed",
+        "default" => $"{Class}: {Param} default {Old} → {New}",
+        "type" => $"{Class}: {Param} type {Old} → {New}",
         _ => $"{Class}: {Param} {Change}"
     };
 }

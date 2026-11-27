@@ -38,7 +38,7 @@ test("addParam / editParam / removeParam: units, bounds, rename follows expressi
   good(Logic.addParam(s, { name: "SS", default: 1.5, unit: "slope" }));
   const W = s.params.find(p => p.name === "W"); eq([1, "length"], [W.min, W.unit], "bounds + unit");
   ok(s.params.find(p => p.name === "SS").positive, "slope is positive");
-  bad(s, () => Logic.addParam(s, { name: "W", default: 1 }), /อยู่แล้ว/, "duplicate");
+  bad(s, () => Logic.addParam(s, { name: "W", default: 1 }), /exists already/, "duplicate");   // round 14: English message (t(), EN default)
   bad(s, () => Logic.addParam(s, { name: "Q" }), /numeric default/, "no default");
   bad(s, () => Logic.addParam(s, { name: "F", default: 1 }), /F/, "reserved");
   const p = good(Logic.addPoint(s, { type: "delta", from: "P1", dx: "W * 2", dy: "0" })).result;

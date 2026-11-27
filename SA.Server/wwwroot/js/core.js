@@ -14,7 +14,7 @@ const PALETTE = ["--l1","--l2","--l3","--l4","--l5","--l6","--l7","--l8"];
 const OPENED = "\u0001opened";   // state.file ของไฟล์ที่เปิดจากเครื่อง (ปุ่ม เปิดจากเครื่อง…)
 const GENERATED = "\u0002gen:";  // state.file = GENERATED + item id: โค้ดที่สร้างจากส่วนที่วาด (ยังไม่มีไฟล์)
 const SNAP_PX = 14;
-const NO_SERVER = "server ไม่ตอบ — หน้าต่าง run-viewer ยังเปิดอยู่ไหม?";
+const NO_SERVER = tx("core.theServerDoesNot");
 
 // ---------------- state ----------------
 const store = {
@@ -129,7 +129,7 @@ const Proj = {
   async post(url, body){
     const r = await api(url, { method: "POST", headers: { "Content-Type": "application/json", ...(this.handle ? { "X-SA-Project": this.handle } : {}) },
                                     body: JSON.stringify(body || {}) }).catch(() => null);
-    return r ? r.json().catch(() => ({ ok: false, message: "server ตอบผิดรูปแบบ" })) : { ok: false, message: NO_SERVER };
+    return r ? r.json().catch(() => ({ ok: false, message: tx("core.theServerAnsweredIn") })) : { ok: false, message: NO_SERVER };
   },
   use(r){ this.handle = r.handle; this.readOnly = !!r.readOnly; WS().readOnly = this.readOnly; this.notify(); if (typeof Chat !== "undefined" && Chat) Chat.sync(); },
   // same project again (server restart / tab reload): the workspace stays as it is
@@ -267,10 +267,10 @@ const fz = v => View.fmt(v, state.view.scale);
 const snapV = v => { const g = state.bar.gridStep; return state.bar.snap && g > 0 ? +(Math.round(v / g) * g).toFixed(9) : v; };
 // slope dy/dx -> "1:x" (ดิ่ง:ราบ) และ %
 function slopeText(dx, dy){
-  if (Math.abs(dx) < 1e-9) return "ดิ่ง";
+  if (Math.abs(dx) < 1e-9) return tx("core.vertical");
   const g = dy / dx;
-  if (Math.abs(g) < 1e-9) return "ราบ (0%)";
-  return `1:${(Math.abs(1 / g)).toFixed(3).replace(/\.?0+$/, "")} ${g < 0 ? "ลง" : "ขึ้น"} (${(g * 100).toFixed(1)}%)`;
+  if (Math.abs(g) < 1e-9) return tx("core.level0");
+  return `1:${(Math.abs(1 / g)).toFixed(3).replace(/\.?0+$/, "")} ${g < 0 ? tx("core.down") : tx("core.up")} (${(g * 100).toFixed(1)}%)`;
 }
 
 // ---------------- coordinates ----------------

@@ -24,6 +24,7 @@ Double-click `run-viewer.bat`, then open http://localhost:5050. Run all tests wi
 | [docs/display.md](docs/display.md) | Web display (round 10): style by code (`.style.json`), per-object override, Style palette, dimensions, slope labels, notes, cross-item dimensions, point names, View › Show, Civil 3D preview |
 | [docs/ai-chat.md](docs/ai-chat.md) | In-app AI chat (round 11): Chat palette, the user's own Claude Code, status, limits, what it may touch |
 | [docs/security.md](docs/security.md) | Local server security (round 11): Host / Origin check, `X-SA-Token` on `/api`, stale tab after a restart |
+| [docs/i18n.md](docs/i18n.md) | UI language (round 14): EN / TH string tables, `t()`, `uiLang` setting, how to add a string, glossary |
 | [docs/connect-claude.md](docs/connect-claude.md) | Connect Claude (MCP): setup, tools, what the AI cannot do |
 | [docs/build.md](docs/build.md) | Build for Civil 3D: build engine, output folder, endpoints (round 7) |
 | Desktop app | **Subassembly Drawer** (round 13) is a separate repo `..\Subassembly-Drawer` (WebView2 shell around this server): [docs/architecture.md](docs/architecture.md) "Desktop app" |

@@ -42,23 +42,23 @@ const Snap = (() => {
       const s1 = segs[i], s2 = segs[j];
       if (touch(s1, s2)) continue;                     // ต่อกันที่ปลาย = Endpoint อยู่แล้ว
       const x = Spec.lineX(s1.a, s1.b, s2.a, s2.b);
-      if (x && onSeg(s1, x) && onSeg(s2, x)) add("int", x, { label: `จุดตัด ${s1.id} × ${s2.id}`, segs: [s1, s2] });
+      if (x && onSeg(s1, x) && onSeg(s2, x)) add("int", x, { label: tx("snap.int", { id: s1.id, v2: s2.id }), segs: [s1, s2] });
     }
-    if (os.mid) for (const s of segs) if (!s.curve) add("mid", { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, { label: `กึ่งกลาง ${s.id}`, seg: s, t: 0.5 });
+    if (os.mid) for (const s of segs) if (!s.curve) add("mid", { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, { label: tx("snap.mid", { id: s.id }), seg: s, t: 0.5 });
     if (os.mid) for (const q of inp.mids || []) add("mid", q, { label: q.label, midpt: q });
     let ray = false;
     if (os.surf && inp.ray && px(inp.ray) <= 2.5 * R){ add("ray", inp.ray, { ...inp.ray }, 2.5 * R); ray = true; }
     if (os.perp && inp.from) for (const s of segs){
       const q = Spec.projectSeg(s.a, s.b, inp.from);
-      if (q.t > 1e-6 && q.t < 1 - 1e-6) add("perp", q, { label: `ตั้งฉาก ${s.id}`, seg: s, t: q.t });
+      if (q.t > 1e-6 && q.t < 1 - 1e-6) add("perp", q, { label: tx("snap.perp", { id: s.id }), seg: s, t: q.t });
     }
     if (os.near) for (const s of segs){
       const q = Spec.projectSeg(s.a, s.b, m);
-      if (q.t > 1e-6 && q.t < 1 - 1e-6) add("near", q, { label: `บน ${s.id}`, seg: s, t: q.t });
+      if (q.t > 1e-6 && q.t < 1 - 1e-6) add("near", q, { label: tx("snap.near", { id: s.id }), seg: s, t: q.t });
     }
     if (os.surf && !ray && inp.ground){
       const g = inp.ground.nearest(m.x, m.y);
-      if (g) add("surf", g, { label: "ผิวดิน" });
+      if (g) add("surf", g, { label: tx("snap.surface") });
     }
     return rank(out);
   }

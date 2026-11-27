@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const js = f => fs.readFileSync(path.join(__dirname, "../../SA.Server/wwwroot/js", f), "utf8");
-const ctx = vm.createContext({ console });
+const ctx = vm.createContext({ console, ...require("../../SA.Server/wwwroot/js/i18n.js") });
 // only the pure part of scenarios.js (before the page part)
 vm.runInContext(js("expr.js") + "\n" + js("spec.js") + "\n" + js("scenarios.js").split("// ---------------- page")[0] + "\nthis.Scen = Scen; this.Spec = Spec;", ctx);
 const { Scen, Spec } = ctx;

@@ -281,7 +281,12 @@ const Mcp = (() => {
     try{
       const fn = TOOLS[m.tool];
       if (!fn) return send({ error: `Unknown tool ${m.tool}.` });
-      send(await fn(m.args || {}, m));
+      // round 14: MCP results are English whatever the page language (messages of the Logic API, describe, diffText);
+      // the page is drawn again in its own language afterwards
+      const pageLang = uiLang();
+      if (pageLang !== "en") setLang("en");
+      try{ send(await fn(m.args || {}, m)); }
+      finally{ if (pageLang !== "en"){ setLang(pageLang); renderAll(); } }
     }catch(e){ send({ error: e.message || String(e) }); }
   }
   function connect(){

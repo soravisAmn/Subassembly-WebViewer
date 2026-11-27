@@ -33,23 +33,23 @@ function codeViewMatches(it, c){
 
 // กลุ่ม "โค้ด" ใน Properties
 function propsCode(box, it, s){
-  const c = codeLinesOf(it, s), g = group(box, "โค้ด");
+  const c = codeLinesOf(it, s), g = group(box, tx("codelink.code"));
   if (!c){
-    div("hint", !asmRes[it.id] ? "กำลังคอมไพล์…" : /^d/.test(s.type) ? "ยังไม่รู้บรรทัด (รอผลรันรอบถัดไป)"
-      : "ยังไม่รู้บรรทัด — object นี้ไม่ได้สร้างผ่าน Points / Links / Shapes.Add ของไฟล์นี้", g);
+    div("hint", !asmRes[it.id] ? tx("codelink.compiling") : /^d/.test(s.type) ? tx("codelink.lineUnknown")
+      : tx("codelink.lineNone"), g);
     return;
   }
   const a = l => `<a href="#" data-line="${l}">${l}</a>`;
   const html = c.chain
-    ? c.chain.map((x, i) => `${i ? "← เรียกจาก " : "บรรทัด "}${a(x.line)} <small>(${esc(x.method)})</small>`).join(" ")
-    : "บรรทัด " + c.lines.map(a).join(", ");
+    ? c.chain.map((x, i) => `${i ? tx("codelink.calledFrom") : tx("codelink.linePrefix")}${a(x.line)} <small>(${esc(x.method)})</small>`).join(" ")
+    : tx("codelink.lines", { v1: c.lines.map(a).join(", ") });
   const row = div("code-ref", `<span class="mono">${esc(c.file || "")}</span> ${html}`, g);
   for (const x of row.querySelectorAll("[data-line]")) x.onclick = e => { e.preventDefault(); gotoCode(it, [+x.dataset.line], c.linesFor); };
   const unsaved = c.linesFor === "preview" && hasCode(it);
-  if (unsaved) div("hint", "ส่วนที่วาดยังไม่ได้ Save — เลขบรรทัดเป็นของโค้ดหลัง Save", g);
-  else if (c.linesFor === "preview") div("hint", "ยังไม่มีไฟล์ — ชี้ไปที่โค้ดที่สร้างจากการวาด (ดูอย่างเดียว)", g);
-  div("btns", null, g).append(btn(unsaved ? "Save (.cs) แล้วไปที่โค้ด" : "ไปที่โค้ด", () => gotoCode(it, c.lines, c.linesFor),
-                                  unsaved && !canSaveDrawing(it), "เปิดแถบโค้ดที่บรรทัดนี้ (Ctrl+E = ปิด/เปิดแถบโค้ด)"));
+  if (unsaved) div("hint", tx("codelink.unsaved"), g);
+  else if (c.linesFor === "preview") div("hint", tx("codelink.noFile"), g);
+  div("btns", null, g).append(btn(unsaved ? tx("codelink.saveGo") : tx("codelink.go"), () => gotoCode(it, c.lines, c.linesFor),
+                                  unsaved && !canSaveDrawing(it), tx("codelink.goTip")));
 }
 
 // เปิดแถบโค้ดของตัวนี้ (ไฟล์ / โค้ดที่สร้าง) แล้วเลื่อนไปบรรทัด + เน้นบรรทัด
@@ -110,7 +110,7 @@ function logicBranchesOf(sp, id){
 function logicCodeBtn(it, id){
   const rr = asmRes[it.id], L = rr && rr.ok && rr.drawnLines && rr.drawnLines[id];
   if (!L || !L.length) return null;
-  const b = btn("โค้ด", ev => { ev.stopPropagation(); gotoCode(it, L, rr.linesFor); }, false, `ไปบรรทัด ${L.join(", ")} ของโค้ด`);
+  const b = btn(tx("codelink.code"), ev => { ev.stopPropagation(); gotoCode(it, L, rr.linesFor); }, false, tx("codelink.gotoLine", { v1: L.join(", ") }));
   return b;
 }
 

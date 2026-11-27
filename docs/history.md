@@ -152,6 +152,10 @@ M0 baseline 719 tests; inventory (file → project, path references, every disk 
 
 All answers "as proposed". New repo `D:\test_cad\Subassembly-Drawer` (WinForms + WebView2, `SA.Server` in-process on 127.0.0.1:5151). Shared changes here: MCP url on `127.0.0.1` (M1), `js/host.js` bridge + New window / fresh windows / close question (M2), native dialogs + `host.nativeDialogs` (M3), setup check (`/api/setup/check`, `js/setup.js`), Copy diagnostics, version 0.13.0 (M4). Keys and native dialogs by eye: `tests-desktop/round13-checklist.md` in the desktop repo.
 
+## Round 14: translate the whole UI (`prompt-14.md`, `prompt-14-design.md`)
+
+All answers "as proposed"; M2-M6 ran unattended (every question and test run: `docs/prompts/prompt-14.log`). Every UI sentence comes from `js/i18n.js` (EN default, TH full second table, ~2,000 keys); machine setting `uiLang` + `<meta name="sa-lang">`, Settings › Language reloads the page; `tx()` / `tAll()`; MCP results always English; C# messages and generated `.cs` text English (old Thai blocks still count as untouched); JS and C# lints keep Thai out of code. Version 0.14.0. Docs: `docs/i18n.md`, `docs/code-generation.md`. Checklists: `tests-manual/round14-checklist.md`, `tests-civil3d/round14-checklist.md` (not run yet).
+
 ## Long-term plan notes
 
 - A SAC-style flowchart is postponed to the public web phase and must edit **the same data** as style ก (`docs/prompts/prompt-flowchart-later.md`).

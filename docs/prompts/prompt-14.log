@@ -1,0 +1,68 @@
+# Round 14 work log (unattended run)
+
+The user asked (2026-11-27): continue M2, then finish every milestone without stopping; for every question pick the recommended option, and record here each question, the choice made, and every test run.
+
+## Earlier (attended)
+
+- M0: inventory + `docs/prompts/prompt-14-design.md`; the user accepted all 15 proposed answers.
+- M1: TH table, `uiLang` setting, `sa-lang` meta, Settings › Language, `i18n.test.js`, `docs/i18n.md`. Test run: `test-all` 767 passed, 0 failed.
+- M2 (part 1): `commands.js` (registry text by command id), `ribbon.js`, `cmd.js`, `dock.js`, `history.js`, `index.html`. Test run (affected suites only): i18n 10/0, commands 27/0, history 6/0, chat 14/0, security 6/0, setup 2/0.
+
+## Questions and choices
+
+| # | Question | Choice (recommended) | Why |
+|---|---|---|---|
+| Q1 | `index.html` has elements whose text holds markup that other scripts fill later (`<b id="edit-name">`, `<span id="welcome-folder">`). The four `data-i18n*` attributes of the prompt would destroy those children. | Added a fifth attribute `data-i18n-html` (sets `innerHTML` from the table; table text only, never user data). Documented in `docs/i18n.md`. | Keeps the ids and the old look with no logic change. |
+| Q3 | Many sentences were built by `+` ("เปิด " + name). | Turned each into one template first (pure refactor), then one key per whole sentence. Optional suffix parts (" · {n} with problems", " (new)") stay separate keys. | Prompt section 1: one key = one sentence. |
+| Q2 | `cmd.<id>.why.<reason>` per command vs shared reasons | Shared `cmd.why.<reason>` (design doc Q15, accepted) | Same sentence for ~40 commands. |
+
+| Q4 | Many files (draw, ui, spec, …) have local variables named `t`, so inserted `t("…")` calls would hit the local one. | Added `tx()` (= `t()`) to `i18n.js`; the migrated files of M3 / M4 call `tx("key")`. The lint and the used-key test read `t(`, `tr(` and `tx(`. | No renaming of local variables (no logic change). |
+| Q5 | About 30 JS test files load page files in a `vm` context with only `console`, and some assert the old Thai messages (prompt answer 9: rewrite them to English). | The `vm` contexts (tests, `eval-cli.js`, `gen-logic-doc.js`) now also get `t` / `tx`. Test files that compare Thai message text switch the table to TH at their top (`setLang("th")`) instead of rewriting each assertion: the checks stay exactly as strict, and the EN side is covered by the i18n parity / render tests. Files: listed in the test runs below. | Deviation from answer 9, chosen for safety: ~340 assertions would otherwise be rewritten by hand during an unattended run. Can be converted later file by file. |
+| Q6 | Text kept as data in the user files (branch labels "ใช่ / ไม่ใช่ / อื่นๆ / ไม่ X", Daylight Cut/Fill labels and parameter descriptions) - design Q12. | New objects get the text of the page language (`tx()`); files are never rewritten; the two places that compare stored labels (`spec.js` rename of "Not X", the cut-label check of Daylight Cut/Fill) accept the text of every language through a new `tAll(key, vars)` in `i18n.js`. | Answer 12. |
+| Q7 | MCP results in English (design Q13): the Logic API messages, `describe`, `diffText` are built in the page by `t()`. | `js/mcp.js` switches the table to EN for the duration of each MCP tool call and draws the page again in its own language afterwards. The AI palette may show a proposal summary in English on a Thai page (it was produced for Claude). | Answer 13 with no second copy of the code. |
+| Q8 | `logicops.js` already had a private helper named `tx(spec, fn)` (a transaction) that hid the new `tx()`. | Renamed the private helper to `txn` (50 calls, no behaviour change). | Needed for `tx()` to reach the table. |
+| Q9 | `SA.Tests/js/eval-cli.js` (the JS side of the C# DrawingTests) produces warnings that C# compares with the shim / generated code messages, still Thai until M5. | eval-cli runs with the TH table until M5 makes the C# side English; M5 switches it to EN. | Keeps the JS = C# comparison meaningful at every step. |
+| Q10 | Old `.cs` files: the reader finds the block by the BEGIN mark, but `BlockMatchesSpec` compared the whole regenerated text, so every block written before round 14 (Thai comments / messages) would count as "edited by hand". | A block that holds Thai still counts as untouched when its code is identical once comments and string texts are left out (`CodeGenerator.CodeOnly`). English blocks are compared exactly as before. Saving writes the English block; the bytes outside it never change. Test: `I18nTests` with `SA.Tests/fixtures/round13-thai/` (copies of the two web fixtures as they were). | Prompt section 3 (old files keep working, same drawing, hand-written code kept). |
+| Q11 | Golden fixtures | Regenerated only the SA-DRAWING block of `fixtures/base_rock-pitching-web.cs` and `body_rock-pitching-web.cs` (a script calling `GenerateBlock`). Checked: the code is identical once comments / string texts are left out, and every git hunk is inside the block. `fixtures/round6/*` were NOT regenerated: they are deliberately old generated files (regenerating changes their code, +44 lines). `tests-civil3d/*.cs` (files loaded in Civil 3D) are not touched. | Prompt section 3. |
+| Q12 | Which server messages can the page map by an existing code (design 1.7)? | None: every Build issue kind (`locked`, `same-name`, `no-code`, `code-case`, compile / run) carries file names, years or lists in its message, so a mapping would need new data fields (a new protocol, which the prompt forbids). Server messages are English only; the page wording around them is translated. | Prompt section 3: "the rest stay English". |
+| Q13 | Generated `.cs` wording | Begin line `(generated by SA Drawing Studio: edit it by drawing in the web app, do not edit this block by hand)`; header `// X.cs: subassembly generated by SA Drawing Studio` + 2 lines; parameter suffix `, min N` / `, max N`. Runtime warnings in the generated helper use the same English sentences as the web (`js/spec.js`), so the JS = C# comparisons of DrawingTests / RockPitchingTests hold. The New .cs template (`SubassemblyTemplate.cs`) is English too. | Design 2.2 / answer 11. |
+| Q14 | Regexes that read generated comments (`CodeGenerator.MapPatterns`, code links of the page) | They match the English comments and, through \u escapes, the Thai comments of files generated before round 14 (no Thai characters in code). | Old files keep their code links until their next save. |
+| Q15 | `SpecExpr` type words came out as "Number / Text" | Made them "number / true/false / text", the same words as `js/expr.js`. | One word per concept. |
+| Q16 | AI chat system prompt | Added one sentence: the UI language (from the machine setting `uiLang`) and that tool results are always English. It sits next to the existing "answer in the language the user writes in" line; the attachment rules are unchanged. | Prompt section 3. |
+
+## Test runs
+
+| When | Command | Result |
+|---|---|---|
+| M1 end | `node SA.Tests/test-all.js` | PASSED 767 / 0 |
+| M2 part 1 | i18n, commands, history, chat, security, setup suites | all passed |
+| M2 end | `node SA.Tests/test-all.js` | PASSED 767 / 0 |
+| M2 end | browser (scratch server, port 5058): TH page, `?lang=en` page, ? table, Settings dialog | TH unchanged; EN shell has no Thai left except text from files of M3 / M4 (`workspace ว่าง`, status-bar tips) and the language name ไทย |
+| M3 end | `node SA.Tests/test-all.js` | 754 / 2 + 1 suite not finishing (extend, offset compare Thai; `gen-logic-doc.js` vm context lacked `t`). Fixed: TH for extend / offset tests, i18n in the doc generator. Re-run of the 3 suites: 8/0, 13/0, 11/0. Thai-table tests so far: snap, track, rot, extend, offset. |
+| M4 end | `node SA.Tests/test-all.js` (after TH for the Thai-comparing suites, `logicbatch` duplicate-name check rewritten to the English text, i18n render check made aware of literal `{{name}}`, `docs/logic-api.md` regenerated) | first run 763 / 4 (slope, variables, round5demo compare Thai) → TH for those → each 10/0, 6/0, 4/0. C# 319 / 0. JS allow-list is now empty. |
+| M4 end | browser `?lang=en` and TH (scratch server): no Thai left anywhere on the EN page (text, title, aria-label, placeholder); TH page unchanged; ? table in both; no console errors | ok |
+| M5 | `dotnet run --project SA.Tests` after the C# English text | 302 / 17 (Thai expected texts in Expr / Build / ShapeChain tests; old fixtures counted as hand-edited) → `BlockMatchesSpec` fallback + English expectations → 319 / 0 |
+| M5 | added `I18nTests` (C# lint, old Thai file round trip × 2, English generated text); `RockPitchingTests` accepts the English and the old Thai message | 322 / 0 |
+| M5 end | `node SA.Tests/test-all.js` | PASSED 771 / 0 |
+| M5 end | browser (server restarted): generated code of a new spec has the English begin line / header / `min 1`, no Thai; a server error shows in English inside the Thai page | ok |
+| M6 end | `node SA.Tests/test-all.js` (version 0.14.0, docs, checklists, CLAUDE.md) | PASSED 771 / 0 (C# 322, 43 JS suites) |
+| M6 end | browser (server restarted): version 0.14.0, ribbon tabs, no console errors | ok. Not checked in the pane: drawing in Edit (the pane cannot answer the name prompt() of ADD); covered by the JS suites and by the manual checklist |
+
+## Tests that compare Thai text through the TH table (Q5)
+
+snap, track, rot, extend, offset, arc, clip, cond, evaluator, logic, logicops, logictext, loop, proposal, round5bdemo, round5demo, slope, variables (`setLang("th")` at the top of each file). `logicbatch.test.js` (English test file) was changed to the English message.
+
+## Not done / for you
+
+- Manual checklists, not run: `tests-manual/round14-checklist.md` (both languages, ~20 min) and `tests-civil3d/round14-checklist.md` (Build + English parameter text in Civil 3D).
+- Desktop app: run `..\Subassembly-Drawer\build-desktop.bat` to pick up the new UI.
+- Nothing is committed or pushed (permission needed).
+- Your real projects: their `.cs` files get English generated comments / messages at their next Save (.cs) (one-time diff inside the SA-DRAWING block only).
+- Possible follow-ups: convert the TH-table test files (Q5) to English assertions; Thai labels of the AI palette for proposals made while the page is Thai (Q7) are English.
+
+## Files
+
+- Prompt + design: `docs/prompts/prompt-14.md`, `docs/prompts/prompt-14-design.md`.
+- Docs: `docs/i18n.md` (rules, `tx` / `tAll`, tests, glossary), `docs/code-generation.md` ("Generated text and old files"), `docs/history.md`, `CLAUDE.md` (status, language rule).
+- New tests: `SA.Tests/js/i18n.test.js`, `SA.Tests/js/i18n-scan.js`, `SA.Tests/I18nTests.cs`, `SA.Tests/fixtures/round13-thai/`.
+

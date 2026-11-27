@@ -31,8 +31,8 @@ public class DrawingSpec
         Converters = { new LooseStringConverter() }
     };
 
-    public static DrawingSpec Parse(JsonElement e) => e.Deserialize<DrawingSpec>(Json) ?? throw new FormatException("spec ว่าง");
-    public static DrawingSpec Parse(string json) => JsonSerializer.Deserialize<DrawingSpec>(json, Json) ?? throw new FormatException("spec ว่าง");
+    public static DrawingSpec Parse(JsonElement e) => e.Deserialize<DrawingSpec>(Json) ?? throw new FormatException("empty spec");
+    public static DrawingSpec Parse(string json) => JsonSerializer.Deserialize<DrawingSpec>(json, Json) ?? throw new FormatException("empty spec");
 }
 
 public class SpecParam
@@ -272,7 +272,7 @@ internal class LooseStringConverter : JsonConverter<string>
         JsonTokenType.String => r.GetString(),
         JsonTokenType.Number => r.GetDouble().ToString("R", System.Globalization.CultureInfo.InvariantCulture),
         JsonTokenType.Null => null,
-        _ => throw new JsonException("ต้องเป็นข้อความหรือตัวเลข")
+        _ => throw new JsonException("must be text or a number")
     };
     public override void Write(Utf8JsonWriter w, string v, JsonSerializerOptions o) => w.WriteStringValue(v);
 }

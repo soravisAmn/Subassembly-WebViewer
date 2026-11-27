@@ -12,7 +12,9 @@ const Edition = (() => {
       edition: o.edition === "web" ? "web" : "desktop",
       product: typeof o.product === "string" && o.product ? o.product : "SA Drawing Studio",
       version: typeof o.appVersion === "string" ? o.appVersion : "",
-      features: { build: f.build !== false, ai: f.ai !== false, mcp: f.mcp !== false }
+      features: { build: f.build !== false, ai: f.ai !== false, mcp: f.mcp !== false },
+      // round 13: the host can show native dialogs (desktop shell); missing = no
+      host: { nativeDialogs: !!(o.host && typeof o.host === "object" && o.host.nativeDialogs === true) }
     };
   }
   let cur = from(null);
@@ -20,8 +22,8 @@ const Edition = (() => {
     const m = document.querySelector('meta[name="sa-edition"]');
     if (m){ try{ cur = from(JSON.parse(m.content)); }catch{} }
   }
-  // no need = always on
-  const on = need => !need || cur.features[need] !== false;
+  // no need = always on; round 13: need "host" = only inside the desktop shell (window.saHost, js/host.js)
+  const on = need => !need || (need === "host" ? !!(typeof globalThis !== "undefined" && globalThis.saHost) : cur.features[need] !== false);
   // the app part of the tab title: desktop keeps "SA Drawing Studio"; web says it is the web edition (t() of js/i18n.js)
   const title = () => cur.edition === "web" && typeof t === "function" ? t("edition.title", { product: cur.product }) : "SA Drawing Studio";
   return { from, on, title, set(o){ cur = from(o); }, get info(){ return cur; } };

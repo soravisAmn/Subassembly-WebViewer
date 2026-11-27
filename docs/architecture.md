@@ -53,6 +53,18 @@ A host in another folder references the server by a relative path (decided in ro
 
 Proven by the round 12 smoke host `D:\test_cad\_host-smoke\` (not committed): Production environment, random port, `/`, `/api/info` and `/js/spec.js` served (`smoke-result.txt` there). The host is `Microsoft.NET.Sdk.Web`, net8.0, `RollForward Major` like `SA.Web`.
 
+## Desktop app: Subassembly Drawer (round 13)
+
+**Two repos.** The desktop app lives in `D:\test_cad\Subassembly-Drawer\` (its own git repo; `SaRepoDir` defaults to `..\Subassembly-WebViewer`). It holds **host code only** (window, process, dialogs, scripts, its docs). Shared code (`SA.Engine`, `SA.Server`, the UI) is changed and committed **in this repo**; the desktop repo picks it up through the relative `ProjectReference` and imports this repo's `Directory.Build.props` (one version number for both products).
+
+- One process: single instance (per-user mutex + named pipe; a second start hands over its project path) → `SA.Server` in-process on `http://127.0.0.1:5151` (else a random port; IPv4 loopback only) with `Edition = Desktop`, `ProductName = "Subassembly Drawer"`, `MachineDir = %LOCALAPPDATA%\SubassemblyDrawer`, `NativeDialogs = true` → WinForms windows, one WebView2 each (shared environment, user data in `MachineDir\webview`).
+- The page learns it runs in the shell from `js/host.js` (`window.saHost`, see [security.md](security.md) "Desktop bridge"): commands with `needs: "host"` (ไฟล์ › New window `Ctrl+N`, Copy diagnostics), native file / folder dialogs (`SaHost.fileDialog`), the close question (`saHost.hasUnsaved()`), fresh new windows. In a browser none of this exists and the page behaves as before.
+- Shell side and its tests: `..\Subassembly-Drawer\docs\design.md`, `test-desktop.bat`, `tests-desktop\round13-checklist.md`. Design and milestone notes: `docs/prompts/prompt-13-design.md`.
+
+## Setup check (round 13)
+
+`GET /api/setup/check` (token-guarded; mapped only with the **build** feature, so the web edition answers 404) reads, never installs: Civil 3D versions found (`C3DVersions`, the `c3dInstall` setting included) with the target framework of each, the installed .NET SDKs (`dotnet --list-sdks`, `C3DVersions.SdkVersions()`), whether each found Civil 3D has a fitting SDK (2025 / 2026 → .NET 8, 2027 → .NET 10, an SDK of a higher major also builds) with a link to the official download page, and Claude Code's state and version when the AI feature is on (no message / plan: they may name the account). Pure part: `SA.Engine/Build/SetupCheck.cs`. `POST /api/setup/seen` sets the machine setting `setupSeen`. Page: `js/setup.js` (ไฟล์ › Setup check…, and once by itself on the first run **inside the desktop app only**, so `run-viewer.bat` users never get a surprise dialog).
+
 ## Editions and feature flags
 
 | Edition | Build | AI chat | MCP (Claude Code / Desktop connect, proposals) | Who |

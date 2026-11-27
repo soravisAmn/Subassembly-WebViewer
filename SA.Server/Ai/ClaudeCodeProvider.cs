@@ -171,7 +171,7 @@ public sealed class ClaudeCodeProvider : IAiProvider
 
             Directory.CreateDirectory(WorkDir);
             var mcpFile = Path.Combine(WorkDir, $"mcp-{req.Port}.json");
-            var mcp = "{\"mcpServers\":{\"sa-studio\":{\"type\":\"http\",\"url\":\"http://localhost:" + req.Port + "/mcp\"}}}";
+            var mcp = "{\"mcpServers\":{\"sa-studio\":{\"type\":\"http\",\"url\":\"http://" + (req.McpHost == "127.0.0.1" ? "127.0.0.1" : "localhost") + ":" + req.Port + "/mcp\"}}}";
             if (!File.Exists(mcpFile) || File.ReadAllText(mcpFile) != mcp) File.WriteAllText(mcpFile, mcp);
             promptFile = Path.Combine(WorkDir, $"prompt-{Guid.NewGuid():N}.md");
             File.WriteAllText(promptFile, SystemPrompt(req), new UTF8Encoding(false));

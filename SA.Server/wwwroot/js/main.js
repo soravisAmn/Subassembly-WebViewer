@@ -41,6 +41,8 @@ document.addEventListener("keydown", e => {
   const mod = e.ctrlKey || e.metaKey;
   const kc = Commands.forKey(Commands.keyOf(e)), is = id => !!kc && kc.id === id;
   if (is("code.edit")){ e.preventDefault(); kc.run(); return; }
+  // round 13: Ctrl+N = new window of the desktop shell (hidden elsewhere), also while typing in a field
+  if (is("file.newWindow")){ e.preventDefault(); kc.run(); return; }
   if (mod && !e.shiftKey && !e.altKey && (e.key === "s" || e.key === "S")){
     e.preventDefault();
     // Edit mode (ไม่ได้พิมพ์อยู่ในแถบโค้ดของไฟล์) = Save ส่วนที่วาดลง .cs

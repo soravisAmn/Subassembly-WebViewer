@@ -67,7 +67,9 @@ let tabReloaded = false;   // this tab had a workspace already (reload): keep it
 function loadState(){
   const mine = tabStore.get("sa3.state");
   tabReloaded = !!mine;
-  const s = mine || store.get("sa3.state", null);
+  // round 13: a window the desktop shell opened as new (js/host.js) does not take the last tab's backup
+  const fresh = typeof SaHost !== "undefined" && SaHost && SaHost.fresh === true;
+  const s = mine || (fresh ? null : store.get("sa3.state", null));
   if (s){
     const st = Object.assign(baseState(), s);
     st.bar = Object.assign(defaultBar(), s.bar);

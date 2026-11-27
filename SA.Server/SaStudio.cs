@@ -48,10 +48,14 @@ public sealed class SaStudioOptions
     public string? MachineDir { get; set; }
     // tests only: features other than the edition's
     public SaFeatures? Features { get; set; }
+    // round 13: the host can show native file / folder dialogs (desktop shell, js/host.js); never in the web edition.
+    // The page uses them only when window.saHost exists too (a plain browser on this server keeps the web dialog).
+    public bool NativeDialogs { get; set; }
 }
 
 // what this server is (one per server)
-public sealed record StudioInfo(Edition Edition, SaFeatures Features, string Product, string Version, string Folder, string StartFolder, string MachineDir)
+public sealed record StudioInfo(Edition Edition, SaFeatures Features, string Product, string Version, string Folder, string StartFolder, string MachineDir,
+                                bool NativeDialogs = false)
 {
     public string EditionName => Edition == Edition.Web ? "web" : "desktop";
 }
@@ -63,6 +67,8 @@ sealed class Studio(SA.Projects.ProjectRegistry projects, StudioInfo info, DateT
     public StudioInfo Info => info;
     public string Folder => info.Folder;
     public DateTime StartedAt => startedAt;
+    // round 13: the chat's provider (set by MapAi), read by the setup check for Claude Code's state
+    public SA.Ai.IAiProvider? AiProvider { get; set; }
     public SA.Projects.ProjectContext? Proj(HttpContext h) => projects.Get(SA.Projects.ProjectHttp.HandleOf(h));
 }
 
@@ -99,7 +105,7 @@ public static class SaStudio
         var f = o.Features ?? SaFeatures.For(edition);
         f = f with { Ai = f.Ai && builder.Configuration.GetValue("Features:Ai", true) };
         var machineDir = Path.GetFullPath(o.MachineDir ?? SA.Build.BuildPaths.DefaultMachineDir());
-        var info = new StudioInfo(edition, f, o.ProductName, AppVersion, folder, startFolder, machineDir);
+        var info = new StudioInfo(edition, f, o.ProductName, AppVersion, folder, startFolder, machineDir, o.NativeDialogs && edition != Edition.Web);
         builder.Services.AddSingleton(info);
         builder.Services.AddSingleton(new SA.Projects.MachineFolder(machineDir));
 
@@ -161,7 +167,7 @@ public static class SaStudio
         MapRun(app, s);
         MapSource(app, s);
         MapDrawing(app, s);
-        if (s.Info.Features.Build) MapBuild(app, s);
+        if (s.Info.Features.Build) { MapBuild(app, s); MapSetup(app, s); }   // round 13: the setup check is about Build
         if (s.Info.Features.Ai) MapAi(app, s);
     }
 
@@ -170,6 +176,7 @@ public static class SaStudio
         edition = i.EditionName,
         features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
         appVersion = i.Version, product = i.Product,
+        host = new { nativeDialogs = i.NativeDialogs },   // round 13
     };
 
     // <meta name="sa-edition" content="{json}"> for index.html (read by js/edition.js before anything is drawn)
@@ -194,6 +201,7 @@ public static class SaStudio
                 edition = i.EditionName,
                 features = new { build = i.Features.Build, ai = i.Features.Ai, mcp = i.Features.Mcp },
                 appVersion = i.Version, product = i.Product,
+                host = new { nativeDialogs = i.NativeDialogs },   // round 13
             };
         });
     }
@@ -541,12 +549,44 @@ public static class SaStudio
     }
 
     // Round 11: in-app AI chat (docs/ai-chat.md). Mapped only when the edition has AI (round 12; Features:Ai = off still wins).
+    // Round 13: is this PC ready for Build? (docs/architecture.md "Setup check"). Reads only; never installs or downloads.
+    //   GET  /api/setup/check -> Civil 3D rows, .NET SDKs, Claude Code state (no account data), setupSeen
+    //   POST /api/setup/seen  -> the first-run dialog was shown
+    static void MapSetup(WebApplication app, Studio s)
+    {
+        app.MapGet("/api/setup/check", async (HttpContext h, SA.Build.BuildEngine eng) =>
+        {
+            var r = SA.Build.SetupCheck.Build(eng.Installs(), SA.Build.C3DVersions.SdkVersions());
+            object? claude = null;
+            if (s.Info.Features.Ai && s.AiProvider is { } ai)
+            {
+                var st = await ai.StatusAsync();
+                claude = new { state = st.State, version = st.Version };   // no message / plan: they can name the account
+            }
+            var m = SA.Build.MachineSettings.Load(s.Info.MachineDir);
+            return Results.Ok(new
+            {
+                ok = true, product = s.Info.Product, version = s.Info.Version, edition = s.Info.EditionName,
+                os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+                runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription,
+                civil3d = r.Civil3D, sdks = r.Sdks, anyCivil3D = r.AnyCivil3D, buildReady = r.BuildReady, summary = r.Summary,
+                c3dInstall = m.C3dInstall, claude, setupSeen = m.SetupSeen,
+            });
+        });
+        app.MapPost("/api/setup/seen", () =>
+        {
+            SA.Build.MachineSettings.Update(s.Info.MachineDir, m => m.SetupSeen = true);
+            return Results.Ok(new { ok = true });
+        });
+    }
+
     static void MapAi(WebApplication app, Studio s)
     {
         var Proj = s.Proj;
         var projects = s.Projects;
         var machineDir = s.Info.MachineDir;   // = BuildEngine.MachineDir, as before round 12
         var claude = new SA.Ai.ClaudeCodeProvider(machineDir, () => SA.Build.MachineSettings.Load(machineDir).ClaudePath);
+        s.AiProvider = claude;
         var chats = new SA.Ai.AiChats();
         var features = new SA.Ai.Features { Ai = s.Info.Features.Ai };
         projects.Closed += h => chats.Stop(h);   // tab closed: its running answer stops (the broken stream stops it too)

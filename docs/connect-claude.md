@@ -88,3 +88,5 @@ Scenarios: `high`, `low`, `mid`, `rising`, `falling`, `V`, `layout`, `no target`
 ## What the AI cannot do
 
 Write files, save projects, run commands, or accept a proposal for you. Requests are limited to this machine; other web pages and other hosts are refused (`Host` / `Origin` check).
+
+**Desktop app (round 13):** Subassembly Drawer runs its own server on `http://127.0.0.1:5151` (another port when 5151 is taken). AI › เชื่อม Claude shows the URL of the window you are in (`location.origin + "/mcp"`), e.g. `claude mcp add --transport http sa-drawer http://127.0.0.1:5151/mcp`. The in-app chat needs no setup: it passes the right URL itself.

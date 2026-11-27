@@ -8,7 +8,8 @@ using System.Text.Json.Serialization;
 namespace SA.Ai;
 
 public sealed record AiRequest(string Message, string? SessionId, string? ProjectFile, string? ProjectName, string Handle, int Port,
-                               IReadOnlyList<AiTurn>? Context = null, IReadOnlyList<AiAttachment>? Attachments = null)
+                               IReadOnlyList<AiTurn>? Context = null, IReadOnlyList<AiAttachment>? Attachments = null,
+                               string McpHost = "localhost")   // round 13: "127.0.0.1" when the page came in on it (the desktop server listens on IPv4 only)
 {
     public const int ContextTurns = 6, ContextChars = 1500;   // user decision 3: last 6 messages after a failed resume
 

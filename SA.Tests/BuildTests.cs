@@ -15,6 +15,32 @@ static class BuildTests
         Console.WriteLine("\nBuild engine (round 7)");
         try { Directory.Delete(TempRoot, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }   // leftovers of the last run
 
+        test("round 13 setup check: rows per Civil 3D, missing SDK with its download link, none found, net48, sdk list parsing", () =>
+        {
+            var installs = new List<C3DInstall>
+            {
+                new(2025, null, "net8.0-windows", false, false, "x"),
+                new(2026, @"C:\A\AutoCAD 2026\", "net8.0-windows", true, true, null),
+                new(2027, @"C:\A\AutoCAD 2027\", "net10.0-windows", true, false, "x"),
+            };
+            var r = SetupCheck.Build(installs, new[] { "8.0.400" });
+            Eq("2025,2026,2027", string.Join(",", r.Civil3D.Select(x => x.Year)), "rows");
+            True(!r.Civil3D[0].Installed && r.Civil3D[0].Problem == null, "not installed is not a problem row");
+            True(r.Civil3D[1].SdkOk && r.Civil3D[1].Problem == null, "2026 + SDK 8");
+            var y27 = r.Civil3D[2];
+            True(!y27.SdkOk && y27.SdkMajor == 10 && y27.Problem!.Contains(".NET 10 SDK"), "2027 needs SDK 10: " + y27.Problem);
+            Eq("https://dotnet.microsoft.com/download/dotnet/10.0", y27.Download, "link");
+            True(r.AnyCivil3D && r.BuildReady && r.Summary == null, "2026 can build");
+            var none = SetupCheck.Build(installs.Take(1), new[] { "10.0.401" });
+            True(!none.AnyCivil3D && !none.BuildReady && none.Summary!.Contains("not found"), "none found");
+            var noSdk = SetupCheck.Build(installs.Skip(2), Array.Empty<string>());
+            True(noSdk.AnyCivil3D && !noSdk.BuildReady && noSdk.Summary!.Contains("SDK"), "no SDK at all");
+            var old = SetupCheck.Build(new[] { new C3DInstall(2024, @"C:\A\AutoCAD 2024\", "net48", true, false, "x") }, new[] { "10.0.401" });
+            True(old.Civil3D[0].Problem!.Contains(".NET Framework") && !old.AnyCivil3D, "2024 = not supported");
+            Eq("8.0.400|10.0.100-rc.2.25502.107|10.0.401", string.Join("|", C3DVersions.ParseSdks("8.0.400 [C:\\Program Files\\dotnet\\sdk]\r\n10.0.100-rc.2.25502.107 [C:\\x]\r\n10.0.401 [C:\\x]\r\n10.0.401 [D:\\y]\r\n")), "parse");
+            Eq(0, C3DVersions.ParseSdks("").Count, "no dotnet");
+        });
+
         test("csproj: TFM, ชื่อ DLL, ไฟล์ .cs ตามลำดับ, reference Autodesk แบบ Private=false, C3DInstall override ได้", () =>
         {
             var files = new[] { @"D:\p\a.cs", @"D:\p\b & c.cs" };

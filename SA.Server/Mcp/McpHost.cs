@@ -16,7 +16,8 @@ namespace SA.Mcp;
 // each tab holds its own project; the page sends {"project": handle} after opening one, {"active": 1} on focus).
 public sealed class PageHub
 {
-    public const string NoPage = "Open http://localhost:5050 first (run-viewer.bat).";
+    // round 13: the desktop app is another way to have the page open
+    public const string NoPage = "Open the app first: the SA Drawing Studio page (run-viewer.bat, http://localhost:5050) or a Subassembly Drawer window.";
     sealed class Conn { public WebSocket Ws = null!; public long Active; public string? Project; public readonly SemaphoreSlim Send = new(1, 1); }
 
     // Project handles held by open page sockets (ProjectRegistry: a tab is live while its socket is open)

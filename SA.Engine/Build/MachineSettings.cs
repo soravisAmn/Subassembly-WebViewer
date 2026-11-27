@@ -18,6 +18,8 @@ public class MachineSettings
     public string? StartFolder { get; set; }
     // Round 11: full path of claude.exe / claude.cmd when it is not found by itself (docs/ai-chat.md); null = look for it
     public string? ClaudePath { get; set; }
+    // Round 13: the desktop app showed its first-run setup check (ไฟล์ › Setup check… shows it any time)
+    public bool SetupSeen { get; set; }
 
     public const int MaxRecent = 10;
 

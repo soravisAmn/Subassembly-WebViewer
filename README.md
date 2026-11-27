@@ -26,6 +26,7 @@ Double-click `run-viewer.bat`, then open http://localhost:5050. Run all tests wi
 | [docs/security.md](docs/security.md) | Local server security (round 11): Host / Origin check, `X-SA-Token` on `/api`, stale tab after a restart |
 | [docs/connect-claude.md](docs/connect-claude.md) | Connect Claude (MCP): setup, tools, what the AI cannot do |
 | [docs/build.md](docs/build.md) | Build for Civil 3D: build engine, output folder, endpoints (round 7) |
+| Desktop app | **Subassembly Drawer** (round 13) is a separate repo `..\Subassembly-Drawer` (WebView2 shell around this server): [docs/architecture.md](docs/architecture.md) "Desktop app" |
 | [docs/testing.md](docs/testing.md) | Test commands and what each suite covers |
 | [docs/civil3d-testing.md](docs/civil3d-testing.md) | Test sets for real Civil 3D, differences from the real rock-pitching files |
 | [docs/prompts/](docs/prompts/) | Finished round prompts and design docs |

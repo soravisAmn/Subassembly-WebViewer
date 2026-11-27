@@ -117,7 +117,8 @@ Proj.start = function(){
       // first start after round 8: the project of the old fixed folder
       const info = await getJson("/api/info");
       if (info && info.folder){ target = ProjectV3.join(info.folder, ws.name); keep = true; }
-    } else if (this.settings && this.settings.reopenLast && this.settings.recent && this.settings.recent.length){
+    } else if (!(typeof SaHost !== "undefined" && SaHost && SaHost.fresh === true)   // round 13: a new shell window starts empty
+               && this.settings && this.settings.reopenLast && this.settings.recent && this.settings.recent.length){
       target = this.settings.recent[0];
       keep = ProjectV3.samePath(ws.path, target);
     }
@@ -199,7 +200,8 @@ function confirmLeave(what){
 }
 async function openProject(){
   if (!confirmLeave("เปิดโปรเจกต์อื่น")) return;
-  const p = await fileDialog({ title: "Open project", mode: "open", exts: [".assembly.json"], start: WS().dir });
+  // round 13: SaHost.fileDialog = the Windows dialog inside the desktop app, the web dialog everywhere else (js/host.js)
+  const p = await SaHost.fileDialog({ title: "Open project", mode: "open", exts: [".assembly.json"], start: WS().dir });
   if (p) await openProjectPath(p);
 }
 
@@ -232,7 +234,7 @@ async function saveProject(asPath){
   setStatus("ok", "บันทึก " + projBaseName() + " แล้ว");
 }
 async function saveProjectAs(){
-  const p = await fileDialog({ title: "Save project as", mode: "save", exts: [".assembly.json"], name: projBaseName() || "project",
+  const p = await SaHost.fileDialog({ title: "Save project as", mode: "save", exts: [".assembly.json"], name: projBaseName() || "project",
                                start: WS().dir, nameLabel: "ชื่อไฟล์โปรเจกต์" });
   if (p) await saveProject(p);
 }
@@ -240,7 +242,7 @@ async function saveProjectAs(){
 // ---------- new ----------
 async function newProject(){
   if (!confirmLeave("เริ่มโปรเจกต์ใหม่")) return;
-  const p = await fileDialog({ title: "New project — เลือกโฟลเดอร์ที่จะสร้างโฟลเดอร์โปรเจกต์", mode: "folder", name: "",
+  const p = await SaHost.fileDialog({ title: "New project — เลือกโฟลเดอร์ที่จะสร้างโฟลเดอร์โปรเจกต์", mode: "folder", name: "",
                                nameLabel: "ชื่อโปรเจกต์ (สร้างโฟลเดอร์ชื่อนี้)", start: WS().dir ? WS().dir.replace(/[\\/][^\\/]+$/, "") : null });
   if (!p) return;
   const r = await Proj.post("/api/project/new", { parent: p.dir, name: p.name, tab: TAB });
@@ -269,14 +271,25 @@ function openSettings(){
   const s = Proj.settings || {};
   openDialog("ตั้งค่า (เฉพาะเครื่องนี้)", b => {
     const row = (label, el, hint) => { const r = div("row wide-row", `<label>${label}</label>`, b); r.appendChild(el); if (hint) div("hint", hint, b); return el; };
+    // round 13: Browse… = the Windows folder dialog, desktop app only (js/host.js); the text box stays
+    const browse = (input, title) => {
+      if (!SaHost.present || !SaHost.nativeDialogs()) return;
+      const x = btn(t("host.browse"), async () => {
+        try{ const d = await SaHost.pickFolder({ title, start: input.value.trim() }); if (d) input.value = d; }
+        catch(e){ alert(t("host.dialogFailed", { text: e.message })); }
+      });
+      input.parentElement.appendChild(x);
+    };
     const text = (v, ph) => { const i = document.createElement("input"); i.type = "text"; i.value = v || ""; i.placeholder = ph || ""; i.className = "mono wide"; return i; };
     const check = v => { const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!v; return i; };
     div("pg-h", "Build", b);
     const cOn = row("Copy to", check(s.copyToOn), null);
     const cPath = row("โฟลเดอร์ Copy to", text(s.copyTo, "เช่น D:\\test_cad\\C3D_Custom\\SA"),
       "หลัง build สำเร็จ คัดลอก DLL + .atc + icons ไปโฟลเดอร์นี้ (Trusted Location ของ Civil 3D) · เลือกหลายปี = คัดลอกเฉพาะปีล่าสุด");
+    browse(cPath, "Copy to");
     const c3d = row("Civil 3D (ถ้าไม่ได้อยู่ที่เดิม)", text(s.c3dInstall, "เช่น E:\\Autodesk\\AutoCAD 2027"),
       "ปกติหาเองใน C:\\Program Files\\Autodesk — ใส่เมื่อติดตั้งไว้ที่อื่น");
+    browse(c3d, "Civil 3D install folder");
     div("pg-h", "โปรเจกต์", b);
     const reopen = row("เปิดโปรเจกต์ล่าสุดตอนเริ่ม", check(s.reopenLast !== false), null);
     const start = row("โฟลเดอร์เริ่มของหน้าต่างเลือกไฟล์", text(s.startFolder, s.startEffective || ""), null);
@@ -514,7 +527,7 @@ async function openPack(includeBuild, includeChat){
     }
     div("btns", null, b).append(btn("Pack…", async () => {
       const start = WS().dir.replace(/[\\/][^\\/]+$/, "");
-      const out = await fileDialog({ title: "บันทึก zip", mode: "save", exts: [".zip"], name: dry.defaultName.replace(/\.zip$/i, ""), start, nameLabel: "ชื่อไฟล์ zip" });
+      const out = await SaHost.fileDialog({ title: "บันทึก zip", mode: "save", exts: [".zip"], name: dry.defaultName.replace(/\.zip$/i, ""), start, nameLabel: "ชื่อไฟล์ zip" });
       if (!out){ openPack(includeBuild, includeChat); return; }
       const r = await post({ content: projContentV3(), out, includeBuild: !!includeBuild, includeChat: !!includeChat });
       if (!r.ok){ alert(r.message); return; }

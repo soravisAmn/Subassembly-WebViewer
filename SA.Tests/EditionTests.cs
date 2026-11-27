@@ -83,12 +83,12 @@ static class EditionTests
         // ---------- desktop (default: no Edition anywhere) ----------
         using (var d = Host.Start(Array.Empty<string>()))
         {
-            test("desktop (default): /api/info says desktop, all features, version 0.12.0, product; old fields unchanged", () =>
+            test("desktop (default): /api/info says desktop, all features, version 0.13.0, product; old fields unchanged", () =>
             {
                 var i = d.Info();
                 Is(i.GetProperty("edition").GetString() == "desktop", "edition");
                 Is(Feats(i) == "True,True,True", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.12.0", "version " + i.GetProperty("appVersion"));
+                Is(i.GetProperty("appVersion").GetString() == "0.13.0", "version " + i.GetProperty("appVersion"));
                 Is(i.GetProperty("product").GetString() == SaStudio.ProductWeb, "product");
                 foreach (var k in new[] { "buildId", "folder", "project", "readOnly", "projectLost" }) Is(i.TryGetProperty(k, out _), "missing " + k);
             });
@@ -117,13 +117,13 @@ static class EditionTests
                 var i = w.Info();
                 Is(i.GetProperty("edition").GetString() == "web", "edition");
                 Is(Feats(i) == "False,False,False", "features " + Feats(i));
-                Is(i.GetProperty("appVersion").GetString() == "0.12.0", "version");
+                Is(i.GetProperty("appVersion").GetString() == "0.13.0", "version");
             });
             test("web: /api/build/*, /api/ai/*, /mcp, /mcp-page are not mapped (404)", () =>
             {
-                foreach (var p in new[] { "/api/build/versions", "/api/build/settings", "/api/ai/status", "/api/ai/history", "/api/ai/attachment?id=A1" })
+                foreach (var p in new[] { "/api/build/versions", "/api/build/settings", "/api/ai/status", "/api/ai/history", "/api/ai/attachment?id=A1", "/api/setup/check" })
                     Is(w.Get(p) == 404, "GET " + p + " " + w.Get(p));
-                foreach (var p in new[] { "/api/build", "/api/build/plan", "/api/build/check", "/api/build/source", "/api/build/settings", "/api/ai/chat", "/api/ai/stop", "/api/ai/history" })
+                foreach (var p in new[] { "/api/build", "/api/build/plan", "/api/build/check", "/api/build/source", "/api/build/settings", "/api/ai/chat", "/api/ai/stop", "/api/ai/history", "/api/setup/seen" })
                     Is(w.Post(p) == 404, "POST " + p + " " + w.Post(p));
                 Is(w.McpInit() == 404, "mcp " + w.McpInit());
                 Is((int)w.Send(HttpMethod.Get, "/mcp-page", token: false).StatusCode == 404, "mcp-page");
@@ -166,6 +166,37 @@ static class EditionTests
             var i = h.Info();
             Is(Feats(i) == "True,False,True", "features " + Feats(i));
             Is(h.Get("/api/ai/history") == 404 && h.Get("/api/build/settings") == 200 && h.McpInit() == 200, "endpoints");
+        });
+        // ---------- round 13: host.nativeDialogs ----------
+        test("round 13: host.nativeDialogs is false by default (SA.Web, run-viewer.bat) in /api/info and the meta", () =>
+        {
+            using var h = Host.Start(Array.Empty<string>());
+            Is(!h.Info().GetProperty("host").GetProperty("nativeDialogs").GetBoolean(), "info");
+            Is(h.Index().Contains("&quot;host&quot;:{&quot;nativeDialogs&quot;:false}"), "meta");
+        });
+        test("round 13: a desktop host that sets NativeDialogs says true; the web edition never does", () =>
+        {
+            using (var h = Host.Start(Array.Empty<string>(), o => o.NativeDialogs = true))
+            {
+                Is(h.Info().GetProperty("host").GetProperty("nativeDialogs").GetBoolean(), "desktop info");
+                Is(h.Index().Contains("&quot;nativeDialogs&quot;:true"), "desktop meta");
+            }
+            using var w = Host.Start(Array.Empty<string>(), o => { o.NativeDialogs = true; o.Edition = Edition.Web; });
+            Is(!w.Info().GetProperty("host").GetProperty("nativeDialogs").GetBoolean() && w.Index().Contains("&quot;nativeDialogs&quot;:false"), "web");
+        });
+        test("round 13: setup check (desktop, Build on; Claude off here so no process is started): rows, SDKs, setupSeen flag", () =>
+        {
+            using var h = Host.Start(Array.Empty<string>(), o => o.Features = new SaFeatures(true, false, false));
+            var r = JsonDocument.Parse(h.Send(HttpMethod.Get, "/api/setup/check").Content.ReadAsStringAsync().Result).RootElement;
+            Is(r.GetProperty("ok").GetBoolean() && r.GetProperty("edition").GetString() == "desktop", "ok");
+            Is(r.GetProperty("civil3d").GetArrayLength() >= 3 && r.GetProperty("sdks").ValueKind == JsonValueKind.Array, "rows");
+            Is(r.GetProperty("claude").ValueKind == JsonValueKind.Null, "no Claude row without the AI feature");
+            Is(!r.GetProperty("setupSeen").GetBoolean(), "first run");
+            Is(h.Send(HttpMethod.Get, "/api/setup/check", token: false).StatusCode == System.Net.HttpStatusCode.Forbidden, "token needed");
+            Is(h.Post("/api/setup/seen") == 200, "seen");
+            r = JsonDocument.Parse(h.Send(HttpMethod.Get, "/api/setup/check").Content.ReadAsStringAsync().Result).RootElement;
+            Is(r.GetProperty("setupSeen").GetBoolean(), "remembered");
+            Is(File.ReadAllText(Path.Combine(h.Machine, "settings.json")).Contains("\"setupSeen\": true"), "in settings.json");
         });
         test("tests can switch single features (Build off, AI and MCP on)", () =>
         {

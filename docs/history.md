@@ -1,4 +1,4 @@
-# Project history (rounds 3 to 11b)
+# Project history (rounds 3 to 13)
 
 Condensed from the old `CLAUDE.md`. Prompts and design docs of each round are in `docs/prompts/`. Rounds 1, 2, 3 and 3b were finished in commit `ha`. Feature details are in the topic docs (see `README.md`).
 
@@ -147,6 +147,10 @@ M0 baseline 719 tests; inventory (file → project, path references, every disk 
 - M2: `SA.Server` (Razor class library, UI as static web assets); `Program.cs` → `SaStudio.cs` (`AddSaStudio` / `UseSaStudio`, endpoint groups, bodies unchanged); `SA.Web` = 5-line host.
 - M3: editions `desktop` / `web`: endpoints not mapped and services not started when a feature is off, `/api/info` + `sa-edition` meta, `needs` in the command registry, hidden palettes, `run-viewer-web.bat`, `EditionTests`.
 - M4: smoke host outside the repo (`D:\test_cad\_host-smoke\`), [architecture.md](architecture.md).
+
+## Round 13: Subassembly Drawer desktop shell (`prompt-13.md`, `prompt-13-design.md`)
+
+All answers "as proposed". New repo `D:\test_cad\Subassembly-Drawer` (WinForms + WebView2, `SA.Server` in-process on 127.0.0.1:5151). Shared changes here: MCP url on `127.0.0.1` (M1), `js/host.js` bridge + New window / fresh windows / close question (M2), native dialogs + `host.nativeDialogs` (M3), setup check (`/api/setup/check`, `js/setup.js`), Copy diagnostics, version 0.13.0 (M4). Keys and native dialogs by eye: `tests-desktop/round13-checklist.md` in the desktop repo.
 
 ## Long-term plan notes
 

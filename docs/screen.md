@@ -48,6 +48,7 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 - Ortho, preset slopes (click = lock, double-click = edit value) and OSNAP apply while drawing.
 - Workspace, expanded tree nodes, status bar and ribbon tab are remembered per browser tab and survive a refresh. On the first run after an update the web migrates old data itself: the old assembly → Assembly 1, a file opened in single-file mode → one subassembly attached to the axis; panel sizes of the layout before round 9 are dropped.
 - **Editions (round 12):** `run-viewer.bat` = desktop edition (everything). `run-viewer-web.bat` (`--Edition=web`, same port) = web edition: no Build, no AI chat, no Claude connection (MCP). Their commands are hidden everywhere (ribbon, ไฟล์ menu, Quick Access, keys, `?` table, View › Palettes; the AI tab disappears), the Chat and AI palettes are not opened (a saved layout that has them restores without them), and the server refuses their endpoints (404). The tab title says "(web edition)"; the `?` dialog ends with product, version and edition. Code: `js/edition.js` (reads the `sa-edition` meta of `index.html`), `needs` in `js/commands.js`, `DockLayout.allowed` in `js/dock.js`.
+- **Desktop shell (round 13):** inside Subassembly Drawer (`..\Subassembly-Drawer`, WebView2) the shell announces itself and `js/host.js` creates `window.saHost`. Commands with `needs: "host"` show only there: ไฟล์ › **New window** (`Ctrl+N`, first item of the ไฟล์ menu). A window opened as new (New window, or with a project path) starts with an empty workspace and does not reopen the last project; the same project in a second window opens read-only (the round 8 rule). Closing a window asks the page `saHost.hasUnsaved()` (project `*`, drawings `●`, the code editor) and shows a native Close anyway / Cancel question. In a browser `saHost` is absent and nothing changes. **Native dialogs (M3):** Open project…, Save project as…, New project… (folder, then the name in a native prompt), Pack destination, and **Browse…** next to Copy to / Civil 3D install folder in ตั้งค่า use the Windows dialogs (`SaHost.fileDialog`, same contract as the web `fileDialog`); a failing bridge falls back to the web dialog; relink / style / `.cs` pickers keep the web dialog.
 
 ## Selection (Window / Crossing)
 
@@ -78,6 +79,7 @@ No shortcut works while typing in a field / the code panel / a dialog. The web's
 | `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Undo / Redo |
 | `Ctrl+S` | Save (.cs) during Edit · outside Edit: the selected drawn item's `.cs` when it is unsaved (●) and the code panel has no focus · otherwise save the code panel |
 | `Ctrl+E` | Code panel |
+| `Ctrl+N` | New window (desktop app Subassembly Drawer only; hidden in a browser) |
 | `M` / `C` | Move / Copy |
 | `R` | Rotate (Edit mode) · while giving the angle: `C` = rotate a copy · `R` = Reference |
 | `B` | Draw into branch… (Edit mode): objects drawn from now on go into the chosen branch |

@@ -42,13 +42,13 @@ static class AiTests
         var log = Path.Combine(machine, "fake-log.json");
 
         ClaudeCodeProvider Provider(string? path = null) => new(machine, () => path ?? fake) { Env = k => k == "PATH" ? "" : null };
-        List<AiEvent> Send(ClaudeCodeProvider p, string mode, string msg, string? sid = null, CancellationToken ct = default, string? project = null)
+        List<AiEvent> Send(ClaudeCodeProvider p, string mode, string msg, string? sid = null, CancellationToken ct = default, string? project = null, string mcpHost = "localhost")
         {
             Environment.SetEnvironmentVariable("FAKE_CLAUDE_MODE", mode);
             Environment.SetEnvironmentVariable("FAKE_CLAUDE_LOG", log);
             if (File.Exists(log)) File.Delete(log);
             var list = new List<AiEvent>();
-            var t = Task.Run(async () => { await foreach (var e in p.SendAsync(new AiRequest(msg, sid, project, project == null ? null : "demo", "h1", 5099), ct)) lock (list) list.Add(e); });
+            var t = Task.Run(async () => { await foreach (var e in p.SendAsync(new AiRequest(msg, sid, project, project == null ? null : "demo", "h1", 5099, McpHost: mcpHost), ct)) lock (list) list.Add(e); });
             if (!t.Wait(TimeSpan.FromSeconds(30))) throw new Exception("no end after 30 s");
             return list;
         }
@@ -133,6 +133,16 @@ static class AiTests
                 var prompt = l.GetProperty("prompt").GetString()!;
                 Is(prompt.Contains("project=\"D:\\p\\demo.assembly.json\"") && prompt.Contains("proposal"), "system prompt");
                 Is(!Directory.EnumerateFiles(Path.Combine(machine, "chat-work"), "prompt-*").Any(), "prompt file left behind");
+            });
+            test("send: MCP url uses 127.0.0.1 when the page came in on it (round 13 desktop server is IPv4 only)", () =>
+            {
+                Send(Provider(), "ok", "hi", mcpHost: "127.0.0.1");
+                var a = Log().GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList();
+                var mcp = File.ReadAllText(a[a.IndexOf("--mcp-config") + 1]);
+                Is(mcp.Contains("http://127.0.0.1:5099/mcp") && !mcp.Contains("localhost"), mcp);
+                Send(Provider(), "ok", "hi", mcpHost: "evil.example");
+                a = Log().GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList();
+                Is(File.ReadAllText(a[a.IndexOf("--mcp-config") + 1]).Contains("http://localhost:5099/mcp"), "anything else = localhost");
             });
             test("send: resume id passed back; tool activity; usage limit and not-signed-in mapped", () =>
             {

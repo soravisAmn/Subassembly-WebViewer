@@ -86,8 +86,8 @@ test("ribbon / menu / Quick Access icons exist in lib/tabler or are Drawer SVGs 
   }
   ok(fs.existsSync(path.join(WWW, "lib/tabler/LICENSE")), "Tabler LICENSE missing");
 });
-test("ไฟล์ menu keeps the old order (minus the dead Save / Export .cs)", () => {
-  eq("cs.import,cs.new,-,proj.open,proj.save,proj.saveAs,proj.new,proj.pack,recent,-,build,-,sc.export,sc.import,-,settings",
+test("ไฟล์ menu keeps the old order (minus the dead Save / Export .cs; round 13: New window first, desktop shell only)", () => {
+  eq("file.newWindow,-,cs.import,cs.new,-,proj.open,proj.save,proj.saveAs,proj.new,proj.pack,recent,-,build,-,sc.export,sc.import,-,settings,-,setup.check,help.diagnostics",
      Commands.FILE_MENU.join(","), "menu");
 });
 test("Quick Access = Save, Undo, Redo (no Build)", () => eq("proj.save,undo,redo", Commands.QUICK.join(","), "QA"));
@@ -163,7 +163,9 @@ test("keyboard: contextual keys ignored outside Edit; X / B ignored during Move 
 
 console.log("? / F1 table");
 test("generated from the registry: every command key is in the table, rows have key + Thai / English text", () => {
+  globalThis.saHost = { present: true };   // the full table (inside the desktop shell)
   const rows = Commands.helpRows(), keys = new Set();
+  delete globalThis.saHost;
   for (const [g, list] of rows){ ok(g && list.length, "empty group " + g); for (const [k, t] of list){ ok(k && t, `${g}: row ${k} / ${t}`); keys.add(k); } }
   const listed = rows.flatMap(([, list]) => list.map(r => r[0])).join(" / ");
   for (const c of Commands.LIST.filter(c => c.keys && c.keys.length)) ok(listed.includes(c.shortcut), `${c.id} (${c.shortcut}) not in the ? table`);
@@ -202,26 +204,43 @@ console.log("editions");
 const Edition = require("../../SA.Server/wwwroot/js/edition.js");
 const WEB = { edition: "web", features: { build: false, ai: false, mcp: false }, appVersion: "0.12.0", product: "SA Drawing Studio" };
 const idsOf = tabs => tabs.flatMap(t => t.panels.flatMap(p => p.items.filter(x => !x.widget).map(x => Array.isArray(x) ? x[0] : x)));
-test("needs is build | ai | mcp; Build, Chat, Proposals, Claude connect and their palettes carry it", () => {
-  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+test("needs is build | ai | mcp | host; Build, Chat, Proposals, Claude connect and their palettes carry it", () => {
+  for (const c of Commands.LIST) if (c.needs) ok(["build", "ai", "mcp", "host"].includes(c.needs), `${c.id}: needs ${c.needs}`);
+  eq("host", Commands.get("file.newWindow").needs, "new window");
   const n = id => Commands.get(id).needs;
   eq("build", n("build"), "build"); eq("ai", n("ai.chat"), "chat"); eq("ai", n("pal.chat"), "pal.chat");
   eq("mcp", n("ai.open"), "proposals"); eq("mcp", n("pal.ai"), "pal.ai"); eq("mcp", n("ai.connect"), "connect");
 });
-test("desktop (no meta / all on): every old command still shows — ribbon, menus and ? table are the full lists", () => {
+test("desktop shell (no meta / all on, window.saHost): every command shows — ribbon, menus and ? table are the full lists", () => {
   Edition.set(null);
+  globalThis.saHost = { present: true };   // round 13: inside the desktop shell
+  try{
   eq(JSON.stringify(ribbonIds()), JSON.stringify(idsOf(Commands.ribbon())), "ribbon");
   eq(Commands.RIBBON.length, Commands.ribbon().length, "tabs");
   eq(Commands.FILE_MENU.join(), Commands.fileMenu().join(), "file menu");
   eq(Commands.QUICK.join(), Commands.quick().join(), "quick");
   eq(JSON.stringify(Commands.HELP.map(([g, r]) => [g, r.length])), JSON.stringify(Commands.helpRows().map(([g, r]) => [g, r.length])), "? table");
   for (const c of Commands.LIST) ok(Commands.shown(c.id), c.id + " hidden");
+  ok(Commands.forKey("ctrl+n") && Commands.forKey("ctrl+n").id === "file.newWindow", "Ctrl+N");
+  } finally { delete globalThis.saHost; }
+});
+test("round 13: no window.saHost (any browser, the web app): New window is hidden in the ไฟล์ menu, keys and ? table; others stay", () => {
+  Edition.set(null);
+  ok(!Commands.shown("file.newWindow"), "shown");
+  ok(!Commands.fileMenu().includes("file.newWindow"), "in ไฟล์ menu");
+  eq("-", Commands.FILE_MENU[1], "separator after it in the full list");
+  ok(Commands.fileMenu()[0] !== "-", "menu starts with a separator: " + Commands.fileMenu().join());
+  eq(null, Commands.forKey("ctrl+n"), "Ctrl+N");
+  ok(!Commands.helpRows().some(([, r]) => r.some(([k]) => k === "Ctrl+N")), "? table");
+  for (const c of Commands.LIST) if (!c.needs) ok(Commands.shown(c.id), c.id + " hidden");
+  eq(Commands.FILE_MENU.length - 3, Commands.fileMenu().length, "only New window, its separator and Copy diagnostics dropped");
+  ok(Commands.fileMenu().includes("setup.check") && !Commands.fileMenu().includes("help.diagnostics"), "Setup check stays (desktop edition), Copy diagnostics needs the shell");
 });
 test("web: commands with needs are hidden everywhere (ribbon, AI tab, ไฟล์ menu, Quick Access, keys, palette toggles)", () => {
   Edition.set(WEB);
   try{
     const ids = idsOf(Commands.ribbon());
-    for (const id of ["build", "ai.chat", "ai.open", "ai.connect", "pal.ai", "pal.chat"]){ ok(!ids.includes(id), id + " in ribbon"); ok(!Commands.shown(id), id + " shown"); }
+    for (const id of ["build", "ai.chat", "ai.open", "ai.connect", "pal.ai", "pal.chat", "setup.check", "help.diagnostics"]){ ok(!ids.includes(id), id + " in ribbon"); ok(!Commands.shown(id), id + " shown"); }
     ok(!Commands.ribbon().some(t => t.id === "ai"), "empty AI tab kept");
     ok(!Commands.ribbon().some(t => t.panels.some(p => !p.items.length)), "empty panel kept");
     ok(!Commands.ribbon().some(t => t.panels.some(p => p.items.some(x => x.widget === "aistatus"))), "Claude status widget");
@@ -230,6 +249,7 @@ test("web: commands with needs are hidden everywhere (ribbon, AI tab, ไฟล�
     ok(fm[0] !== "-" && fm[fm.length - 1] !== "-" && !fm.some((x, i) => x === "-" && fm[i - 1] === "-"), "separators " + fm.join());
     ok(Commands.enabled("build", ctx({})) !== true, "build enabled");
     for (const c of Commands.LIST) if (!c.needs) ok(Commands.shown(c.id), c.id + " hidden");
+    ok(!Commands.shown("file.newWindow"), "new window in the web app");
     ok(ids.includes("proj.pack") && ids.includes("code.edit") && ids.includes("pal.tree"), "other commands");
     ok(Commands.forKey("ctrl+e") && Commands.forKey("p"), "keys of other commands");
   } finally { Edition.set(null); }

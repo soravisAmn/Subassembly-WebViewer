@@ -90,21 +90,30 @@ public static class C3DVersions
 
     // Major versions of the installed .NET SDKs ("10.0.401 [C:\...]" -> 10). Cached: SDKs do not change while the viewer runs.
     static List<int>? _sdks;
-    public static IReadOnlyCollection<int> SdkMajors()
+    public static IReadOnlyCollection<int> SdkMajors() =>
+        _sdks ??= SdkVersions().Select(v => int.Parse(v.Split('.')[0])).Distinct().OrderBy(x => x).ToList();
+
+    // Round 13 (setup check): the full versions ("10.0.401"); no dotnet on PATH = none
+    static List<string>? _sdkVersions;
+    public static IReadOnlyList<string> SdkVersions()
     {
-        if (_sdks != null) return _sdks;
-        var list = new List<int>();
+        if (_sdkVersions != null) return _sdkVersions;
+        var list = new List<string>();
         try
         {
             var psi = new ProcessStartInfo("dotnet", "--list-sdks") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = Process.Start(psi)!;
             var text = p.StandardOutput.ReadToEnd();
             p.WaitForExit(15000);
-            foreach (Match m in Regex.Matches(text, @"^(\d+)\.\d+\.\d+", RegexOptions.Multiline)) list.Add(int.Parse(m.Groups[1].Value));
+            list.AddRange(ParseSdks(text));
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
-        return _sdks = list.Distinct().OrderBy(x => x).ToList();
+        return _sdkVersions = list;
     }
+
+    // lines of "dotnet --list-sdks" -> versions, in order, once each
+    public static List<string> ParseSdks(string listOutput) =>
+        Regex.Matches(listOutput, @"^(\d+\.\d+\.\d+(?:-[0-9A-Za-z.\-]+)?)", RegexOptions.Multiline).Select(m => m.Groups[1].Value).Distinct().ToList();
 
     public static List<C3DInstall> DetectThisMachine(IEnumerable<string>? extraInstalls = null) => Detect(DefaultRoots(), SdkMajors(), extraInstalls);
 }

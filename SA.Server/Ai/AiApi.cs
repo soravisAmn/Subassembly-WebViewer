@@ -81,7 +81,9 @@ public static class AiApi
                 h.Response.Headers.CacheControl = "no-store";
                 h.Response.Headers["X-Accel-Buffering"] = "no";
                 var port = h.Request.Host.Port ?? 80;
-                await foreach (var e in provider.SendAsync(new AiRequest(msg, req.SessionId, file, name, handle, port, req.Context, req.Attachments), cts.Token))
+                // round 13: Claude Code calls /mcp on the loopback name the page used; "localhost" first tries ::1 (2 s lost when the server is IPv4 only)
+                var mcpHost = h.Request.Host.Host == "127.0.0.1" ? "127.0.0.1" : "localhost";
+                await foreach (var e in provider.SendAsync(new AiRequest(msg, req.SessionId, file, name, handle, port, req.Context, req.Attachments, mcpHost), cts.Token))
                 {
                     if (h.RequestAborted.IsCancellationRequested) continue;   // keep draining so the provider finishes and cleans up
                     try

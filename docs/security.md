@@ -23,6 +23,17 @@ Code: `SA.Server/Security/ApiGuard.cs` (server), `api()` in `SA.Server/wwwroot/j
 - Server restarted while a tab is open → the tab's token is old → the first `/api` answer is 403 `tokenStale` → the status bar shows "The server was restarted. Reload the page (F5)." until the page is reloaded. The workspace lives in browser storage, so a reload loses nothing.
 - Text goes through `t()` of `js/i18n.js` (English, round 11 rule).
 
+## Desktop bridge (round 13)
+
+The desktop app **Subassembly Drawer** (`..\Subassembly-Drawer`) runs this server in its own process on `http://127.0.0.1:<port>` (5151, else random; IPv4 loopback only) and shows the page in WebView2. The page and the shell talk through `chrome.webview` messages (`js/host.js` on the page side, `SA.Desktop/Logic/HostMessages.cs` in the shell):
+
+- **Exists only in the shell.** `window.saHost` is created only when the shell's document script set `window.__saShell` (frozen, before any page script) **and** `chrome.webview` exists. In a browser, the web app or any other WebView2 app, `SaHost.present` is false and the page does exactly what it did before. Native dialogs are used only when the server also says `host.nativeDialogs = true` (`SaStudioOptions.NativeDialogs`, set by the desktop host; never true in the web edition).
+- **Same origin only.** The shell ignores every message whose source is not the app's own origin (`http`, `127.0.0.1` / `localhost`, the server's port) and only navigates the window inside that origin; other links open in the default browser (`http`, `https`, `mailto` only).
+- **Fixed list of operations, checked arguments.** `newWindow`, `devtools`, `error` (page error text → log, cut to 300 characters), `openExternal` (web links only), and calls `pickFolder`, `openFile`, `saveFile`, `copyText`. Titles ≤ 200 characters, names ≤ 255 and valid file names, extensions `.xxx` (≤ 5), text ≤ 100 000; a start folder must be a local fully qualified path (network `\\server` paths are dropped, so page data never makes Windows contact a share). An unknown operation or a bad argument gets an error reply and the page uses its web dialog.
+- **Not a new way to write files.** A dialog only returns the path the user picked to the page; the page sends it to the server as before, and **the server still validates every path** (project files, `.style.json`, the project folder, the Pack zip). The shell never reads or writes the chosen file. `copyText` only sets the clipboard.
+- `GET /api/setup/check` (token-guarded, build feature only) reports Civil 3D / SDK / Claude Code **state and version** only (never Claude Code's message or plan, which can name the account). ไฟล์ › Copy diagnostics is built by the shell (`Logic/Diagnostics.cs`): the Windows user name, the PC name, long hex strings (tokens), e-mail addresses and `sk-ant-` keys are replaced before the text reaches the clipboard; no chat text or file contents are in it.
+- The shell reads the page token in-process only to release a window's project handle on close and to read the setup check for diagnostics; it is never logged. The log has file names, never full paths of projects, file contents or chat text.
+
 ## Checking by hand
 
 ```powershell

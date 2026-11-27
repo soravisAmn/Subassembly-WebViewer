@@ -11,6 +11,7 @@ const Commands = (() => {
   // round 11: new commands have English tips through t() (js/i18n.js; loaded before this file, required in node tests); en: true marks them
   const tr = typeof t === "function" ? t : require("./i18n.js").t;
   // round 12: needs = "build" | "ai" | "mcp" → the command is hidden everywhere when the edition has the feature off (js/edition.js)
+  //   round 13: needs = "host" → only inside the desktop shell (window.saHost)
   const Ed = typeof Edition !== "undefined" ? Edition : require("./edition.js");
   const NEED_EDIT = "เข้า Edit ก่อน (คลิกขวาที่ subassembly → Edit)";
   // Draw tab icons: the Drawer SVGs (viewBox 0 0 28 22, classes styled in css/app.css) — drawn for these tools, Tabler has nothing as clear
@@ -59,6 +60,11 @@ const Commands = (() => {
       run: () => openImport() },
     { id: "cs.new", label: "New .cs", icon: "file-code", tip: "สร้างไฟล์ .cs ใหม่จาก template",
       run: () => newCs() },
+    // round 13: desktop shell only (needs "host" = window.saHost, js/host.js)
+    { id: "file.newWindow", label: "New window", icon: "square-plus", needs: "host", en: true, shortcut: "Ctrl+N", keys: ["ctrl+n"],
+      tip: tr("cmd.file.newWindow"), run: () => SaHost.newWindow() },
+    { id: "setup.check", label: "Setup check", icon: "adjustments-horizontal", needs: "build", en: true, tip: tr("cmd.setup.check"), run: () => SetupUI.open(false) },
+    { id: "help.diagnostics", label: "Copy diagnostics", icon: "clipboard", needs: "host", en: true, tip: tr("cmd.help.diagnostics"), run: () => SetupUI.copyDiagnostics() },
     { id: "settings", label: "ตั้งค่า", icon: "settings", tip: "ตั้งค่าเฉพาะเครื่องนี้ (Build, Copy to, โปรเจกต์ล่าสุด)",
       run: () => openSettings() },
     { id: "undo", label: "Undo", icon: "arrow-back-up", shortcut: "Ctrl+Z", keys: ["ctrl+z"], tip: "ย้อนการกระทำล่าสุด",
@@ -284,13 +290,13 @@ const Commands = (() => {
   ];
   const FINISH = { title: "Finish", items: ["finish.save", "finish.exit"] };
   // ไฟล์ application menu (same order as the old ไฟล์ ▾); "recent" = Recent projects submenu
-  const FILE_MENU = ["cs.import", "cs.new", "-", "proj.open", "proj.save", "proj.saveAs", "proj.new", "proj.pack", "recent", "-",
-                     "build", "-", "sc.export", "sc.import", "-", "settings"];
+  const FILE_MENU = ["file.newWindow", "-", "cs.import", "cs.new", "-", "proj.open", "proj.save", "proj.saveAs", "proj.new", "proj.pack", "recent", "-",
+                     "build", "-", "sc.export", "sc.import", "-", "settings", "-", "setup.check", "help.diagnostics"];
   const QUICK = ["proj.save", "undo", "redo"];
   // labels in the ไฟล์ menu (longer than the ribbon labels, as before round 9)
   const MENU_LABEL = { "cs.import": "Import .cs (เข้า workspace)…", "cs.new": "สร้าง .cs ใหม่จาก template…", "proj.open": "Open project…",
     "proj.save": "Save project", "proj.saveAs": "Save project as…", "proj.new": "New project… (โฟลเดอร์ใหม่)", "proj.pack": "Pack project… (zip)",
-    "build": "Build… (DLL สำหรับ Civil 3D)", "sc.export": "Export scenarios (.json)", "sc.import": "Import scenarios…", "settings": "ตั้งค่า…" };
+    "build": "Build… (DLL สำหรับ Civil 3D)", "sc.export": "Export scenarios (.json)", "sc.import": "Import scenarios…", "settings": "ตั้งค่า…", "setup.check": "Setup check…" };
 
   // ---------- inventory (round 9 M0, docs/prompts/prompt-9-design.md §1): old entry point → command id ----------
   const OLD = {
@@ -323,7 +329,7 @@ const Commands = (() => {
   const HELP = [
     ["ทั่วไป", [{ id: "undo", text: "Undo" }, { id: "redo", text: "Redo" }, { id: "finish.save", text: "Save (.cs) ตอน Edit · นอก Edit = ตัวที่เลือก (ถ้ามี ●) · บันทึกแถบโค้ด" },
                 { id: "code.edit", text: "แถบแก้โค้ด" }, { id: "view.fit", text: "Fit (ดูทั้งหมด)" }, { id: "surf.add", text: "Add point บนเส้น surface" },
-                { id: "help.keys", text: "ตารางนี้" }, ["Esc", "ยกเลิกคำสั่ง / เครื่องมือ / การเลือก"]]],
+                { id: "file.newWindow", text: tr("help.newWindow") }, { id: "help.keys", text: "ตารางนี้" }, ["Esc", "ยกเลิกคำสั่ง / เครื่องมือ / การเลือก"]]],
     ["เลือก", [["คลิก", "เพิ่มเข้าชุดที่เลือก"], ["ลากซ้าย → ขวา", "Window (อยู่ในกรอบทั้งตัว)"], ["ลากขวา → ซ้าย", "Crossing (แตะกรอบ)"],
                ["Shift + คลิก / คลุม", "เอาออกจากชุด"], ["Ctrl + คลิก (ต้นไม้)", "เพิ่ม / เอาออก"], { id: "sel.all", text: "เลือกทั้งหมด" }, { id: "sel.delete", text: "ลบที่เลือก" }]],
     ["แก้ไข", [{ id: "mod.move", text: "Move" }, { id: "mod.copy", text: "Copy (วางได้หลายครั้ง, Enter = จบ)" },

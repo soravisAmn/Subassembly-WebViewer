@@ -10,6 +10,8 @@ Docs index: `README.md`. Topic docs are in `docs/`.
 
 **Layout (round 12, `docs/architecture.md`):** `SA.Engine` (no ASP.NET: Drawing, compile / run, Build, project files) · `SA.Server` (Razor class library: `SaStudio.cs` = `AddSaStudio` / `UseSaStudio` + endpoints, MCP, AI, security, project API, the UI in `wwwroot` served at the site root) · `SA.Web` (the 5-line host the user runs) · `SA.Core`, `SA.Civil3DShim`, `SA.Tests`. Editions: `desktop` (default, `run-viewer.bat`) and `web` (`run-viewer-web.bat`, `--Edition=web`: no Build / AI chat / MCP).
 
+**Two repos (round 13):** the desktop app **Subassembly Drawer** is `D:\test_cad\Subassembly-Drawer\` (own git repo, WinForms + WebView2, host code only; its own `CLAUDE.md`). Shared code (`SA.Engine`, `SA.Server`, the UI) is changed and committed **here**; the desktop repo references `SA.Server` through `SaRepoDir` and imports this repo's version. Page code that needs the shell goes through `js/host.js` (`window.saHost`, `needs: "host"`) and must keep working without it.
+
 **User:** Soravis, civil / water engineer. Knows AutoCAD, Civil 3D and Subassembly Composer (SAC) very well; Python more than C#. **Talk to him in Thai, briefly.**
 
 ## Machine and git
@@ -59,9 +61,9 @@ Docs index: `README.md`. Topic docs are in `docs/`.
 
 ## Status
 
-- Last finished: round 12 (split core / host: `SA.Engine` + `SA.Server` + 5-line `SA.Web`; editions `desktop` / `web` with feature flags; version 0.12.0 in `Directory.Build.props`; no other behaviour change), M0-M4. Docs: `docs/architecture.md`. Prompt + design: `docs/prompts/prompt-12*.md`. Smoke host for round 13 (not committed): `D:\test_cad\_host-smoke\`. Before it: round 11b (chat attachments: images + text files, MCP tool `sa_attachment`, `{name}.chat-files\`). Before that: round 11 (in-app AI chat with the user's own Claude Code: Chat palette, `/api/ai/*`, proposal chips, `{name}.chat.json` history; API token + Host / Origin check on every `/api`). Docs: `docs/ai-chat.md`, `docs/security.md`. Prompt + design: `docs/prompts/prompt-11*.md`. History: `docs/history.md`. Before round 10: `docs/display.md`.
+- Last finished: round 13 (Subassembly Drawer desktop shell in `D:\test_cad\Subassembly-Drawer\`; shared here: MCP url on 127.0.0.1, `js/host.js` bridge, New window, close question, native dialogs + `host.nativeDialogs`, setup check `/api/setup/check` + `js/setup.js`, Copy diagnostics; version 0.13.0), M0-M4. Docs: `docs/architecture.md` "Desktop app" / "Setup check", `docs/security.md` "Desktop bridge". Prompt + design: `docs/prompts/prompt-13*.md`. Manual checklist: `..\Subassembly-Drawer\tests-desktop\round13-checklist.md` (not run yet). Before it: round 12 (split core / host: `SA.Engine` + `SA.Server` + 5-line `SA.Web`; editions `desktop` / `web` with feature flags; version 0.12.0 in `Directory.Build.props`; no other behaviour change), M0-M4. Docs: `docs/architecture.md`. Prompt + design: `docs/prompts/prompt-12*.md`. Smoke host for round 13 (not committed): `D:\test_cad\_host-smoke\`. Before it: round 11b (chat attachments: images + text files, MCP tool `sa_attachment`, `{name}.chat-files\`). Before that: round 11 (in-app AI chat with the user's own Claude Code: Chat palette, `/api/ai/*`, proposal chips, `{name}.chat.json` history; API token + Host / Origin check on every `/api`). Docs: `docs/ai-chat.md`, `docs/security.md`. Prompt + design: `docs/prompts/prompt-11*.md`. History: `docs/history.md`. Before round 10: `docs/display.md`.
 - The user's projects are in `D:\test_cad\SA-Projects\` (SR03, rock-pitching-compare); none left at the repo root.
-- Round 8 Civil 3D checklist passed. Round 10 Civil 3D checklist (`tests-civil3d/round10-checklist.md`: a `.cs` with display data builds and draws the same) not run yet. Next: round 13 (Subassembly Drawer desktop shell in `D:\test_cad\Subassembly-Drawer\`, referencing `SA.Server` by `SaRepoDir`; prompt not written yet). Before distributing (round 15): accept Anthropic's Commercial Terms (design doc 11 §1).
+- Round 8 Civil 3D checklist passed. Round 10 Civil 3D checklist (`tests-civil3d/round10-checklist.md`: a `.cs` with display data builds and draws the same) not run yet. Next: round 14 (translate the whole UI). Before distributing (round 15): accept Anthropic's Commercial Terms (design doc 11 §1).
 - Project skills: `sa-spec-change`, `sa-civil3d-parity`, `sa-add-command`, `sa-edition-flags` (in `.claude/skills/`). Generic agents `reviewer`, `test-runner` are user-level.
 - Civil 3D results of each round (round 6 shape link order, round 7 `.atc` DLL path): `docs/civil3d-testing.md`.
 - Not yet tested in real Civil 3D: the demo files listed in `docs/history.md`.
@@ -75,7 +77,7 @@ Decided ideas: `docs/ideas/IDEA#1.md` (features, Thai) and **`docs/ideas/IDEA#2.
 | 11 | In-app AI chat (user's Claude Code, proposals, history, API token / Origin check, English text via `t()`) — done |
 | 11b | Chat attachments (images + text files via MCP tool `sa_attachment`) — done |
 | 12 | Split core / host + `edition` flags (web / desktop); web unchanged — done |
-| 13 | **Subassembly Drawer** desktop shell (.NET + WebView2, separate folder) |
+| 13 | **Subassembly Drawer** desktop shell (.NET + WebView2, separate repo) — done |
 | 14 | Translate the whole UI (string table, English default) |
 | 15 | Installer, update, signing, distribution |
 | 16 / 17 | Browser palette (IDEA#1 item 2) / Icon generator (item 5) |

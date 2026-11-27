@@ -719,3 +719,13 @@ header .proj .ro{background:var(--warn-soft);color:var(--warn);border-radius:4px
 .dpt-hit{fill:transparent;stroke:none;cursor:pointer}
 .item .dpt-hit{cursor:move}
 .editing-item .dpt-hit{cursor:pointer}
+/* round 13: setup check (js/setup.js) */
+.setup-sum{font-weight:600;margin:8px 0 4px}
+.setup-sum.ok{color:#3a9a5b}
+.setup-sum.bad{color:#c8692f}
+.setup-rows{display:grid;gap:4px;margin:6px 0 10px}
+.setup-row{display:grid;grid-template-columns:130px 1fr;gap:10px;padding:4px 8px;border-left:3px solid var(--line)}
+.setup-row.ok{border-left-color:#3a9a5b}
+.setup-row.bad{border-left-color:#c8692f}
+.setup-row.off{opacity:.65}
+.setup-row a{color:inherit;text-decoration:underline}

@@ -16,6 +16,8 @@ const Commands = (() => {
   const NEED_EDIT = tr("cmd.why.needEdit");
   // Draw tab icons: the Drawer SVGs (viewBox 0 0 28 22, classes styled in css/app.css) — drawn for these tools, Tabler has nothing as clear
   const TOOL_SVG = {
+    // round 17b: Select = an arrow cursor
+    select: "<path d=\"M9 2V18L13 14.2L15.8 20.5L18.6 19.3L15.8 13.2H21Z\" class=\"tint\"/>",
     point: "<circle cx=\"14\" cy=\"11\" r=\"3\" class=\"fill\"/><path d=\"M14 3v4M14 15v4M6 11h4M18 11h4\"/>",
     link: "<path d=\"M5 17L23 5\"/><circle cx=\"5\" cy=\"17\" r=\"2.2\" class=\"hollow\"/><circle cx=\"23\" cy=\"5\" r=\"2.2\" class=\"hollow\"/>",
     shape: "<path d=\"M4 6H24L20 17H8Z\" class=\"tint\"/>",
@@ -115,6 +117,11 @@ const Commands = (() => {
     { id: "clip.paste", icon: "clipboard", shortcut: "Ctrl+V", keys: ["ctrl+v"],
       enabled: c => c.clip ? true : tr("cmd.why.clipEmpty"),
       run: () => { if (cmd.name) endCmd(); startCmd("paste"); } },
+    // round 17b: Select = the state with no tool / command running (AutoCAD-like); V or the button ends what runs, keeps the selection
+    //   active rule = Grips.isSelectState (js/grips.js), written here too because node tests load this file alone
+    { id: "sel.tool", svg: TOOL_SVG.select, shortcut: "V", keys: ["v"], keyIdle: true,
+      active: c => !c.tool && !c.cmdRunning && !c.annTool && !c.ulTool && !c.ulCal && !c.addMode,
+      run: () => selectTool() },
     { id: "sel.delete", icon: "trash", shortcut: "Delete", keys: ["delete", "backspace"],
       enabled: c => c.deletable ? true : tr("cmd.why.nothingSelected"),
       run: () => deleteSelection() },
@@ -310,6 +317,7 @@ const Commands = (() => {
   // ribbon item: "id" (large) | ["id", "s"] (small) | ["id", size, label shown here] | { widget }
   const RIBBON = [
     { id: "home", label: "Home", panels: [
+      { title: "Select", items: ["sel.tool"] },
       { title: "Project", items: ["proj.new", "proj.open", "proj.save", ["proj.saveAs", "s"], ["proj.pack", "s"]] },
       { title: "Import", items: ["cs.import", ["cs.new", "s"]] },
       { title: "Assembly", items: ["edit.enter", ["asm.new", "s"], ["asm.add", "s"], ["item.mirror", "s"]] },
@@ -350,7 +358,7 @@ const Commands = (() => {
       { title: "Claude", items: ["ai.connect", { widget: "aistatus", needs: "mcp" }] }] },
     // contextual (Edit only, teal, as in Civil 3D); every one ends with the Finish panel (FINISH)
     { id: "draw", label: "Draw", contextual: true, panels: [
-      { title: "Draw", items: ["draw.point", "draw.link", "draw.shape", ["draw.polygon", "s"], ["draw.ngon", "s"], ["draw.arc", "s"]] },
+      { title: "Draw", items: ["sel.tool", "draw.point", "draw.link", "draw.shape", ["draw.polygon", "s"], ["draw.ngon", "s"], ["draw.arc", "s"]] },
       { title: "Surface", items: [["draw.daylight", "s"], ["draw.follow", "s"], ["draw.extend", "s"], ["draw.clip", "s"], ["draw.cutfill", "s"]] },
       { title: "Construct", items: [["draw.intersect", "s"], ["draw.offset", "s"], ["offset.edges", "s"], ["draw.fillet", "s"], ["draw.array", "s"], ["draw.aux", "s"]] }] },
     { id: "modify", label: "Modify", contextual: true, panels: [
@@ -403,7 +411,8 @@ const Commands = (() => {
                 { id: "code.edit", text: tr("help.codeEdit") }, { id: "view.fit", text: tr("help.fit") }, { id: "surf.add", text: tr("help.surfAdd") },
                 { id: "file.newWindow", text: tr("help.newWindow") }, { id: "help.keys", text: tr("help.thisTable") }, ["Esc", tr("help.esc")]]],
     [tr("help.g.select"), [[tr("help.k.click"), tr("help.click")], [tr("help.k.dragRight"), tr("help.dragRight")], [tr("help.k.dragLeft"), tr("help.dragLeft")],
-               [tr("help.k.shiftClick"), tr("help.shiftClick")], [tr("help.k.ctrlClick"), tr("help.ctrlClick")], { id: "sel.all", text: tr("help.selAll") }, { id: "sel.delete", text: tr("help.delete") }]],
+               [tr("help.k.shiftClick"), tr("help.shiftClick")], [tr("help.k.ctrlClick"), tr("help.ctrlClick")], { id: "sel.all", text: tr("help.selAll") }, { id: "sel.delete", text: tr("help.delete") },
+               { id: "sel.tool", text: tr("help.selTool") }, [tr("help.k.grip"), tr("help.grip")]]],
     [tr("help.g.modify"), [{ id: "mod.move", text: "Move" }, { id: "mod.copy", text: tr("help.copy") },
                { id: "mod.rotate", text: tr("help.rotate") },
                { id: "draw.aux", text: tr("help.aux") },

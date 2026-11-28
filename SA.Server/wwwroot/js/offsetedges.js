@@ -155,10 +155,6 @@ function oeOverlay(r, poly){
 
 // ---------------- the edit dialog ----------------
 // set-wide fields + one row per edge (distance, start ±, end ±, length) · Apply = one undo step · Detach / Delete set · ghost while typing
-function oeFree(g, link){
-  const ks = Object.keys(g.made);
-  return { start: !ks.some(k => k.endsWith(">" + link)), end: !ks.some(k => k.startsWith(link + ">")) };
-}
 function openOffsetSet(it, id){
   const g = (it.spec.offsetSets || []).find(x => x.id === id);
   if (!g) return flashBanner(tx("spec.oset.noSet", { id }));
@@ -178,20 +174,47 @@ function openOffsetSet(it, id){
     div("hint", tx("oe.dlg.dashHint"), b);
     const tb = document.createElement("table"); tb.className = "oe-table"; b.appendChild(tb);
     tb.innerHTML = `<tr><th>${esc(tx("oe.dlg.edge"))}</th><th>${esc(tx("oe.dlg.distance"))}</th><th>${esc(tx("oe.dlg.start"))}</th><th>${esc(tx("oe.dlg.end"))}</th><th>${esc(tx("oe.dlg.length"))}</th></tr>`;
+    // round 17b: corners joined / free per corner — the dialog keeps its own list until Apply (one undo step)
+    const corners = Spec.osetCorners(g), free = new Set(g.free || []);
+    const cornerAt = (link, end) => corners.find(k => end ? k.startsWith(link + ">") : k.endsWith(">" + link)) || null;
+    // auto = a Miter corner that fell back to None (parallel / sharp): free, but not by the user
+    const auto = k => k && !free.has(k) && !g.made[k] && g.join === "miter";
+    const chips = [];
+    const cell = (td, v, key) => {
+      const i = inp(td, v, "0", "6em");
+      if (!key) return i;
+      const c = document.createElement("button"); c.type = "button"; c.className = "oe-chip"; c.disabled = !on;
+      c.addEventListener("click", () => { if (free.has(key)) free.delete(key); else free.add(key); paint(); preview(); });
+      td.insertBefore(c, i);
+      chips.push({ key, c, i });
+      return i;
+    };
+    // chip text / input state from the dialog's own Corners select and free list
+    const paint = () => {
+      const none = join.value === "none";
+      for (const x of chips){
+        const isFree = none || free.has(x.key) || auto(x.key);
+        x.c.hidden = none;
+        x.c.textContent = isFree ? tx(auto(x.key) && !none ? "oe.dlg.chipAuto" : "oe.dlg.chipFree") : tx("oe.dlg.chipJoined");
+        x.c.title = tx(isFree ? "oe.dlg.chipFreeTip" : "oe.dlg.chipJoinedTip", { corner: x.key.replace(">", " / ") });
+        x.c.classList.toggle("on", !isFree);
+        x.i.disabled = !on || !isFree;
+        x.i.placeholder = isFree ? "0" : tx("oe.dlg.joined");
+      }
+    };
     const rows = edges.map(e => {
       const tr = document.createElement("tr"); tb.appendChild(tr);
       const td = () => { const c = document.createElement("td"); tr.appendChild(c); return c; };
       td().textContent = e.link;
-      const f = oeFree(g, e.link);
-      const d = inp(td(), e.distance, tx("oe.dlg.useSet"), "7em"), s = inp(td(), e.extStart, f.start ? "0" : tx("oe.dlg.joined"), "6em"), en = inp(td(), e.extEnd, f.end ? "0" : tx("oe.dlg.joined"), "6em");
-      if (!f.start && g.join !== "none") s.disabled = true;
-      if (!f.end && g.join !== "none") en.disabled = true;
+      const d = inp(td(), e.distance, tx("oe.dlg.useSet"), "7em"), s = cell(td(), e.extStart, cornerAt(e.link, false)), en = cell(td(), e.extEnd, cornerAt(e.link, true));
       const len = td(); len.className = "num";
       return { link: e.link, d, s, en, len };
     });
+    if (corners.length) div("hint", tx("oe.dlg.cornerHint"), b);
     const err = div("expr-err", "", b);
     const patch = () => ({ distance: dist.value.trim(), join: join.value, side: +side.value, linkCode: lc.value.trim(), pointCode: pc.value.trim(), aux: ax.checked,
-                           edges: rows.map(r => ({ link: r.link, distance: r.d.value.trim(), extStart: r.s.disabled ? r.s.value.trim() : r.s.value.trim(), extEnd: r.en.value.trim() })) });
+                           free: corners.filter(k => free.has(k)),
+                           edges: rows.map(r => ({ link: r.link, distance: r.d.value.trim(), extStart: r.s.value.trim(), extEnd: r.en.value.trim() })) });
     // preview on a copy: lengths + ghost lines
     const preview = () => {
       const copy = JSON.parse(JSON.stringify(it.spec)), res = Logic.updateOffsetSet(copy, id, patch(), oeOpts(it));
@@ -207,6 +230,8 @@ function openOffsetSet(it, id){
       return true;
     };
     for (const i of b.querySelectorAll("input, select")) i.addEventListener(i.tagName === "SELECT" || i.type === "checkbox" ? "change" : "input", preview);
+    join.addEventListener("change", paint);
+    paint();
     const done = () => { OE.ghost = null; closeDialog(); render(); };
     const bs = div("btns", null, b);
     if (on){
@@ -234,10 +259,22 @@ function propsOffsetSet(box, it, s){
   if (!os) return false;
   const g = os.set, gr = group(box, tx("oe.props.title", { id: g.id }));
   const src = g.chains.map(c => c.edges.map(e => e.link).join("-") + (c.closed ? " ↺" : "")).join(" + ");
-  kv(gr, [[tx("oe.props.sources"), src], [tx("oe.dlg.distance"), g.distance], [tx("oe.dlg.corners"), g.join === "none" ? "None" : "Miter"], [tx("oe.props.role"), oeRole(os.key)]]);
+  kv(gr, [[tx("oe.props.sources"), src], [tx("oe.dlg.distance"), g.distance], [tx("oe.dlg.corners"), g.join === "none" ? "None" : "Miter"], [tx("oe.props.role"), oeRole(os.key)],
+          ...oeEnds(g, os.key)]);
   div("btns", null, gr).append(btn(tx("oe.edit"), () => openOffsetSet(it, g.id), false, tx("oe.editTip")));
   if (s.type === "dpt") div("hint", tx("oe.props.readOnly"), gr);
   return true;
+}
+// round 17b: the ends of a set line (read-only): joined / free (user) / free (auto fallback) / free (None) / open (chain end)
+function oeEnds(g, key){
+  if (!key.endsWith(".l")) return [];
+  const L = key.slice(0, -2), C = Spec.osetCorners(g);
+  const st = k => {
+    if (!k) return tx("oe.props.open");
+    const s = Spec.offsetCornerState(g, k);
+    return s === "joined" && !g.made[k] ? tx("oe.dlg.chipAuto") : tx(s === "joined" ? "oe.props.joined" : s === "free" ? "oe.dlg.chipFree" : "oe.props.none");
+  };
+  return [[tx("oe.dlg.start"), st(C.find(k => k.endsWith(">" + L)))], [tx("oe.dlg.end"), st(C.find(k => k.startsWith(L + ">")))]];
 }
 const oeRole = k => k.endsWith(".l") ? tx("oe.role.line", { v1: k.slice(0, -2) }) : k.includes(">") ? tx("oe.role.corner", { v1: k.replace(">", " / ") })
   : k.endsWith(".s") || k.endsWith(".e") ? tx("oe.role.ext", { v1: k.slice(0, -2) }) : tx("oe.role.end", { v1: k.slice(0, -2) });

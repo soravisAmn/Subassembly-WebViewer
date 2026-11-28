@@ -725,7 +725,7 @@ const Underlay = typeof document === "undefined" ? null : (() => {
 
   return {
     place, renderList, apply, reset, attach, locate, pasteBlob, pasteButton, remove, rotateQuarter, setVisible, setLocked, setWhite, setOpacity,
-    zoomTo, calibrate, startTool, endTool, key, leave, select, selId, get, list, cache,
+    zoomTo, calibrate, startTool, endTool, key, leave, select, selId, get, list, cache, sizeOf,
     get tool(){ return tool; }, get cal(){ return cal; }
   };
 })();

@@ -239,7 +239,7 @@ const Spec = (() => {
   }
   // ช่องนิพจน์ของ def แต่ละชนิด
   const EXPR_FIELDS = { delta: ["dx", "dy"], polar: ["length", "angle"], slopeLength: ["slope", "length"], slopeToSurface: ["slope", "maxDistance", "layoutLength"],
-                        onSurface: ["dx"], between: ["t"], tangent: ["radius"], offset: ["dist"], alongLine: ["dist"], extendToGround: ["maxDistance"] };
+                        onSurface: ["dx"], between: ["t", "dl"], tangent: ["radius"], offset: ["dist"], alongLine: ["dist"], extendToGround: ["maxDistance"] };
   // ช่องนิพจน์ของ link (seg.value แยกต่างหาก)
   const LINK_EXPR_FIELDS = { arcR: ["radius"], fillet: ["radius"], followClipped: ["refLevel"] };
 
@@ -489,6 +489,12 @@ const Spec = (() => {
           return { x: f.x + F * L * Math.cos(a), y: f.y + L * Math.sin(a) };
         }
         case "between": {
+          if (d.mode === "dl"){
+            // round 17b: distance dl from a toward b (+ toward b, may pass it · − beyond a) — C# = AlongLine(a, b, -dl) (CodeGenerator.cs)
+            const a = need(d.a), b = need(d.b), dl = X(d.dl, "dl"), n = Math.hypot(b.x - a.x, b.y - a.y);
+            if (n < 1e-9) throw new Error(tx("spec.alongZeroLength", { from: d.a, toward: d.b }));
+            return { x: a.x + (b.x - a.x) * dl / n, y: a.y + (b.y - a.y) * dl / n };
+          }
           const a = need(d.a), b = need(d.b), t = X(d.t, "t");
           return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
         }
@@ -1621,10 +1627,24 @@ const Spec = (() => {
     }
   }
 
+  // round 17b: "On the line between 2 points" Mode ratio t <-> distance dl · len = |a b| now (null = unknown)
+  //   plain numbers are converted (dl = t · len, t = dl / len); anything else keeps its text -> { def, converted }
+  function betweenMode(d, mode, len){
+    const from = d.mode === "dl" ? "dl" : "t", to = mode === "dl" ? "dl" : "t";
+    if (from === to) return { def: { ...d }, converted: true };
+    const text = String((from === "dl" ? d.dl : d.t) ?? "").trim(), v = Number(text);
+    const ok = text !== "" && isFinite(v) && len != null && len > 1e-9;
+    const out = { ...d };
+    delete out.t; delete out.dl; delete out.mode;
+    const val = !ok ? (text || (to === "dl" ? "0" : "0.5")) : String(+(to === "dl" ? v * len : v / len).toPrecision(12));
+    if (to === "dl"){ out.mode = "dl"; out.dl = String(val); } else out.t = String(val);
+    return { def: out, converted: ok || text === "" };
+  }
+
   // ---------- Offset Edges sets (round 17 · docs/prompts/prompt-17-design.md) ----------
   // spec.offsetSets = [{ id: "O1", side: 1 | -1 (left / right of each chain's travel direction, Side = Right frame), join: "miter" | "none",
   //                      distance (expression), linkCode, pointCode, aux, chains: [{ closed, edges: [{ link, rev, distance?, extStart?, extEnd? }] }],
-  //                      made: { key: id } }]
+  //                      made: { key: id }, free?: ["L2>L3", …] (round 17b: corners not joined although join = "miter") }]
   // The set keeps the meaning; its lines are ordinary points / links (offset, intersect, alongLine) rebuilt by buildOffsetSet with one stable
   // id per key: "L2.a" / "L2.b" offset ends of edge L2 (travel order), "L2>L3" miter corner, "L2.s" / "L2.e" extended ends, "L2.l" the line.
   const OSET_SHARP = 10;
@@ -1801,12 +1821,37 @@ const Spec = (() => {
     finally{ osetBusy = false; }
     return removed;
   }
+  // round 17b: the corner keys of a set in chain order ("A>B" = end of edge A / start of edge B, travel order; closed: last>first too)
+  function osetCorners(g){
+    const out = [];
+    for (const ch of g.chains){
+      const E = ch.edges;
+      for (let i = 0; i + 1 < E.length; i++) out.push(`${E[i].link}>${E[i + 1].link}`);
+      if (ch.closed && E.length > 1) out.push(`${E[E.length - 1].link}>${E[0].link}`);
+    }
+    return out;
+  }
+  // g.free in chain order, only real corners, no duplicates; empty = no key (old files stay as they were)
+  function osetCleanFree(g){
+    if (!g.free) return;
+    const want = new Set(g.free), list = osetCorners(g).filter(k => want.has(k));
+    if (list.length) g.free = list; else delete g.free;
+  }
+  // a corner's state: "joined" | "free" (user) | "none" (set-wide None) | null (not a corner of the set)
+  function offsetCornerState(g, key){
+    if (!osetCorners(g).includes(key)) return null;
+    if (g.join === "none") return "none";
+    return (g.free || []).includes(key) ? "free" : "joined";
+  }
   // (re)build the derived objects of set g (already in spec.offsetSets): Miter corners that are parallel or sharper than
   // 10 × distance (current values in ctx, default = Layout with default values) become None · zero-length edges are skipped
   //   -> { warnings, removed }
   function buildOffsetSet(spec, g, ctx){
     ctx = ctx || OSET_CTX;
     const warnings = [], skip = new Set(), off = new Set();
+    // round 17b: corners the user freed (g.free) are not joined, without a warning · keys no longer corners of the set are dropped
+    osetCleanFree(g);
+    if (g.join === "miter") for (const k of g.free || []) off.add(k);
     const r0 = evaluate(spec, ctx);
     for (const ch of g.chains) for (const e of ch.edges){
       const se = edgeEnds(spec, e), A = se && r0.pts[se[0]], B = se && r0.pts[se[1]];
@@ -1817,7 +1862,7 @@ const Spec = (() => {
       osetApply(test, tg, osetPlan(test, tg, off, skip));
       const r = evaluate(test, ctx);
       for (const key of Object.keys(tg.made)){
-        if (!key.includes(">")) continue;
+        if (!key.includes(">") || off.has(key)) continue;
         const q = r.pts[tg.made[key]], ka = key.split(">")[0];
         const e = tg.chains.flatMap(c => c.edges).find(x => x.link === ka), se = edgeEnds(test, e);
         const C = r.pts[se[1]], A = r.pts[tg.made[ka + ".b"]];
@@ -1864,6 +1909,14 @@ const Spec = (() => {
     if (patch.join != null) g.join = patch.join === "none" ? "none" : "miter";
     for (const k of ["linkCode", "pointCode"]) if (patch[k] != null) g[k] = String(patch[k]).trim();
     if (patch.aux != null) g.aux = !!patch.aux;
+    // round 17b: free = the whole list of freed corners (keys as in made: "L2>L3")
+    if (patch.free != null){
+      if (!Array.isArray(patch.free)) return { error: tx("spec.oset.freeList") };
+      const ok = new Set(osetCorners(g)), bad = patch.free.find(k => !ok.has(String(k)));
+      if (bad != null) return { error: tx("spec.oset.noCorner", { id, corner: String(bad) }) };
+      g.free = patch.free.map(String);
+      osetCleanFree(g);
+    }
     const all = g.chains.flatMap(c => c.edges);
     for (const ep of patch.edges || []){
       const e = all.find(x => x.link === ep.link);
@@ -1874,6 +1927,15 @@ const Spec = (() => {
       }
     }
     return buildOffsetSet(spec, g, ctx);
+  }
+  // round 17b: one corner joined / free (a thin op over updateOffsetSet)
+  function setOffsetCorner(spec, id, key, how, ctx){
+    const g = (spec.offsetSets || []).find(x => x.id === id);
+    if (!g) return { error: tx("spec.oset.noSet", { id }) };
+    if (how !== "joined" && how !== "free") return { error: tx("spec.oset.cornerHow") };
+    if (!osetCorners(g).includes(key)) return { error: tx("spec.oset.noCorner", { id, corner: String(key) }) };
+    const free = (g.free || []).filter(k => k !== key).concat(how === "free" ? [key] : []);
+    return updateOffsetSet(spec, id, { free }, ctx);
   }
   // Detach: the record goes, the points / links stay as ordinary objects
   function detachOffsetSet(spec, id){
@@ -1961,6 +2023,7 @@ const Spec = (() => {
            UNITS, unitOf, fmtUnit, fmtParam, parseUnitValue, setParamUnit, SIDE_OPTIONS, paramOptions, optionsText, parseOptions, slopeRead, slopeWrite, slopeMagnitude, LOOP_MAX, LOOP_DEFAULT, LOOP_ROUND, addLastOf, arraySetPoint, withI, isAux, isAuxPoint, isAlias, auxEnd, GROUND_OFF, addExtendToGround, addFollowClipped, clipPath, addArray, updateArray, rebuildArray, arrayOf, normalize, auxPlan, applyAux, nextId, names, addPoint, addLink, findLink, addShape, removeCascade, cleanDisplay, pruneDisplay, renameInNotes, cascadePreview, dependsOn,
            chainOrder, walkShape, polygonVertexDefs, addPolygon, updatePolygon, rebuildPolygon, polygonOf,
            tangentPoint, arcGeom, segCount, arcPoints, addFillet, addIntersect, addOffset, exprSlots, rotatePt, rotationOf, addRotation,
-           offsetChains, offsetChainsOriented, offsetSetOf, offsetSetsOfSource, addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet, buildOffsetSet, osetAfterRemove, OSET_SHARP };
+           offsetChains, offsetChainsOriented, offsetSetOf, offsetSetsOfSource, addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet, buildOffsetSet, osetAfterRemove, OSET_SHARP,
+           osetCorners, offsetCornerState, setOffsetCorner, betweenMode };
 })();
 if (typeof module !== "undefined") module.exports = Spec;

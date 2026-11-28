@@ -303,8 +303,104 @@ test("aux set: every derived object auxiliary; codes kept from hand when the set
   must(Logic.updateOffsetSet(t, "O1", { distance: "0.1" }));
   eq(["Hand"], t.links.find(l => l.id === L).codes, "hand code kept");
 });
+// ---------- round 17b: free corners ----------
+const rect = (o) => { const s = pile(); must(Logic.addOffsetSet(s, ["L1", "L2", "L3", "L4"], { distance: "Cover", inside: true, ...(o || {}) })); return s; };
+const setOf = (s, id) => s.offsetSets.find(x => x.id === id || "O1");
+const segsOf = (s, values) => { const r = run(s, values), g = setOf(s, "O1"); return g.chains[0].edges.map(e => seg(r, g.made[e.link + ".l"])); };
+test("17b free corner: a closed rectangle opens at that corner only; its two ends take ± values", () => {
+  const s = rect(), g = setOf(s, "O1"), C = Spec.osetCorners(g);
+  eq(4, C.length, "4 corners"); ok(C.every(k => g.made[k]), "all joined at first");
+  const k = C[0], [A, B] = k.split(">"), before = segsOf(s);
+  const r = must(Logic.setOffsetCorner(s, "O1", k, "free"));
+  eq([], r.warnings.filter(w => !/^Removed/.test(w)), "no warning for a user-chosen free corner");
+  eq([k], setOf(s, "O1").free, "free stored");
+  const m = madeOf(s, "O1");
+  eq(undefined, m[k], "corner point gone"); eq(3, Object.keys(m).filter(x => x.includes(">")).length, "3 still joined");
+  eq(m[A + ".b"], s.links.find(l => l.id === m[A + ".l"]).points[1], "edge before the corner ends at its own offset end");
+  eq(m[B + ".a"], s.links.find(l => l.id === m[B + ".l"]).points[0], "edge after the corner starts at its own offset end");
+  // a free end is the offset of the source corner (as join none), not the miter point
+  const freed = segsOf(s);
+  void before;
+  must(Logic.updateOffsetSet(s, "O1", { edges: [{ link: A, extEnd: "-0.1" }, { link: B, extStart: "0.2" }] }));
+  const m2 = madeOf(s, "O1"), rr = run(s);
+  ok(m2[A + ".e"] && m2[B + ".s"], "alongLine ends made");
+  const len = id => { const q = seg(rr, id); return Math.hypot(q[2] - q[0], q[3] - q[1]); };
+  const L0 = id => { const q = freed[setOf(s, "O1").chains[0].edges.findIndex(e => e.link === id)]; return Math.hypot(q[2] - q[0], q[3] - q[1]); };
+  near(L0(A) - 0.1, len(m2[A + ".l"]), "A shortened by 0.1");
+  near(L0(B) + 0.2, len(m2[B + ".l"]), "B extended by 0.2");
+});
+test("17b free corner: ± on a joined end stays stored but has no effect until the corner is freed", () => {
+  const s = rect(), C = Spec.osetCorners(setOf(s, "O1")), [A, B] = C[0].split(">"), before = segsOf(s);
+  must(Logic.updateOffsetSet(s, "O1", { edges: [{ link: A, extEnd: "-0.1" }] }));
+  eq(undefined, madeOf(s, "O1")[A + ".e"], "no alongLine at a joined end");
+  before.forEach((x, i) => nearSeg(x, segsOf(s)[i], "seg " + i));
+  must(Logic.setOffsetCorner(s, "O1", C[0], "free"));
+  ok(madeOf(s, "O1")[A + ".e"], "applies once freed");
+  void B;
+});
+test("17b all corners free = the same geometry as join none; none -> miter keeps the list", () => {
+  const a = rect(), b = rect({ join: "none" }), C = Spec.osetCorners(setOf(a, "O1"));
+  must(Logic.updateOffsetSet(a, "O1", { free: C }));
+  eq(JSON.stringify(Object.keys(madeOf(b, "O1")).sort()), JSON.stringify(Object.keys(madeOf(a, "O1")).sort()), "same keys");
+  segsOf(b).forEach((x, i) => nearSeg(x, segsOf(a)[i], "seg " + i));
+  must(Logic.updateOffsetSet(a, "O1", { join: "none" }));
+  must(Logic.updateOffsetSet(a, "O1", { join: "miter" }));
+  eq(C, setOf(a, "O1").free, "free kept through none / miter");
+  eq(0, Object.keys(madeOf(a, "O1")).filter(k => k.includes(">")).length, "still all free");
+  eq("none", Spec.offsetCornerState(setOf(b, "O1"), C[0]), "state none for join none");
+});
+test("17b pile: the two long sides shortened by Cover at both ends", () => {
+  const s = rect(), g = setOf(s, "O1");
+  must(Logic.updateOffsetSet(s, "O1", { free: Spec.osetCorners(g), edges: [{ link: "L2", extStart: "-Cover", extEnd: "-Cover" }, { link: "L4", extStart: "-Cover", extEnd: "-Cover" }] }));
+  const r = run(s), m = madeOf(s, "O1");
+  for (const L of ["L2", "L4"]){ const q = seg(r, m[L + ".l"]); near(2.9, Math.hypot(q[2] - q[0], q[3] - q[1]), L + " length 3 - 2 × Cover"); }
+  for (const L of ["L1", "L3"]){ const q = seg(r, m[L + ".l"]); near(0.6, Math.hypot(q[2] - q[0], q[3] - q[1]), L + " short sides full length"); }
+  const r2 = run(s, { Cover: 0.1 }), q = seg(r2, m["L2.l"]);
+  near(2.8, Math.hypot(q[2] - q[0], q[3] - q[1]), "follows Cover");
+});
+test("17b toggle back to joined restores the geometry, line ids stay", () => {
+  const s = rect(), C = Spec.osetCorners(setOf(s, "O1")), before = segsOf(s), L = lines(s, "O1").slice();
+  must(Logic.setOffsetCorner(s, "O1", C[1], "free"));
+  must(Logic.updateOffsetSet(s, "O1", { edges: [{ link: C[1].split(">")[0], extEnd: "0.3" }] }));
+  must(Logic.setOffsetCorner(s, "O1", C[1], "joined"));
+  eq(undefined, setOf(s, "O1").free, "empty list = no key");
+  eq(L, lines(s, "O1"), "line ids");
+  before.forEach((x, i) => nearSeg(x, segsOf(s)[i], "seg " + i));
+  ok(madeOf(s, "O1")[C[1]], "corner back");
+});
+test("17b errors: unknown corner / bad list / bad state leave the spec unchanged; old files have no free key", () => {
+  const s = rect(), before = JSON.stringify(s);
+  ok(!Logic.setOffsetCorner(s, "O1", "L1>L3", "free").ok, "not a corner");
+  ok(!Logic.setOffsetCorner(s, "O1", Spec.osetCorners(setOf(s, "O1"))[0], "open").ok, "bad state");
+  ok(!Logic.updateOffsetSet(s, "O1", { free: ["L9>L1"] }).ok, "unknown key in list");
+  ok(!Logic.updateOffsetSet(s, "O1", { free: "L1>L2" }).ok, "not a list");
+  ok(!Logic.setOffsetCorner(s, "O9", "L1>L2", "free").ok, "no set");
+  eq(before, JSON.stringify(s), "unchanged");
+  must(Logic.updateOffsetSet(s, "O1", { distance: "0.1" }));
+  ok(!("free" in setOf(s, "O1")), "no free key written by other changes");
+});
+test("17b a fallback (parallel) corner that is also listed in free gives no warning", () => {
+  const s = Spec.newSpec("T");
+  const p2 = must(Logic.addPoint(s, { type: "delta", from: "P1", dx: "1", dy: "0" })).result;
+  const p3 = must(Logic.addPoint(s, { type: "delta", from: p2, dx: "1", dy: "0" })).result;
+  must(Logic.addLink(s, "P1", p2)); must(Logic.addLink(s, p2, p3));
+  must(Logic.addOffsetSet(s, ["L1", "L2"], { distance: "0.2" }));
+  const r = must(Logic.setOffsetCorner(s, "O1", "L1>L2", "free"));
+  eq([], r.warnings.filter(w => !/^Removed/.test(w)), "no warning");
+  eq([], must(Logic.updateOffsetSet(s, "O1", { distance: "0.3" })).warnings, "still none on rebuild");
+});
+test("17b deleting a source edge drops the free keys that used it; describe / toText show free", () => {
+  const s = rect(), C = Spec.osetCorners(setOf(s, "O1"));
+  must(Logic.updateOffsetSet(s, "O1", { free: C }));
+  ok(/free corners/.test(Logic.toText(s)), "toText");
+  eq(C, Logic.describe(s).offsetSets[0].free, "describe");
+  must(Logic.removeObjects(s, ["L1"]));
+  const g = setOf(s, "O1");
+  ok(g && (g.free || []).every(k => !k.split(">").includes("L1")), "no key with L1");
+  ok((g.free || []).every(k => Spec.osetCorners(g).includes(k)), "only real corners");
+});
 test("i18n: the new keys exist in EN and TH", () => {
-  for (const k of ["spec.alongLine", "spec.oset.branching", "spec.oset.sharpCorner", "spec.oset.passes"]){
+  for (const k of ["spec.alongLine", "spec.oset.branching", "spec.oset.sharpCorner", "spec.oset.passes", "spec.oset.noCorner", "spec.oset.freeList", "spec.oset.cornerHow"]){
     ok(I18n.I18N.EN[k] && I18n.I18N.TH[k], k);
   }
 });

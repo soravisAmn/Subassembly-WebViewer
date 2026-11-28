@@ -297,7 +297,7 @@ const UnderlayModel = (() => {
   }
 
   return { DEFAULT_OPACITY, EXTS, MAX_BYTES, WARN_PIXELS, isImageName, normEntry, normalize, nextId, byId, sorted, toProject,
-           add, remove, move, rotate, scale, rotateQuarter, calibrate, setOpacity, setVisible, setLocked, setWhite, relink, setSize, reorder };
+           add, remove, transform, move, rotate, scale, rotateQuarter, calibrate, setOpacity, setVisible, setLocked, setWhite, relink, setSize, reorder };
 })();
 
 if (typeof module !== "undefined") module.exports = { UnderlayMath, UnderlayModel };

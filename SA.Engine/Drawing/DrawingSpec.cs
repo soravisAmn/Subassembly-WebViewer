@@ -110,6 +110,8 @@ public class PointDef
     public double? Side { get; set; }
     public string? Along { get; set; }                // extendToGround: ต่อเส้น Along → From เลย From ลงถึงดิน
     public bool Clamp { get; set; }                   // alongLine (round 17): a shortening longer than the line stops at Toward
+    public string? Mode { get; set; }                 // between (round 17b): null / "t" = ratio T · "dl" = distance Dl from A toward B
+    public string? Dl { get; set; }
 
     // จุดที่ต้องคำนวณก่อน: ช่องอ้างจุด + รายการของ firstOf + จุดในนิพจน์ (P3.x, ground(P3), exists(P3)) — ตรงกับ refs ใน spec.js
     public IEnumerable<string> Refs() => new[] { From, A, B, A1, A2, B1, B2, Corner, Toward, Other, Along }.Where(r => !string.IsNullOrEmpty(r))
@@ -117,7 +119,7 @@ public class PointDef
         .Concat(Exprs().SelectMany(SpecExpr.PointRefs)).Distinct()!;
 
     // ช่องนิพจน์ทั้งหมดของ def (ที่ไม่ว่าง)
-    public IEnumerable<string> Exprs() => new[] { Dx, Dy, Slope, Length, Angle, MaxDistance, LayoutLength, T, Radius, Dist }.Where(e => !string.IsNullOrWhiteSpace(e))!;
+    public IEnumerable<string> Exprs() => new[] { Dx, Dy, Slope, Length, Angle, MaxDistance, LayoutLength, T, Dl, Radius, Dist }.Where(e => !string.IsNullOrWhiteSpace(e))!;
 }
 
 public class SpecLink

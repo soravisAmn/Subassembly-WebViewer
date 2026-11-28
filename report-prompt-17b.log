@@ -1,0 +1,121 @@
+NEXT: done (M0-M5 finished; waiting for the user: checklists + commit permission)
+
+Round 17b (free corners for Offset Edges + Select tool with grips) - unattended run log. Started 2026-11-28.
+Instruction: M0, answer the questions with the proposed defaults, then M1-M3, stop after M3, no commit.
+
+== M0 ==
+- git status: CLAUDE.md modified (status line + plan row 17b, written by the user), prompt-17b.md untracked. git fetch: origin/main = HEAD (44f73b5).
+- Inventory + design: docs/prompts/prompt-17b-design.md.
+- Questions 1-6: answered "as proposed" (design doc section 2).
+- Decisions:
+  * free corners reuse the existing "off" set of buildOffsetSet; the closed ring is opened in geometry only (chains not re-ordered) -> ids stable.
+  * Part C spec: between { a, b, mode: "dl", dl } (mode absent = ratio t). C# = AlongLine(cs, Q, a, b, -(dl), false), helper emitted when used.
+  * Select key V is free (no single-key "v" anywhere). Button sel.tool first in Home and in Draw > Draw.
+  * Underlay "calibration becomes manual" = the existing stale flag (UnderlayModel geo()) and its palette note.
+  * M3 scope: Select state + button + Esc + Delete, js/grips.js with all pure grip functions, grip drawing + drag loop for points / link ends.
+    Underlay grips, Offset Edges end grips and link mid grips in M4.
+
+== M0 tests ==
+- test-all (baseline, before any change): 944 passed, 0 failed.
+
+== M1 ==
+- spec.js: offsetSets[].free (osetCorners, osetCleanFree, offsetCornerState, setOffsetCorner); buildOffsetSet puts free keys into "off"
+  before the parallel / sharp test, which now skips keys already off (no warning for a user-chosen corner); updateOffsetSet patch.free
+  (whole list; unknown key / not a list -> error); keys that are no longer corners (edge deleted, chain split) are dropped on rebuild.
+- logicops.js: setOffsetCorner (META row), updateOffsetSet doc mentions free; describe / toText show free corners. docs/logic-api.md regenerated.
+- i18n: spec.oset.noCorner, spec.oset.freeList, spec.oset.cornerHow (EN + TH).
+- Finding: a free end is the offset of the source corner (as join none), not the miter point, so freeing a corner changes the geometry
+  even with ± = 0 (expected, same as None). Test adjusted (my first assertion was wrong, not the code).
+- Decision: re-joining a corner gives its intersect point a new id (the old one was removed when freed); line ids stay.
+- Tests: offsetedges.test.js +8 (34), drawing-cases.json +4 (one free corner with -0.10 / +Cover, all free with long sides -Cover; Right + Left).
+- test-all: 956 passed, 0 failed.
+
+== M2 ==
+- Part A UI (js/offsetedges.js): Start ± / End ± cells of corner ends get a chip "joined ⇄" / "free" / "free (auto)" (auto = a Miter
+  corner that fell back to None). Clicking toggles that corner in the dialog's own list; both neighbouring ends change together; the
+  input opens when free; the ghost and Length readout update live; Apply sends free with the other fields (one undo step).
+  Corners = None hides the chips (every end free) and keeps the list. Caption under the table. Properties of a set line: Start ± /
+  End ± rows say joined (miter) / free / free (auto) / free (Corners = None) / open end, with the existing Edit Offset Set… button.
+  css: .oe-chip. Removed the unused oeFree().
+- Part C: between { a, b, mode: "dl", dl } (mode absent = ratio t, unchanged). spec.js evaluator (zero-length = the alongLine error),
+  EXPR_FIELDS between ["t", "dl"], Spec.betweenMode (pure conversion, 12 significant digits). Logic.editPoint { mode } converts
+  plain numbers when the new value is not given, else keeps the text + warning logicops.betweenNotConverted. Properties: Mode select
+  (through Logic.editPoint, one undo step), dl field with caption and the "+" create-parameter button.
+  C#: PointDef.Mode / Dl (Exprs() includes Dl); generator: between + Mode dl -> AlongLine(cs, Q, a, b, -(dl), false); the AlongLine
+  helper is emitted when an alongLine or a between-dl point exists, so old files keep their generated text.
+- i18n EN + TH: oe.dlg.chip*, oe.dlg.cornerHint, oe.props.joined / none / open, ui.btw.*, logicops.betweenNotConverted.
+- Tests: new SA.Tests/js/between.test.js (9); drawing-cases.json +2 (between dl + / - / beyond b / expression next to ratio t; Right + Left).
+  Old-file identity is covered by the existing "untouched" fixture tests (still green).
+- Live check (scratch server port 5065, SA_STUDIO_MACHINE_DIR in the scratchpad, no user project touched): pile 0.6 x 3, closed
+  inside set, dialog chips shown, freeing L4/L3 freed both cells, End -0.10 on L4 -> live length, Apply stored free ["L4>L3"];
+  Properties of L5 shows Start joined (miter) / End free; between point Mode -> Distance dl converted 0.25 -> 0.75 (line 3 m);
+  Undo / Redo restore t / dl; no console errors.
+- test-all: 967 passed, 0 failed.
+
+== M3 ==
+- New js/grips.js (pure): isSelectState, escStep (Esc order of design 5.2), gripsFor (free / derived points, straight link ends + mid,
+  Offset Edges line ends at free ends only with hints for joined ends, underlay corners + centre, locked / hidden = none, > 60 = none),
+  extFromDrag (projection on the line, rounded to the grid step, "" = 0), underlayGripMatrix (scale about the opposite corner in the
+  image's own axes, one factor unless free; centre = move), worldTransform, roundStep, isClick (< 3 px). Spec / Ops / UnderlayMath
+  are read when used (underlay.js loads after it).
+- New js/gripsui.js (page): selectTool() (button / V: ends Reference command, Annotate, Move / Copy / Rotate, Intersect pick, draw tool,
+  add-surface mode; keeps the selection), renderGrips (8 px squares; grey = cannot drag; ghost while dragging), the drag loop
+  gripDown / gripMove / gripUp / gripCancel for points, link ends and link mid (Move op = Ops.plan / apply, snaps like Move, one undo
+  step "Drag grip: P2"), a click on a grey grip shows its hint in the banner.
+- Hooks: workspace.js (pointerdown on data-kind grip, pointermove, endDrag, render), main.js (Esc cancels a grip drag; the last Esc
+  block now follows Grips.escStep, same order as before), index.html (grips.js after ops.js, gripsui.js after offsetedges.js),
+  css .grip, commands.js sel.tool (arrow SVG, key V, keyIdle, active rule = isSelectState) first in Home (new panel "Select") and in
+  Draw > Draw; ? table rows (Select tool, Drag a grip). underlay.js exports UnderlayModel.transform (for M4 grips).
+- Decision: V is ignored while Move / Copy / Rotate runs (keyIdle, like the other single keys); Esc ends those.
+- Decision: underlay grips / Offset Edges end grips / Delete of an underlay are computed and tested in grips.test.js now, but not yet
+  wired on the canvas (M4), as planned in design 5.4.
+- commands.test.js: the "contextual tabs hold only Edit commands" rule now also allows sel.tool (it is first in Draw on purpose).
+- Tests: new SA.Tests/js/grips.test.js (14).
+- Live check (scratch server 5065): Draw and Home show Select first, V from the Link tool -> Select (selection kept, button active);
+  L1 selected -> grips P1 (grey, origin), P2, mid (grey); dragging P2 by mouse moved it (dx "W + 0.1017", meaning kept, inner set lines
+  followed), one undo step, Ctrl+Z restored "W"; Esc during a drag cancelled it; Esc with the Point tool -> Select, second Esc cleared
+  the selection; Delete removed the selected point, undo restored it; click on the grey grip of P13 -> "P13 is made by Offset Set O1:
+  change it in Edit Offset Set…". No script errors from the app (only my own synthetic keydown on document, and connection errors from
+  the time the scratch server was stopped).
+- test-all: 981 passed, 0 failed.
+- Docs (drawing-tools.md, screen.md, underlay.md, i18n.md, sa_guide.md), checklists and version bump are M5 per the prompt;
+  docs/logic-api.md is already regenerated (setOffsetCorner, free).
+
+== M4 ==
+- User: "Continue M4".
+- Image underlay on the canvas: in the Select state a click on empty canvas over a picture picks it (Grips.underlayAt: top visible
+  picture in draw order; also selects it in the Underlays palette, clears the drawing selection); dashed outline + 4 corner grips +
+  centre grip. Corner = scale about the opposite corner in the image's own axes, one factor (Shift = free only for mode "free"),
+  cursor on the grid snap; centre = move by the grid-snapped way of the cursor. Commit = UnderlayModel.transform through
+  Underlay.apply (one undo step "Scale image" / "Move image"; calibrated images become stale = the existing "manual" palette note).
+  Locked picture: outline only, banner hint. Delete removes the picked picture (the palette's Remove, one undo step); ribbon Delete is
+  enabled for it. Esc (last step) clears the pick. Works in and outside Edit.
+  The pick lasts while nothing of the drawing is selected (a click / box on the drawing replaces it).
+- Offset Edges line ends: grips at free ends (green); drag projects the cursor on the line from the end's base (offset end without
+  extension), rounded to the grid step when Grid snap is on (else 3 decimals); ghost of the rebuilt set; tooltip "End ± +0.150 (L4)";
+  release = Logic.updateOffsetSet edges [{ link, extStart | extEnd }] (one undo step "Offset Set O1: L4 end +0.150").
+  Tab / a digit while dragging opens a typing box (expressions allowed, checked on a copy first); Enter applies, Esc cancels the drag.
+- Double-click on a line / point made by a set opens Edit Offset Set (the set itself has no grips).
+- underlaypal.js exports sizeOf. css .grip.oe, .ul-pick. i18n EN + TH: grip.undo.oe, grip.tip.scale, grip.tip.type, grip.typeHead.
+- Decision: attach in the live check needs a saved project (prompt / confirm), so the check used a placeholder underlay entry added
+  through UnderlayModel.add (geometry only; picture 404 = the round 16 "missing" placeholder). Real picture display is round 16's code.
+- Tests: grips.test.js +1 (underlayAt; i18n keys) = 15.
+- Live check (scratch server 5065): L5 (set line, end freed in M2) selected -> one green end grip + hint for the joined start;
+  mouse drag below the edge -> End ± 0.047, line 2.947 m, one undo step; Grid snap on -> 0.15 shown in the tooltip; Tab + "-Cover" +
+  Enter -> extEnd "-Cover"; undo back to 0.047. Picture: click picked it (5 grips), dragging the corner scaled it x1.5 about the
+  opposite corner with the aspect kept, centre drag moved it, locked = no grips + hint + outline, Delete removed it, undo restored it,
+  Esc cleared the pick; picking also works outside Edit. Double-click on L6 opened Edit Offset Set O1. No script errors.
+- test-all: 982 passed, 0 failed.
+
+== M5 ==
+- User: "Continue M5".
+- Docs: drawing-tools.md (Select row in the tool table, free corners in "Offset Edges (round 17)", Mode in the point type table, new
+  section "Select tool and grips (round 17b)" with the grip table and Esc order), logic-api.md (free corners + between dl prose; table
+  regenerated), screen.md (Home / Draw rows, selection table, shortcut rows V / Delete / Esc / Tab while dragging), underlay.md
+  (Select tool paragraph), i18n.md (glossary: joined / free, grip), sa_guide.md (setOffsetCorner in "Offset Edges").
+- Checklists: new tests-manual/round17b-checklist.md; tests-civil3d/round17-checklist.md got a PileFree subassembly (one free corner,
+  End -0.10, a between-dl point) and a results row.
+- Version 0.17.0 -> 0.17.1 (Directory.Build.props) + EditionTests. CLAUDE.md status / next (round 18) / plan row 17b done.
+  prompt-17b.md moved to docs/prompts/.
+- Not committed (needs the user's permission). Restart: C# changed -> restart run-viewer.bat; desktop app: build-desktop.bat, then run-drawer.bat.
+- Final test-all: 982 passed, 0 failed.

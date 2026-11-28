@@ -14,7 +14,8 @@ Claude Code does not open or drive Civil 3D. Every step is yours. Work on copies
 1. New project `D:\test_cad\round17-test\r17\`. Subassembly `PileRebar`: parameters `W` 0.6, `H` 3, `Cover` 0.05; a pile rectangle drawn with Polygon, shape code `Pile`.
 2. Offset Edges on the two long sides, Inside, distance `Cover`, link code `Rebar` (set O1). Edit Offset Set… → one edge End ± `0.1` (an extension: makes an `AlongLine` point).
 3. A second subassembly `PileNoCode`: the same pile with an Offset Edges set and **no** code.
-4. Save project.
+4. Round 17b: a third subassembly `PileFree`: a closed pile rectangle, Offset Edges on **all four** edges, Inside, Miter, code `Rebar`; Edit Offset Set… → click `joined ⇄` on one corner → End ± `-0.10` on the line before it; and one point "On the line between 2 points" with **Mode Distance dl** = `0.5` from the top-left to the bottom-left corner (code `Dl`).
+5. Save project.
 
 ## 2. Build
 
@@ -31,8 +32,9 @@ Claude Code does not open or drive Civil 3D. Every step is yours. Work on copies
    - Change `Cover` to 0.1 in Subassembly Properties → the lines move to 0.1.
 4. Insert `PileNoCode`: it builds and loads; note what Civil 3D shows for links without a code (drawn with the default style? hidden?).
 5. Side Left for `PileRebar`: the lines mirror with the pile.
-6. Event Viewer: no warnings for either subassembly.
-7. Close Civil 3D.
+6. Round 17b: insert `PileFree`: a set with one free corner and a shortened end builds and draws like the web (the ring is open at that corner, one line 0.10 shorter); the `Dl` point sits 0.5 below the top-left corner. Side Left mirrors the same way.
+7. Event Viewer: no warnings for any of the subassemblies.
+8. Close Civil 3D.
 
 ## Results
 
@@ -44,4 +46,5 @@ Claude Code does not open or drive Civil 3D. Every step is yours. Work on copies
 | 3 | Follows Cover | | |
 | 4 | No-code set loads; what it shows | | |
 | 5 | Side Left | | |
-| 6 | Event Viewer clean | | |
+| 6 | 17b: free corner + shortened end + between dl like the web (Right / Left) | | |
+| 7 | Event Viewer clean | | |

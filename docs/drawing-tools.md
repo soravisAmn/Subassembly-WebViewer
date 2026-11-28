@@ -6,6 +6,7 @@ Right-click a subassembly → **Edit** (or right-click an assembly → **ADD** =
 
 | Tool (ribbon Draw tab) | Key | Use |
 |---|---|---|
+| Select (round 17b) | `V` | The default state (no tool / command): click / box selects, grips of the selection can be dragged, `Delete` deletes; `Esc` from any tool comes back here; see [Select tool and grips](#select-tool-and-grips-round-17b) |
 | Point | `P` | Click to place a point (referenced from the selected point; nothing selected = from the origin) |
 | Link | `L` | Keep clicking = polyline · end points are created automatically · clicking an existing point reuses it · right-click / `Enter` = finish the line |
 | Shape | `S` | Click the points around the shape in order, then the first point (or `Enter`) = close · missing links are created |
@@ -121,8 +122,9 @@ Parallel lines for chosen edges of an outline, kept **associative**: change the 
 - **Options while the tool runs**: `Tab` / digits = distance (number, expression, parameter name; `+` makes a parameter; default = last used) · `M` = corners **Miter** (default) / **None** · `K` = optional link / point codes (none by default) · `X` = Auxiliary.
 - **Result**: a set `O1`, `O2` … (`spec.offsetSets`) and ordinary objects: per edge two **Offset** points (existing type), a link between the ends; **Miter** corners are **Intersection** points; an extended / shortened free end is an **Along a line** point. Offset points that are not line ends are auxiliary, so Civil 3D gets exactly the line ends. Tree: the objects show a small `O1 ·` tag.
 - **Corners**: Miter joins neighbouring lines at their intersection; parallel neighbours, or a miter farther than 10 × distance from the corner, fall back to None for that corner with a warning (decided when the set is made / edited; a later parameter change that makes a miter that sharp only adds a note in Messages). None = each edge keeps its own two ends. A closed loop with Miter has no free ends.
-- **Edit Offset Set…** (right-click a line / point of a set, or the button in Properties): set-wide Distance, Corners, Side, Link code, Point code, Auxiliary, and one row per edge: Distance (empty = the set's), **Start ±** / **End ±** (+ extends, − shortens a free end along the line; expressions allowed; disabled on Miter corners), Length readout. Apply = one Undo step; **Detach** keeps the points / links as ordinary objects; **Delete set** removes them.
-- Properties of a set's point: "Part of Offset Set O1", its definition read-only (codes stay editable); selecting a set's line highlights its source edges.
+- **Edit Offset Set…** (right-click a line / point of a set, double-click it, or the button in Properties): set-wide Distance, Corners, Side, Link code, Point code, Auxiliary, and one row per edge: Distance (empty = the set's), **Start ±** / **End ±** (+ extends, − shortens a free end along the line; expressions allowed), Length readout. Apply = one Undo step; **Detach** keeps the points / links as ordinary objects; **Delete set** removes them.
+- **Free corners (round 17b)**: with Corners = Miter, each corner can be **joined** or **free** on its own. In the Start ± / End ± cells of a corner end a chip shows `joined ⇄`; click it to free that corner (both neighbouring ends change together) and type the ± values; click `free` to join it again. `free (auto)` = a corner that fell back to None (parallel / sharp). A free end is the offset of the source corner (as with None), so freeing a corner already changes the two lines a little; a closed loop opens there. Freeing every corner = Corners None; switching None → Miter keeps the list. ± values typed on a joined end stay stored and apply once the corner is freed. Spec: `offsetSets[].free: ["L2>L3", …]` (key = end of L2 / start of L3 in the chain's travel order); Logic API `setOffsetCorner` / `updateOffsetSet { free }`.
+- Properties of a set's point: "Part of Offset Set O1", its definition read-only (codes stay editable); selecting a set's line highlights its source edges. A set line's Properties also show its Start ± / End ± state: joined (miter), free, free (auto), free (Corners = None) or open end.
 - **Delete**: deleting a source edge removes its line and rebuilds the rest (chains split there); deleting one of the set's own lines detaches the set (the others stay). Messages / the banner say which.
 - Notes (Messages, web only): a distance that evaluates to 0, an offset passing the opposite edge (distance larger than the shape), a miter that became sharper than 10 × distance.
 - Codes: none by default. **A dashed line needs a link code**: Style by code (web) and the Civil 3D Code Set Style both work by code.
@@ -168,7 +170,7 @@ A link that **follows the ground but does not pass a reference line** = a bottom
 | Slope + length ("ลาด + ความยาว") | slope = dy/dx (down = negative) outward / inward, length along the slope / horizontal / vertical |
 | Slope to ground ("ลาดจนชนดิน") | Slopes until it hits Target Surface · not hit within the set distance = stops + warning · Layout / no ground = fixed length |
 | On ground ("บนผิวดิน") | Ground level at dx from the chosen point |
-| On a line between 2 points | Ratio t (0.5 = midpoint) |
+| On a line between 2 points | **Mode** (round 17b): **Ratio t** (default; 0 = a, 1 = b, 0.5 = midpoint) or **Distance dl** = distance from a toward b (0 = at a, + toward b and may pass it, − beyond a). Switching Mode converts plain numbers (`dl = t × length`, `t = dl / length`); an expression is kept as typed with a one-line note. Spec `{ type: "between", a, b, mode: "dl", dl }` (no `mode` = ratio, old files unchanged). C#: `AlongLine(cs, id, a, b, -(dl), false)` (the round 17 helper) |
 | Intersection of 2 lines | Intersection of lines a1-a2 and b1-b2 |
 | Extend to ground (Extend to Surface) | Continues along → from past from until it hits the ground, when from floats above it · not floating / no ground = does not occur (no warning) |
 | Offset (parallel line) | End a / b of line a→b shifted perpendicular by `distance` (expression) to the left / right of direction a→b in the Side = Right frame · the Offset tool creates pairs |
@@ -198,6 +200,25 @@ Points / links that help construction: **computed / referenced / snappable**, bu
 - Fillet between 2 aux links = arc + tangent points are aux · an aux Fillet with real lines = arc + tangent points are real.
 - Move / Copy / Paste / Rotate / Delete / Undo keep the aux state · C#: aux points compute `Pt?` only · an aux link = comment line `// L5 auxiliary: ใช้อ้างอิงอย่างเดียว ไม่เพิ่มลง Civil 3D` (clicking the object goes to this line) · no extra compiler warnings.
 - `.cs` files saved by an earlier version with construction points: the first overwrite asks, because the comment text in the code changed (the drawing does not).
+
+## Select tool and grips (round 17b)
+
+Design: [prompts/prompt-17b-design.md](prompts/prompt-17b-design.md).
+
+- **Select** = the state with no draw tool, Move / Copy / Rotate, Annotate tool, Reference command or add-surface mode. Button **Select** (arrow) first in Home and in Draw › Draw, key **`V`** (ignored while Move / Copy / Rotate runs, like the other single keys). The button / `V` end what runs and keep the selection.
+- **Esc order**: dialog / menu → Reference command step → Annotate tool → tracking points → Move / Copy / Rotate → grip drag (cancel) → Intersect pick / Offset Edges side stage / draw chain → draw tool (back to Select, selection kept) → add-surface mode → box → clear the selection (and a picked image).
+- **Grips** (small squares, only for the selection, only in the Select state; more than 60 = none + a note). A drag shows a ghost and commits on release = one Undo step; < 3 px = a click; `Esc` while dragging cancels. A grey grip cannot be dragged: clicking it says why.
+
+| Selection | Grips | Drag |
+|---|---|---|
+| Free point (delta, distance + angle, slope + length …) | the point | the Move op: meaning kept (`W` → `W + 0.1`), points that depend on it follow; snaps as Move (object snap, Grid snap, Ortho) |
+| Derived point (offset, intersection, on a line, along a line, extend to surface, origin …) | grey | none: "edit its parameters in Properties" / "change it in Edit Offset Set…" |
+| Straight link | both ends + middle | end = that point (as above; a shared point moves every link on it); middle = both ends when both can move, else grey |
+| Line of an Offset Set | free ends only (green) | along the line → that edge's **Start ±** / **End ±** (+ extends), rounded to the Grid snap step when on (else 3 decimals), tooltip `End ± +0.150 (L4)`; `Tab` / a digit while dragging = type the value (expressions allowed), `Enter` applies. Joined ends: no grip, a hint to free the corner |
+| Image underlay (click the picture where no drawn object is; in or outside Edit) | 4 corners + centre, dashed outline | corner = scale about the opposite corner, aspect kept (`Shift` = free for images calibrated "free"); centre = move; Grid snap applies; a calibrated image becomes "moved after Calibrate" (palette note). Locked image: outline + hint, no grips. `Delete` removes it |
+
+- Double-click a line / point of an Offset Set = Edit Offset Set… (the set itself has no grips).
+- Not in this round: grips for dimensions / notes (round 18), a rotate grip for images (the palette's Rotate stays), arc / shape grips.
 
 ## Other notes on drawn parts
 

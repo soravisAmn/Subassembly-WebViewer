@@ -7255,5 +7255,1026 @@
       "Side": 1
     },
     "copySpecFrom": 123
+  },
+  {
+    "name": "Round 17b Offset Edges: closed rectangle, one free corner, ends -0.10 / +Cover (Right)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "spec": {
+      "version": 1,
+      "className": "OffsetFree",
+      "namespace": "TestSubassembly",
+      "params": [
+        {
+          "name": "Side",
+          "kind": "long",
+          "default": 0,
+          "displayName": "Side",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "W",
+          "kind": "double",
+          "default": 0.6,
+          "displayName": "W",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "H",
+          "kind": "double",
+          "default": 3,
+          "displayName": "H",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "Cover",
+          "kind": "double",
+          "default": 0.05,
+          "displayName": "Cover",
+          "min": null,
+          "max": null
+        }
+      ],
+      "targets": [
+        {
+          "name": "TargetSurface",
+          "type": "Surface",
+          "displayName": "Target Surface"
+        }
+      ],
+      "points": [
+        {
+          "id": "P1",
+          "codes": [],
+          "def": {
+            "type": "origin"
+          }
+        },
+        {
+          "id": "P2",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P1",
+            "dx": "W",
+            "dy": "0"
+          }
+        },
+        {
+          "id": "P3",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P2",
+            "dx": "0",
+            "dy": "-H"
+          }
+        },
+        {
+          "id": "P4",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P1",
+            "dx": "0",
+            "dy": "-H"
+          }
+        },
+        {
+          "id": "P5",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P1",
+            "b": "P4",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P6",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P1",
+            "b": "P4",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P8",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P4",
+            "b": "P3",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P9",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P4",
+            "b": "P3",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P10",
+          "codes": [],
+          "def": {
+            "type": "intersect",
+            "a1": "P8",
+            "a2": "P9",
+            "b1": "P11",
+            "b2": "P12"
+          }
+        },
+        {
+          "id": "P11",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P3",
+            "b": "P2",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P12",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P3",
+            "b": "P2",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P13",
+          "codes": [],
+          "def": {
+            "type": "intersect",
+            "a1": "P11",
+            "a2": "P12",
+            "b1": "P14",
+            "b2": "P15"
+          }
+        },
+        {
+          "id": "P14",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P2",
+            "b": "P1",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P15",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P2",
+            "b": "P1",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P16",
+          "codes": [],
+          "def": {
+            "type": "intersect",
+            "a1": "P14",
+            "a2": "P15",
+            "b1": "P5",
+            "b2": "P6"
+          }
+        },
+        {
+          "id": "P17",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P6",
+            "toward": "P5",
+            "dist": "-0.10",
+            "clamp": true
+          }
+        },
+        {
+          "id": "P18",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P8",
+            "toward": "P9",
+            "dist": "Cover",
+            "clamp": true
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "L1",
+          "points": [
+            "P1",
+            "P2"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L2",
+          "points": [
+            "P2",
+            "P3"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L3",
+          "points": [
+            "P3",
+            "P4"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L4",
+          "points": [
+            "P4",
+            "P1"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L5",
+          "points": [
+            "P16",
+            "P17"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L6",
+          "points": [
+            "P18",
+            "P10"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L7",
+          "points": [
+            "P10",
+            "P13"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L8",
+          "points": [
+            "P13",
+            "P16"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "id": "S1",
+          "links": [
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+          ],
+          "codes": []
+        }
+      ],
+      "side": {
+        "param": "Side",
+        "mirror": true
+      },
+      "offsetSets": [
+        {
+          "id": "O1",
+          "side": 1,
+          "join": "miter",
+          "distance": "Cover",
+          "linkCode": "Rebar",
+          "pointCode": "",
+          "aux": false,
+          "chains": [
+            {
+              "closed": true,
+              "edges": [
+                {
+                  "link": "L4",
+                  "rev": true,
+                  "extEnd": "-0.10"
+                },
+                {
+                  "link": "L3",
+                  "rev": true,
+                  "extStart": "Cover"
+                },
+                {
+                  "link": "L2",
+                  "rev": true
+                },
+                {
+                  "link": "L1",
+                  "rev": true
+                }
+              ]
+            }
+          ],
+          "made": {
+            "L4.a": "P5",
+            "L4.b": "P6",
+            "L4.e": "P17",
+            "L3.a": "P8",
+            "L3.b": "P9",
+            "L3.s": "P18",
+            "L3>L2": "P10",
+            "L2.a": "P11",
+            "L2.b": "P12",
+            "L2>L1": "P13",
+            "L1.a": "P14",
+            "L1.b": "P15",
+            "L1>L4": "P16",
+            "L4.l": "L5",
+            "L3.l": "L6",
+            "L2.l": "L7",
+            "L1.l": "L8"
+          },
+          "free": [
+            "L4>L3"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Round 17b Offset Edges: closed rectangle, one free corner, ends -0.10 / +Cover (Left)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "values": {
+      "Side": 1
+    },
+    "copySpecFrom": 125
+  },
+  {
+    "name": "Round 17b Offset Edges: all corners free, long sides shortened by Cover (Right)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "spec": {
+      "version": 1,
+      "className": "OffsetFree",
+      "namespace": "TestSubassembly",
+      "params": [
+        {
+          "name": "Side",
+          "kind": "long",
+          "default": 0,
+          "displayName": "Side",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "W",
+          "kind": "double",
+          "default": 0.6,
+          "displayName": "W",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "H",
+          "kind": "double",
+          "default": 3,
+          "displayName": "H",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "Cover",
+          "kind": "double",
+          "default": 0.05,
+          "displayName": "Cover",
+          "min": null,
+          "max": null
+        }
+      ],
+      "targets": [
+        {
+          "name": "TargetSurface",
+          "type": "Surface",
+          "displayName": "Target Surface"
+        }
+      ],
+      "points": [
+        {
+          "id": "P1",
+          "codes": [],
+          "def": {
+            "type": "origin"
+          }
+        },
+        {
+          "id": "P2",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P1",
+            "dx": "W",
+            "dy": "0"
+          }
+        },
+        {
+          "id": "P3",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P2",
+            "dx": "0",
+            "dy": "-H"
+          }
+        },
+        {
+          "id": "P4",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P1",
+            "dx": "0",
+            "dy": "-H"
+          }
+        },
+        {
+          "id": "P5",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P1",
+            "b": "P4",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P6",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P1",
+            "b": "P4",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P8",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P4",
+            "b": "P3",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          }
+        },
+        {
+          "id": "P9",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P4",
+            "b": "P3",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          }
+        },
+        {
+          "id": "P11",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P3",
+            "b": "P2",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P12",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P3",
+            "b": "P2",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          },
+          "auxiliary": true
+        },
+        {
+          "id": "P14",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P2",
+            "b": "P1",
+            "end": "a",
+            "dist": "Cover",
+            "side": 1
+          }
+        },
+        {
+          "id": "P15",
+          "codes": [],
+          "def": {
+            "type": "offset",
+            "a": "P2",
+            "b": "P1",
+            "end": "b",
+            "dist": "Cover",
+            "side": 1
+          }
+        },
+        {
+          "id": "P17",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P5",
+            "toward": "P6",
+            "dist": "-Cover",
+            "clamp": true
+          }
+        },
+        {
+          "id": "P18",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P6",
+            "toward": "P5",
+            "dist": "-Cover",
+            "clamp": true
+          }
+        },
+        {
+          "id": "P19",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P11",
+            "toward": "P12",
+            "dist": "-Cover",
+            "clamp": true
+          }
+        },
+        {
+          "id": "P20",
+          "codes": [],
+          "def": {
+            "type": "alongLine",
+            "from": "P12",
+            "toward": "P11",
+            "dist": "-Cover",
+            "clamp": true
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "L1",
+          "points": [
+            "P1",
+            "P2"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L2",
+          "points": [
+            "P2",
+            "P3"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L3",
+          "points": [
+            "P3",
+            "P4"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L4",
+          "points": [
+            "P4",
+            "P1"
+          ],
+          "codes": []
+        },
+        {
+          "id": "L5",
+          "points": [
+            "P17",
+            "P18"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L6",
+          "points": [
+            "P8",
+            "P9"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L7",
+          "points": [
+            "P19",
+            "P20"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        },
+        {
+          "id": "L8",
+          "points": [
+            "P14",
+            "P15"
+          ],
+          "codes": [
+            "Rebar"
+          ]
+        }
+      ],
+      "shapes": [
+        {
+          "id": "S1",
+          "links": [
+            "L1",
+            "L2",
+            "L3",
+            "L4"
+          ],
+          "codes": []
+        }
+      ],
+      "side": {
+        "param": "Side",
+        "mirror": true
+      },
+      "offsetSets": [
+        {
+          "id": "O1",
+          "side": 1,
+          "join": "miter",
+          "distance": "Cover",
+          "linkCode": "Rebar",
+          "pointCode": "",
+          "aux": false,
+          "chains": [
+            {
+              "closed": true,
+              "edges": [
+                {
+                  "link": "L4",
+                  "rev": true,
+                  "extStart": "-Cover",
+                  "extEnd": "-Cover"
+                },
+                {
+                  "link": "L3",
+                  "rev": true
+                },
+                {
+                  "link": "L2",
+                  "rev": true,
+                  "extStart": "-Cover",
+                  "extEnd": "-Cover"
+                },
+                {
+                  "link": "L1",
+                  "rev": true
+                }
+              ]
+            }
+          ],
+          "made": {
+            "L4.a": "P5",
+            "L4.b": "P6",
+            "L4.s": "P17",
+            "L4.e": "P18",
+            "L3.a": "P8",
+            "L3.b": "P9",
+            "L2.a": "P11",
+            "L2.b": "P12",
+            "L2.s": "P19",
+            "L2.e": "P20",
+            "L1.a": "P14",
+            "L1.b": "P15",
+            "L4.l": "L5",
+            "L3.l": "L6",
+            "L2.l": "L7",
+            "L1.l": "L8"
+          },
+          "free": [
+            "L4>L3",
+            "L3>L2",
+            "L2>L1",
+            "L1>L4"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "Round 17b Offset Edges: all corners free, long sides shortened by Cover (Left)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "values": {
+      "Side": 1
+    },
+    "copySpecFrom": 127
+  },
+  {
+    "name": "Round 17b between dl: + / - / beyond b / expression, next to ratio t (Right)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "spec": {
+      "version": 1,
+      "className": "BetweenDl",
+      "namespace": "TestSubassembly",
+      "params": [
+        {
+          "name": "Side",
+          "kind": "long",
+          "default": 0,
+          "displayName": "Side",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "Length",
+          "kind": "double",
+          "default": 5,
+          "displayName": "Length",
+          "min": null,
+          "max": null
+        },
+        {
+          "name": "Cover",
+          "kind": "double",
+          "default": 0.5,
+          "displayName": "Cover",
+          "min": null,
+          "max": null
+        }
+      ],
+      "targets": [
+        {
+          "name": "TargetSurface",
+          "type": "Surface",
+          "displayName": "Target Surface"
+        }
+      ],
+      "points": [
+        {
+          "id": "P1",
+          "codes": [],
+          "def": {
+            "type": "origin"
+          }
+        },
+        {
+          "id": "P2",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P1",
+            "dx": "1",
+            "dy": "0"
+          }
+        },
+        {
+          "id": "P3",
+          "codes": [],
+          "def": {
+            "type": "delta",
+            "from": "P2",
+            "dx": "3",
+            "dy": "-4"
+          }
+        },
+        {
+          "id": "P4",
+          "codes": [
+            "D"
+          ],
+          "def": {
+            "type": "between",
+            "a": "P2",
+            "b": "P3",
+            "mode": "dl",
+            "dl": "0.75"
+          }
+        },
+        {
+          "id": "P5",
+          "codes": [
+            "D"
+          ],
+          "def": {
+            "type": "between",
+            "a": "P2",
+            "b": "P3",
+            "mode": "dl",
+            "dl": "-0.5"
+          }
+        },
+        {
+          "id": "P6",
+          "codes": [
+            "D"
+          ],
+          "def": {
+            "type": "between",
+            "a": "P2",
+            "b": "P3",
+            "mode": "dl",
+            "dl": "6"
+          }
+        },
+        {
+          "id": "P7",
+          "codes": [
+            "D"
+          ],
+          "def": {
+            "type": "between",
+            "a": "P2",
+            "b": "P3",
+            "mode": "dl",
+            "dl": "Length - Cover"
+          }
+        },
+        {
+          "id": "P8",
+          "codes": [
+            "T"
+          ],
+          "def": {
+            "type": "between",
+            "a": "P2",
+            "b": "P3",
+            "t": "0.25"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "L1",
+          "points": [
+            "P2",
+            "P3"
+          ],
+          "codes": [
+            "Top"
+          ]
+        },
+        {
+          "id": "L2",
+          "points": [
+            "P5",
+            "P6"
+          ],
+          "codes": [
+            "Dl"
+          ]
+        }
+      ],
+      "shapes": [],
+      "side": {
+        "param": "Side",
+        "mirror": true
+      }
+    }
+  },
+  {
+    "name": "Round 17b between dl: + / - / beyond b / expression, next to ratio t (Left)",
+    "surface": [
+      {
+        "x": -30,
+        "y": -8
+      },
+      {
+        "x": 30,
+        "y": -8
+      }
+    ],
+    "values": {
+      "Side": 1
+    },
+    "copySpecFrom": 129
   }
 ]

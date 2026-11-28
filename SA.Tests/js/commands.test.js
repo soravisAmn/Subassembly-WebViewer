@@ -87,10 +87,10 @@ test("round 16: Reference tab = Add / Pin / Adjust / Display / Manage, ref.* com
   finally { Ed.set(null); }
   ok(Commands.ribbon().some(t => t.id === "reference"), "tab back");
 });
-test("every Edit-only command is on a contextual tab; contextual tabs hold only Edit commands (+ Move / Copy / Rotate / Delete)", () => {
+test("every Edit-only command is on a contextual tab; contextual tabs hold only Edit commands (+ Move / Copy / Rotate / Delete / Select)", () => {
   const onCtx = new Set(Commands.RIBBON.filter(t => t.contextual).flatMap(t => t.panels.flatMap(p => p.items.map(x => Array.isArray(x) ? x[0] : x))).concat(Commands.FINISH.items));
   for (const c of Commands.LIST.filter(c => c.edit)) ok(onCtx.has(c.id), c.id + " not on a contextual tab");
-  for (const id of onCtx) ok(Commands.get(id).edit || /^(mod\.|sel\.delete)/.test(id), id + " is not an Edit command");
+  for (const id of onCtx) ok(Commands.get(id).edit || /^(mod\.|sel\.delete|sel\.tool)/.test(id), id + " is not an Edit command");   // round 17b: Select also first in Draw
   ok(onCtx.has("draw.ngon"), "Regular Polygon (Q6)");
   const logic = Commands.RIBBON.find(t => t.id === "logic").panels[0].items.map(x => Array.isArray(x) ? x[0] : x);
   ok(logic.includes("draw.cutfill"), "ถ้าตัด / ถม in Logic (Q2)");

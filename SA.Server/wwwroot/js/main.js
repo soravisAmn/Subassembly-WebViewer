@@ -58,6 +58,12 @@ document.addEventListener("keydown", e => {
   if (["INPUT","SELECT","TEXTAREA"].includes(e.target.tagName) || e.target.closest("#ed") || !$("modal").hidden) return;
   // round 16: Reference commands (Calibrate picking, Move / Scale / Rotate image) take Esc / Tab / digits first (js/underlaypal.js)
   if (typeof Underlay !== "undefined" && Underlay && Underlay.key(e)) return;
+  // round 17b: Esc while dragging a grip = cancel the drag (js/gripsui.js)
+  if (e.key === "Escape" && gripDrag){ gripCancel(); return; }
+  // round 17b: Tab / a digit while dragging an Offset Edges end grip = type its Start ± / End ±
+  if (gripDrag && gripDrag.g.kind === "oeEnd" && (e.key === "Tab" || (!e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.\-]$/.test(e.key)))){
+    e.preventDefault(); gripTyping(e.key === "Tab" ? "" : e.key); return;
+  }
   const k = e.key.toLowerCase(), editing = !!state.editing;
   // Space ค้าง + ลากปุ่มซ้าย = pan (กันหน้าเลื่อน / กดปุ่มที่ focus อยู่)
   if (e.key === " "){ e.preventDefault(); if (!e.repeat) setSpace(true); return; }
@@ -87,13 +93,16 @@ document.addEventListener("keydown", e => {
   if (editing && draw.tool && e.key === "Enter"){ e.preventDefault(); finishChain(); return; }
   if (is("bar.osnap") || is("bar.ortho") || is("bar.snap")){ e.preventDefault(); kc.run(); }
   else if (e.key === "Escape"){
-    if (draw.ix) intersectCancel();
-    else if (draw.tool === "oedges" && oeEscape()){}                     // round 17: side stage → back to choosing edges
-    else if (draw.tool && draw.chain.length){ draw.chain = []; showBanner(drawBanner()); render(); }
-    else if (draw.tool) setTool(null);
-    else if (addMode) setAddMode(false);
-    else if (drag && drag.type === "box"){ drag = null; render(); }
-    else setSelList([]);                                    // ยกเลิกการเลือก
+    // round 17b: the order is Grips.escStep (js/grips.js, tested): … → draw tool ends = back to Select → clear the selection
+    const step = Grips.escStep({ ix: !!draw.ix, oeSide: draw.tool === "oedges" && OE.stage === "side", chain: !!(draw.tool && draw.chain.length),
+                                 tool: !!draw.tool, addMode, box: !!(drag && drag.type === "box"), picked: true });
+    if (step === "intersect") intersectCancel();
+    else if (step === "oedges") oeEscape();                                // round 17: side stage → back to choosing edges
+    else if (step === "chain"){ draw.chain = []; showBanner(drawBanner()); render(); }
+    else if (step === "tool"){ setTool(null); updateRibbon(); }
+    else if (step === "addMode") setAddMode(false);
+    else if (step === "box"){ drag = null; render(); }
+    else { gripUl = null; setSelList([]); }                 // ยกเลิกการเลือก (round 17b: also a picked image underlay)
   }
   else if (mod || e.altKey) return;
   // Intersect ที่รอเลือก: T = ตัด / ยืด · N = ไม่ตัด (ตัวเลือกระหว่างคำสั่งชนะ shortcut ทั่วไป)

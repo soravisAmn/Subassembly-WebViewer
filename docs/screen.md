@@ -19,14 +19,14 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 |---|---|
 | **ไฟล์** (application button) | Import .cs, new .cs from template, Open / Save / Save as / New / Pack project, recent projects, Build, Export / Import scenarios, ตั้งค่า… |
 | **Quick Access** | Save project, Undo, Redo |
-| **Home** | Project (New, Open, Save, Save as, Pack) · Import (Import .cs, New .cs) · Assembly (Edit, New assembly, Add subassembly, Mirror) · Surface (Add point `A`, Reset surface) · Clipboard (Cut, Copy, Paste, Delete, Select all) |
+| **Home** | Select (round 17b, `V`) · Project (New, Open, Save, Save as, Pack) · Import (Import .cs, New .cs) · Assembly (Edit, New assembly, Add subassembly, Mirror) · Surface (Add point `A`, Reset surface) · Clipboard (Cut, Copy, Paste, Delete, Select all) |
 | **View** | Navigate (Fit `F`, Zoom selection `Z`) · Mode (Design / Civil 3D preview) · Show (Style, Annotations, Aux, Codes, Point names, Grid; Style = style by code on / off, Annotations = notes / dimensions / slope labels on / off, Point names = P1, P2 … outside Edit too (off by default); Civil 3D preview hides style / annotations / codes / point names and keeps the values; see [display.md](display.md)) · VE 1 / 2 / 5 · Scenario dropdown (same as clicking in Scenarios) · Palettes (one toggle per palette + Reset layout) |
 | **Annotate** (always visible, round 10) | Note (Note, Note with leader) · Dimension (Horizontal, Vertical, Aligned; two points in different items = cross-item dimension in the project file) · Slope (Slope label) · Style (Style palette, สร้าง style จากสีที่เห็นตอนนี้, Open style file…). Works outside Edit; no single-letter keys. See [display.md](display.md) |
 | **Reference** (round 16) | Add (Attach…, Paste image, Underlays palette) · Pin (Calibrate…) · Adjust (Move, Scale, Rotate, Rotate 90° CW / CCW, Rotate 180°) · Display (Show / Hide, Lock, White transparent, Opacity slider, Zoom to image) · Manage (Locate…, Remove). Acts on the image selected in the Underlays palette. See [underlay.md](underlay.md) |
 | **Output** | Build · Code (Edit code `Ctrl+E`, View generated code) · Scenarios (Export, Import) |
 | **Browser** (round 15) | Palette (Open Browser = show / hide the Browser palette) · Folders (Add folder…, Remove folder = the folder selected in the palette, Refresh) · Library (Save to library…, Update from library…). See [browser.md](browser.md) |
 | **AI** | Chat (round 11: opens the Chat palette, [ai-chat.md](ai-chat.md); round 11b: 📎 attach button, paste an image, drop files on the palette, tray above the input, thumbnails under a message open a large view) · Proposals (opens the AI palette, count badge) · Claude (เชื่อม Claude = the steps of [connect-claude.md](connect-claude.md), connection status) |
-| **Draw** (Edit) | Draw (Point `P`, Link `L`, Shape `S`, Polygon, Regular Polygon, Arc) · Surface (Slope to Surface, Follow Surface, Extend to Surface, Clipped Surface Link, Daylight Cut/Fill) · Construct (Intersect `I`, Offset `O`, Offset Edges (round 17: `M` / `K` while it runs), Fillet, Array, Auxiliary `X`) |
+| **Draw** (Edit) | Draw (Select `V` (round 17b), Point `P`, Link `L`, Shape `S`, Polygon, Regular Polygon, Arc) · Surface (Slope to Surface, Follow Surface, Extend to Surface, Clipped Surface Link, Daylight Cut/Fill) · Construct (Intersect `I`, Offset `O`, Offset Edges (round 17: `M` / `K` while it runs), Fillet, Array, Auxiliary `X`) |
 | **Modify** (Edit) | Move `M`, Copy `C`, Rotate `R`, Delete |
 | **Logic** (Edit) | Parameters (table in Properties), Variables (node in the Workspace tree), Conditions (Logic palette), Draw into branch `B`, ถ้าตัด / ถม (= Daylight Cut/Fill) |
 | **Finish** (right end of Draw / Modify / Logic) | Save (.cs) `Ctrl+S`, ออกจาก Edit |
@@ -67,6 +67,8 @@ AutoCAD-style (as with PICKADD = add to the set):
 | `Ctrl` + click in the tree | Add / remove (plain click in the tree = select one) |
 | `Ctrl+A` | Select all |
 | `Esc` / click empty space | Clear selection |
+| Click a picture (image underlay) where no drawn object is (round 17b) | Pick the picture: dashed outline + corner / centre grips, `Delete` removes it |
+| Drag a grip (round 17b) | Edit the selection in place: see [Select tool and grips](drawing-tools.md#select-tool-and-grips-round-17b) |
 
 - **Edit mode**: selects only drawn points / links / shapes of the item being edited (starting a drag on an object is still a box select, it does not drag the object). Points / links from existing code can still be clicked to view values one at a time, but they do not join the set · the Point tool references the most recently selected point.
 - **Outside Edit mode**: selects whole subassemblies · dragging a subassembly moves / attaches it as before. Clicking again on the only selected item selects a point / link / shape inside (view values in Properties).
@@ -90,9 +92,11 @@ No shortcut works while typing in a field / the code panel / a dialog. The web's
 | `B` | Draw into branch… (Edit mode): objects drawn from now on go into the chosen branch |
 | `X` | Auxiliary: while drawing = toggle the mode of the piece to be created · with a selection = toggle the selected points / links (`Ctrl+X` = cut as usual) |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut / paste |
-| `Delete` | Delete the selection |
+| `Delete` | Delete the selection (round 17b: also a picked image underlay) |
+| `V` | Select tool (round 17b): ends the draw tool / command, keeps the selection |
+| `Tab` / digits while dragging an Offset Edges end grip | Type its Start ± / End ± (round 17b) |
 | `Ctrl+A` | Select all |
-| `Esc` | Cancel command / tool / selection (also Note / Dimension / Slope label) |
+| `Esc` | Cancel command / grip drag / tool (back to Select) / selection (also Note / Dimension / Slope label) |
 | `Enter` / right-click | Finish selecting (Move / Copy) · finish Copy · finish line |
 | `P` / `L` / `S` | Point / Link / Shape tools (Edit mode) |
 | `C` (while drawing a Polygon) | Close a free Polygon (≥ 3 points); otherwise `C` = Copy |

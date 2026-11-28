@@ -45,6 +45,7 @@ function selectAll(){
 }
 // Delete: Edit mode = ส่วนที่วาดที่เลือก · นอก Edit = subassembly ที่เลือก · จุด surface ที่เลือก = ลบจุดนั้น
 function deleteSelection(){
+  if (gripDeleteUnderlay()) return;                          // round 17b: an image underlay picked on the canvas (js/gripsui.js)
   const s = state.sel;
   if (s.type === "spt") return deleteSurfacePoint(s.i);
   const an = selList().filter(o => o.type === "dann" || o.type === "pann");      // both kinds together = one Undo step (deleteAnnots)
@@ -844,7 +845,27 @@ function propsDrawnPoint(box, it, p, r){
     case "slopeToSurface": refRow("from", tx("ui.from"), "", true); slopeRow(g, it, d, "slope"); dirRow();
       ex("maxDistance", tx("ui.noSurfaceWithin"), tx("ui.largestHorizontalDistanceM")); ex("layoutLength", tx("ui.layoutNoSurface"), tx("ui.horizontalDistanceDrawnInstead")); break;
     case "onSurface": refRow("from", tx("ui.from"), "", true); ex("dx", "dx", tx("ui.outward2")); break;
-    case "between": refRow("a", tx("ui.pointA")); refRow("b", tx("ui.pointB")); ex("t", "t", tx("ui.0A1B")); break;
+    case "between": {
+      refRow("a", tx("ui.pointA")); refRow("b", tx("ui.pointB"));
+      // round 17b: Mode ratio t / distance dl — the switch goes through the Logic API (converts plain numbers)
+      const dl = d.mode === "dl";
+      const ms = selectRow(g, it, tx("ui.btw.mode"), [["t", tx("ui.btw.ratio")], ["dl", tx("ui.btw.dist")]], dl ? "dl" : "t", () => {});
+      ms.onchange = () => {
+        const r = specEdit(sp => Logic.editPoint(sp, p.id, { mode: ms.value }), it, tx("ui.btw.undo", { id: p.id }));
+        if (r && r.ok && r.warnings && r.warnings.length) flashBanner(r.warnings.join(" · "));
+        renderProps(true);
+      };
+      if (!dl){ ex("t", "t", tx("ui.0A1B")); break; }
+      const inp = ex("dl", "dl", tx("ui.btw.dlHint"));
+      if (canEdit(it)){
+        const b = btn("+", () => {
+          const name = newParamFromValue(it, inp.value.trim() || d.dl, "Dl");
+          if (name){ specEdit(() => { d.dl = name; }, it, tx("ui.usesParameter", { id: p.id, name })); renderProps(true); }
+        }, false, tx("ui.makeANewParameter"));
+        b.classList.add("par-btn"); inp.parentElement.appendChild(b);
+      }
+      break;
+    }
     case "firstOf": firstOfRow(g, it, p, others); break;
     case "lastOf": div("hint", tx("ui.pointOfTheLast", { v1: esc(d.point), v2: esc(d.array), v3: esc((d.points || []).join(" → ")) }), g); break;
     case "intersect": refRow("a1", tx("ui.lineAFrom")); refRow("a2", tx("ui.lineATo")); refRow("b1", tx("ui.lineBFrom")); refRow("b2", tx("ui.lineBTo")); break;

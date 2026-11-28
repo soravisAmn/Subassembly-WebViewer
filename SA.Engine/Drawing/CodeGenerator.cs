@@ -535,6 +535,8 @@ public static class CodeGenerator
                 "slopeToSurface" => ($"SlopeToSurface(cs, {Q}, {SurfVar(d.Target)}, {From(d.From)}, {Ex(d.Slope, "slope")}, {Dir()}, {Ex(d.MaxDistance ?? "50", "maxDistance")}, {Ex(d.LayoutLength ?? "3", "layoutLength")})",
                                      $"{id} slope to surface"),
                 "onSurface" => ($"OnSurface(cs, {Q}, {SurfVar(d.Target)}, {From(d.From)}, F * {Ex(d.Dx, "dx", 1)})", $"{id} on the surface"),
+                // round 17b: Mode dl = distance from A toward B = the round 17 AlongLine helper with the sign turned (+ there = beyond 'from')
+                "between" when d.Mode == "dl" => ($"AlongLine(cs, {Q}, {From(d.A)}, {From(d.B)}, -({Ex(d.Dl, "dl")}), false)", $"{id} on line {d.A}-{d.B}, distance from {d.A}"),
                 "between" => ($"Between(cs, {Q}, {From(d.A)}, {From(d.B)}, {Ex(d.T, "t")})", $"{id} on line {d.A}-{d.B}"),
                 "intersect" => ($"Intersect(cs, {Q}, {From(d.A1)}, {From(d.A2)}, {From(d.B1)}, {From(d.B2)})", $"{id} intersection of {d.A1}-{d.A2} and {d.B1}-{d.B2}"),
                 "offset" => ($"Offset(cs, {Q}, {From(d.A)}, {From(d.B)}, {(d.End == "b" ? From(d.B) : From(d.A))}, F * {(d.Side == -1 ? "-1.0" : "1.0")} * {Ex(d.Dist, "dist", 1)})",
@@ -1584,7 +1586,7 @@ public static class CodeGenerator
 
 """);
             // Along a line (round 17): only when a point uses it (files without one do not change)
-            if (_s.Points.Any(p => p.Def.Type == "alongLine"))
+            if (_s.Points.Any(p => p.Def.Type == "alongLine" || (p.Def.Type == "between" && p.Def.Mode == "dl")))
                 _o.Append("""
 
     // Along a line (round 17): the point at signed distance d from 'from' on line toward→from (+ = beyond from, away from toward)

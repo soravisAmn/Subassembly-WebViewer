@@ -215,6 +215,7 @@ function render(){
   renderCodeHot();
   renderDrawOverlay();
   renderOffsetSetOverlay();                 // round 17: source edges of a selected Offset Set line, the edit dialog's ghost
+  renderGrips();                            // round 17b: grips of the selection in the Select state (js/gripsui.js)
   renderCmdOverlay();
   renderAnnOverlay();
   renderSelBox();
@@ -523,6 +524,7 @@ svg.addEventListener("pointerdown", e => {
   if (ann.tool){ annClick(px, py); e.preventDefault(); return; }               // Annotate: Dimension / Slope label (js/annot.js)
   if (cmdPlacing()){ cmdClick(px, py); e.preventDefault(); return; }       // Move / Copy / Paste: จุดฐาน / ปลายทาง
   if (state.editing && draw.tool){ if (draw.typing) closeTyping(); drawClick(px, py); e.preventDefault(); return; }
+  if (kind === "grip" && gripDown(t, px, py)){ svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }   // round 17b (js/gripsui.js)
   if ((kind === "dann" || kind === "pann") && annPointerDown(t, px, py)){ svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
   if (kind === "h"){
     const i = +t.dataset.i;
@@ -566,6 +568,7 @@ svg.addEventListener("pointermove", e => {
   if (!drag && cmdPlacing()){ cmdMove(px, py); return; }
   if (!drag && state.editing && draw.tool){ drawMove(px, py); return; }
   if (!drag){ hoverTip(e, px, py); return; }
+  if (drag.type === "grip"){ gripMove(px, py, e); return; }
   if (!drag.moved && Math.hypot(px - drag.px, py - drag.py) >= 4) drag.moved = true;
   if (drag.type === "pan"){
     if (!drag.moved) return;
@@ -634,6 +637,7 @@ function endDrag(e){
   }
   tip.style.display = "none";
   if (d.type === "ann") return annDragEnd(d);
+  if (d.type === "grip") return gripUp(d);
   if (d.type === "item"){
     const it = itemById(d.id);
     if (d.moved && it){
@@ -649,6 +653,7 @@ function endDrag(e){
     if (d.moved){ endSelBox(d, shift); render(); }
     else if (d.hit && pickable(d.hit)) pickAdd([d.hit], shift);
     else if (d.hit){ if (!shift) setSel(d.hit); }           // จุด / link ของโค้ดเดิม, origin = เลือกแบบเดิม (ไม่รวมชุด)
+    else if (!shift && gripPickUnderlay(d.px, d.py)){}       // round 17b: a click on an image underlay picks it (js/gripsui.js)
     else if (!d.locked && !shift) setSelList([]);
     else render();
   } else if (d.type === "baseline" && !d.moved) setSel({ type:"asm", asm: d.asm });

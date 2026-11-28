@@ -161,16 +161,23 @@ const Commands = (() => {
       active: c => c.ve === n,
       run: () => setVe(n) })),
 
-    // ---------- Annotate (round 10 M2 / M3): always visible, works outside Edit; no single-letter keys ----------
-    ...[["note", "note"],
-        ["noteL", "noteL"],
-        ["h", "dimH"],
-        ["v", "dimV"],
-        ["aligned", "dimA"],
-        ["slope", "slope"]]
-      .map(([t, k]) => ({ id: "annot." + k, svg: TOOL_SVG[k],
+    // ---------- Annotate (round 10 M2 / M3, reworked in round 18): always visible, works outside Edit; no single-letter keys ----------
+    //   round 18: Dimension (free: aligned, Shift = h / v), Text, Leader, Slope label. The round 10 ids stay as aliases (scripts / AI /
+    //   Quick Access): annot.note = Text, annot.noteL = Leader, annot.dimH / dimV / dimA = Dimension locked to that kind.
+    ...[["dim", "dim", "dimA"],
+        ["text", "text", "note"],
+        ["leader", "leader", "noteL"],
+        ["slope", "slope", "slope"],
+        ["text", "note", "note"],
+        ["leader", "noteL", "noteL"],
+        ["h", "dimH", "dimH"],
+        ["v", "dimV", "dimV"],
+        ["aligned", "dimA", "dimA"]]
+      .map(([t, k, ico]) => ({ id: "annot." + k, svg: TOOL_SVG[ico],
         active: c => c.annTool === t,
         run: () => { if (ann.tool === t) annEnd(); else annStart(t); } })),
+    { id: "annot.deleteAll", icon: "trash",
+      run: () => annDeleteAll() },
     { id: "style.fromColours", icon: "palette",
       run: () => { Dock.show("style"); styleFromColours(); } },
     { id: "style.open", icon: "folder-open",
@@ -331,11 +338,11 @@ const Commands = (() => {
       { title: "Scenario", items: [{ widget: "scenario" }] },
       { title: "Palettes", items: [["pal.tree", "s"], ["pal.scenarios", "s"], ["pal.props", "s"], ["pal.style", "s"], ["pal.code", "s"], ["pal.msg", "s"], ["pal.log", "s"],
                                    ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.browser", "s"], ["pal.underlay", "s"], ["pal.reset", "s"]] }] },
+    // round 18: one Annotation panel + Format (defaults in the style file) + Show (docs/prompts/prompt-18-design.md §4)
     { id: "annotate", label: "Annotate", panels: [
-      { title: "Note", items: ["annot.note", ["annot.noteL", "s"]] },
-      { title: "Dimension", items: ["annot.dimH", ["annot.dimV", "s"], ["annot.dimA", "s"]] },
-      { title: "Slope", items: ["annot.slope"] },
-      { title: "Style", items: [["pal.style", "s", tr("cmd.pal.style.short")], ["style.fromColours", "s"], ["style.open", "s"]] }] },
+      { title: "Annotation", items: ["sel.tool", "annot.dim", "annot.text", "annot.leader", "annot.slope"] },
+      { title: "Format", items: [{ widget: "annfmt" }] },
+      { title: "Show", items: [["view.annot", "s"], ["annot.deleteAll", "s"], ["pal.style", "s", tr("cmd.pal.style.short")], ["style.fromColours", "s"], ["style.open", "s"]] }] },
     // round 16: Reference tab (image underlays; ids ref.* so a command can move to another tab by editing this table)
     { id: "reference", label: "Reference", panels: [
       { title: "Add", items: ["ref.attach", ["ref.paste", "s"], ["pal.underlay", "s"]] },

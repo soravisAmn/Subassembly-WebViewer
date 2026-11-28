@@ -98,6 +98,8 @@ function ribbonWidget(w){
     r.onchange = () => Underlay.setOpacity(+r.value);
     l.appendChild(r); return l;
   }
+  // round 18: Annotate › Format = the annotation defaults of the style file (text size, decimals, arrow, slope format); js/annot.js
+  if (w === "annfmt") return annFormatWidget();
 }
 function ribbonPanel(p, cls){
   const pn = document.createElement("div"); pn.className = "rb-panel" + (cls ? " " + cls : "");
@@ -230,6 +232,7 @@ function updateRibbon(){
       sel.value = act; sel.dataset.sig = sig;
     }
   }
+  if (typeof annFormatSync === "function") annFormatSync();
   const op = $("rb-ul-op");
   if (op && document.activeElement !== op){ const u = Underlay.get(Underlay.selId()); op.disabled = !u; op.value = u ? u.opacity : 55; }
   const n = Proposals.pending().length, badge = $("rb-n-ai");

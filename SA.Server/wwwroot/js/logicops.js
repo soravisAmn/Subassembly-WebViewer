@@ -541,9 +541,10 @@ const Logic = (() => {
       always: { points: spec.points.filter(always).map(o => o.id), links: spec.links.filter(always).map(o => o.id), shapes: spec.shapes.filter(always).map(o => o.id) },
       // web-only annotations (round 10): ids and what they are bound to; edit with addDim / addSlopeLabel / addNote / updateAnnotation / removeAnnotation
       ...(spec.display && (spec.display.dims || spec.display.slopes || spec.display.notes) ? { annotations: [
-        ...(spec.display.dims || []).map(d => ({ id: d.id, dim: d.kind, a: d.a, b: d.b, label: d.label })),
-        ...(spec.display.slopes || []).map(g => ({ id: g.id, slope: g.link, format: g.format })),
-        ...(spec.display.notes || []).map(n => ({ id: n.id, note: n.text, at: n.at && n.at.point, leader: n.leader ?? null })) ] } : {}),
+        ...(spec.display.dims || []).map(d => ({ id: d.id, dim: d.kind, a: d.a, b: d.b, label: d.label, ...annOpt(d, ["decimals", ...DIM_OPT]) })),
+        ...(spec.display.slopes || []).map(g => ({ id: g.id, slope: g.link, format: g.format, ...annOpt(g, SLOPE_OPT) })),
+        // round 18: at = the anchor point id, or { x, y } for a floating text; leader = a point id, a free tip { x, y } or null
+        ...(spec.display.notes || []).map(n => ({ id: n.id, note: n.text, at: n.at && (typeof n.at.point === "string" ? n.at.point : n.at), leader: n.leader ?? null, ...annOpt(n, NOTE_OPT) })) ] } : {}),
       risks: Spec.branchRisks(spec)
     };
   }
@@ -1119,7 +1120,25 @@ const Logic = (() => {
   // The same functions also work on a project doc (project-level, cross-item dimensions, M3): { display, items: { <item id>: { points } } }
   // built by Display.projDoc; there a point is { item, point } and the two points must be in different subassemblies.
   const ANN = { dim: "dims", slope: "slopes", note: "notes" }, ANN_PRE = { dim: "D", slope: "G", note: "N" };
-  const DIM_KINDS = ["h", "v", "aligned"], SLOPE_FMT = ["auto", "ratio", "percent"];
+  const DIM_KINDS = ["h", "v", "aligned"], SLOPE_FMT = ["auto", "ratio", "ratioHV", "percent", "degrees"], ARROWS = ["tick", "arrow", "dot"];
+  // round 18: optional fields (missing = the Format default of the style file); checked only when present
+  const optCheck = {
+    decimals: v => Number.isInteger(v) && v >= 0 && v <= 6 || "a whole number 0-6",
+    prefix: v => typeof v === "string" && v.length <= 20 || "a string of at most 20 characters",
+    suffix: v => typeof v === "string" && v.length <= 20 || "a string of at most 20 characters",
+    arrow: v => ARROWS.includes(v) || "tick, arrow or dot",
+    size: v => Number.isInteger(v) && v >= 6 && v <= 48 || "a whole number of px 6-48",
+    textAt: v => typeof v === "number" && isFinite(v) && v >= 0 && v <= 1 || "a fraction 0-1 along the dimension line",
+    at: v => typeof v === "number" && isFinite(v) && v >= 0 && v <= 1 || "a fraction 0-1 along the link"
+  };
+  function checkOpt(o, keys, what){
+    for (const k of keys) if (k in o){ const r = optCheck[k](o[k]); if (r !== true) fail(`${what} ${k} must be ${r}, got ${JSON.stringify(o[k])}.`); }
+  }
+  const DIM_OPT = ["prefix", "suffix", "arrow", "size", "textAt"], SLOPE_OPT = ["decimals", "size", "at"], NOTE_OPT = ["size", "arrow"];
+  const isXY = v => !!v && typeof v === "object" && !Array.isArray(v) && typeof v.x === "number" && typeof v.y === "number" && isFinite(v.x) && isFinite(v.y);
+  // the optional fields given in o (undefined / null = not stored)
+  const optOf = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== null).map(k => [k, o[k]]));
+  const annOpt = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));      // describe: the stored optional fields
   const annList = (s, kind) => { const d = s.display = s.display && typeof s.display === "object" ? s.display : {}; return (d[ANN[kind]] = Array.isArray(d[ANN[kind]]) ? d[ANN[kind]] : []); };
   const annFind = (s, id) => { for (const kind of Object.keys(ANN)){ const a = ((s.display || {})[ANN[kind]] || []).find(x => x.id === id); if (a) return [kind, a]; } return null; };
   // ids are never reused within a spec: display.seq = { D, G, N } keeps the highest number handed out (Undo restores it with the spec)
@@ -1155,18 +1174,22 @@ const Logic = (() => {
     if (isProjDoc(s) && d.label !== null && d.label !== "auto") fail(`label of a dimension between two subassemblies must be "auto" or null (no parameter label), got ${JSON.stringify(d.label)}.`);
     if (d.label !== null && d.label !== "auto" && !(s.params || []).some(p => p.name === d.label))
       fail(`label must be "auto", null or a parameter name; there is no parameter ${JSON.stringify(d.label)}.`);
-    if (!Number.isInteger(d.decimals) || d.decimals < 0 || d.decimals > 6) fail(`decimals must be a whole number 0-6, got ${JSON.stringify(d.decimals)}.`);
+    if ("decimals" in d && (!Number.isInteger(d.decimals) || d.decimals < 0 || d.decimals > 6)) fail(`decimals must be a whole number 0-6, got ${JSON.stringify(d.decimals)}.`);
+    checkOpt(d, DIM_OPT, "Dimension");
   }
   function checkSlope(s, g){
     const l = typeof g.link === "string" ? byId(s.links, g.link) : null;
     if (!l) fail(`Slope label link ${JSON.stringify(g.link)} is not a link of this subassembly.`);
     if (!(Array.isArray(l.points) && l.points.length === 2 && !l.type)) fail(`${g.link} is not a straight link; slope labels go on straight links only.`);
-    if (!SLOPE_FMT.includes(g.format)) fail(`format must be auto, ratio or percent, got ${JSON.stringify(g.format)}.`);
+    if (!SLOPE_FMT.includes(g.format)) fail(`format must be one of ${SLOPE_FMT.join(", ")}, got ${JSON.stringify(g.format)}.`);
+    checkOpt(g, SLOPE_OPT, "Slope label");
   }
+  // round 18: decimals and the other optional fields are stored only when given (missing = Format default)
   function addDim(spec, o){
     return txn(spec, s => {
       o = o || {};
-      const d = { id: annNext(s, "dim"), kind: o.kind, a: o.a, b: o.b, offset: o.offset ?? 0, label: o.label === undefined ? "auto" : o.label, decimals: o.decimals ?? 2 };
+      const d = { id: annNext(s, "dim"), kind: o.kind, a: o.a, b: o.b, offset: o.offset ?? 0, label: o.label === undefined ? "auto" : o.label,
+                  ...optOf(o, ["decimals", ...DIM_OPT]) };
       checkDim(s, d);
       annList(s, "dim").push(d);
       return { result: d.id };
@@ -1176,7 +1199,7 @@ const Logic = (() => {
     return txn(spec, s => {
       o = o || {};
       if (isProjDoc(s)) fail("Slope labels belong to one subassembly; only dimensions can span two.");
-      const g = { id: annNext(s, "slope"), link: o.link, format: o.format ?? "auto" };
+      const g = { id: annNext(s, "slope"), link: o.link, format: o.format ?? "ratio", ...optOf(o, SLOPE_OPT) };     // round 18: default 1:n
       checkSlope(s, g);
       annList(s, "slope").push(g);
       return { result: g.id };
@@ -1187,26 +1210,46 @@ const Logic = (() => {
     if (typeof n.text !== "string" || !n.text.trim()) fail(`Note text must be a non-empty string, got ${JSON.stringify(n.text)}.`);
     if (n.text.length > 500) fail("Note text is too long (500 characters at most).");
     const at = n.at;
-    if (!at || typeof at !== "object" || Array.isArray(at)) fail(`at must be { point, dx, dy }, got ${JSON.stringify(at)}.`);
-    if (typeof at.point !== "string" || !byId(s.points, at.point)) fail(`Note point ${JSON.stringify(at.point)} is not a point of this subassembly.`);
-    for (const k of ["dx", "dy"]) if (typeof at[k] !== "number" || !isFinite(at[k])) fail(`at.${k} must be a number (drawing units), got ${JSON.stringify(at[k])}.`);
-    for (const k of Object.keys(at)) if (!["point", "dx", "dy"].includes(k)) fail(`at has no field ${k} (point, dx, dy).`);
-    if (n.leader !== null && (typeof n.leader !== "string" || !byId(s.points, n.leader))) fail(`leader must be null or a point of this subassembly, got ${JSON.stringify(n.leader)}.`);
+    if (!at || typeof at !== "object" || Array.isArray(at)) fail(`at must be { point, dx, dy } (anchored) or { x, y } (floating), got ${JSON.stringify(at)}.`);
+    if ("point" in at){
+      if (typeof at.point !== "string" || !byId(s.points, at.point)) fail(`Note point ${JSON.stringify(at.point)} is not a point of this subassembly.`);
+      for (const k of ["dx", "dy"]) if (typeof at[k] !== "number" || !isFinite(at[k])) fail(`at.${k} must be a number (drawing units), got ${JSON.stringify(at[k])}.`);
+      for (const k of Object.keys(at)) if (!["point", "dx", "dy"].includes(k)) fail(`at has no field ${k} (anchored: point, dx, dy).`);
+    } else {
+      // round 18: a floating text, { x, y } in the Side = Right frame (drawing units from the origin)
+      if (!isXY(at)) fail(`at must be { point, dx, dy } (anchored) or { x, y } (floating, numbers), got ${JSON.stringify(at)}.`);
+      for (const k of Object.keys(at)) if (!["x", "y"].includes(k)) fail(`at has no field ${k} (floating: x, y).`);
+    }
+    const L = n.leader;
+    if (L !== null && typeof L === "string"){ if (!byId(s.points, L)) fail(`leader ${JSON.stringify(L)} is not a point of this subassembly.`); }
+    else if (L !== null){
+      if (!isXY(L)) fail(`leader must be null, a point of this subassembly or a free tip { x, y }, got ${JSON.stringify(L)}.`);
+      for (const k of Object.keys(L)) if (!["x", "y"].includes(k)) fail(`leader has no field ${k} (free tip: x, y).`);
+    }
+    checkOpt(n, NOTE_OPT, "Note");
   }
-  // leader: true = to the anchor point, false / null = none, "P5" = to that point
-  const leaderOf = (o, point) => o.leader === true ? point : o.leader === false || o.leader == null ? null : o.leader;
+  // leader: true = to the anchor point (anchored notes only), false / null = none, "P5" = to that point, { x, y } = a free tip
+  function leaderOf(o, point){
+    if (o.leader === true){ if (typeof point !== "string") fail("leader: true points at the anchor point; a floating text needs a point id or { x, y }."); return point; }
+    if (o.leader === false || o.leader == null) return null;
+    return isXY(o.leader) ? { ...o.leader } : o.leader;          // extra keys are refused by checkNote
+  }
+  // at of addNote: { point, dx?, dy? } anchored (dx / dy default 0) · { x, y } floating · anything else is checked as given
+  const noteAt = at => !at || typeof at !== "object" || Array.isArray(at) ? at : "point" in at ? { ...at, point: at.point, dx: at.dx ?? 0, dy: at.dy ?? 0 } : { ...at };
   function addNote(spec, o){
     return txn(spec, s => {
       o = o || {};
       if (isProjDoc(s)) fail("Notes belong to one subassembly; only dimensions can span two.");
-      const at = o.at && typeof o.at === "object" ? { point: o.at.point, dx: o.at.dx ?? 0, dy: o.at.dy ?? 0 } : o.at;
-      const n = { id: annNext(s, "note"), text: o.text, at, leader: leaderOf(o, at && at.point) };
+      const at = noteAt(o.at);
+      const n = { id: annNext(s, "note"), text: o.text, at, leader: leaderOf(o, at && at.point), ...optOf(o, NOTE_OPT) };
       checkNote(s, n);
       annList(s, "note").push(n);
       return { result: n.id };
     });
   }
-  const ANN_FIELDS = { dim: ["kind", "a", "b", "offset", "label", "decimals"], slope: ["link", "format"], note: ["text", "at", "leader"] };
+  const ANN_FIELDS = { dim: ["kind", "a", "b", "offset", "label", "decimals", ...DIM_OPT], slope: ["link", "format", ...SLOPE_OPT], note: ["text", "at", "leader", ...NOTE_OPT] };
+  // fields that null removes (back to the Format default); label / leader null keep their meaning (none)
+  const ANN_CLEAR = { dim: ["decimals", ...DIM_OPT], slope: SLOPE_OPT, note: NOTE_OPT };
   const ANN_NAME = { dim: "dimension", slope: "slope label", note: "note" };
   function updateAnnotation(spec, id, patch){
     return txn(spec, s => {
@@ -1215,11 +1258,21 @@ const Logic = (() => {
       for (const k of Object.keys(patch))
         if (!ANN_FIELDS[kind].includes(k)) fail(`${id} is a ${ANN_NAME[kind]}: field ${k} is not one of ${ANN_FIELDS[kind].join(", ")}.`);
       const next = { ...a, ...JSON.parse(JSON.stringify(patch)) };
+      for (const k of ANN_CLEAR[kind]) if (k in patch && patch[k] === null) delete next[k];
       if (kind === "note"){
-        if (patch.at && typeof patch.at === "object") next.at = { ...a.at, ...patch.at };      // dragging the text = { at: { dx, dy } }
+        // at: { x, y } = floating (replaces) · { point, … } = anchored (keeps dx / dy only when it was anchored) ·
+        //     { dx } / { dy } alone merge into an anchored at, { x } / { y } alone into a floating one (dragging the text)
+        const p = patch.at;
+        if (p && typeof p === "object" && !Array.isArray(p)){
+          const wasAnchored = a.at && typeof a.at === "object" && "point" in a.at;
+          if ("point" in p) next.at = noteAt({ ...(wasAnchored ? a.at : {}), ...p });
+          else if ("x" in p && "y" in p) next.at = { ...p };
+          else next.at = { ...a.at, ...p };
+        }
         if ("leader" in patch) next.leader = leaderOf(patch, next.at && next.at.point);
       }
       if (kind === "dim") checkDim(s, next); else if (kind === "slope") checkSlope(s, next); else checkNote(s, next);
+      for (const k of Object.keys(a)) if (!(k in next)) delete a[k];        // a field cleared with null
       Object.assign(a, next);
       return { result: id };
     });
@@ -1334,10 +1387,10 @@ const Logic = (() => {
     M("Objects", "copyObjects", "ids, { dx, dy, convert? }", 2, "Copy, then move the copy. Returns the new points, links, shapes, map.", "Blocked points without convert"),
     M("Display", "setOverride", "id, { link | shape | point: { field: value } }", 2, "Web-only style of one point / link / shape, merged field by field over the style of its code (like an object not using ByLayer). link: color, linetype solid | dashed | center | hidden, weight mm. shape: fill, alpha, hatch (SOLID, ANSI31, ANSI37, AR-CONC, EARTH, GRAVEL, NONE or { pattern, scale, angle, color }). point: marker square | circle | cross | triangle | none, color, size. null removes one field. Never reaches the generated C#.", "Missing id, field of another kind, bad value"),
     M("Display", "clearOverride", "id, kind?", 2, "Back to ByCode: removes the override of the object (or only its kind).", "Missing id, wrong kind"),
-    M("Display", "addDim", "{ kind, a, b, offset?, label?, decimals? }", 1, "Web-only dimension between two points (ids, never coordinates). kind: h | v | aligned. offset = distance of the dimension line from the middle of the two points (Side = Right frame: h up +, v outward +, aligned left of a -> b). label: \"auto\" (default: shows the parameter when one delta / slopeLength / polar definition joins the two points with exactly that name) | a parameter name | null (number only). decimals 0-6 (default 2). Returns the id (D1 …, never reused: display.seq). Never reaches the generated C#.", "Bad kind, missing point, same point twice, bad offset / label / decimals"),
-    M("Display", "addSlopeLabel", "{ link, format? }", 1, "Web-only slope label on a straight link. format: auto (default: 1:x when steeper than 5 %, else %) | ratio (1:2.00) | percent (5.0%). Returns the id (G1 …, never reused).", "Missing / not straight link, bad format"),
-    M("Display", "addNote", "{ text, at: { point, dx?, dy? }, leader? }", 1, "Web-only note: text placed at point + (dx, dy) (drawing units, Side = Right frame; Side Left mirrors the position, never the text). Text may hold {expression} (same as number fields: {Hcrest}, {Wcrest*2}), shown with its current value; an unknown name or bad expression shows {?}. leader: true = a line to the anchor point, a point id = to that point, false / null (default) = none. Returns the id (N1 …, never reused). Never reaches the generated C#.", "Empty text, missing point, bad dx / dy / leader"),
-    M("Display", "updateAnnotation", "id, { … }", 2, "Change fields of a dimension (kind, a, b, offset, label, decimals), a slope label (link, format) or a note (text, at, leader; at is merged, so { at: { dx, dy } } moves the text only). Dragging a dimension line changes offset only.", "Missing id, field of another kind, bad value"),
+    M("Display", "addDim", "{ kind, a, b, offset?, label?, decimals?, prefix?, suffix?, arrow?, size?, textAt? }", 1, "Web-only dimension between two points (ids, never coordinates). kind: h | v | aligned. offset = distance of the dimension line from the middle of the two points (Side = Right frame: h up +, v outward +, aligned left of a -> b). The value is always measured from the two points. label: \"auto\" (default: shows the parameter when one delta / slopeLength / polar definition joins the two points with exactly that name) | a parameter name | null (number only). Optional (missing = the Format default of the style file): decimals 0-6, prefix / suffix (text before / after the value, at most 20 characters), arrow tick | arrow | dot, size (text px 6-48), textAt (text position along the line, 0-1, default 0.5). Returns the id (D1 …, never reused: display.seq). Never reaches the generated C#.", "Bad kind, missing point, same point twice, bad offset / label / decimals / prefix / suffix / arrow / size / textAt"),
+    M("Display", "addSlopeLabel", "{ link, format?, decimals?, size?, at? }", 1, "Web-only slope label on a straight link, computed from the link. format: ratio (default, 1:2.00 = V:H) | ratioHV (0.50:1 = H:V) | percent (5.0%) | degrees (26.6°) | auto (1:x when steeper than 5 %, else %). Optional: decimals 0-6 (default ratio 2, percent 1, degrees 1), size (text px 6-48), at (position along the link 0-1, default 0.5). Returns the id (G1 …, never reused).", "Missing / not straight link, bad format / decimals / size / at"),
+    M("Display", "addNote", "{ text, at: { point, dx?, dy? } | { x, y }, leader?, size?, arrow? }", 1, "Web-only Text / Leader: anchored at point + (dx, dy), or floating at { x, y } (drawing units from the origin; both in the Side = Right frame; Side Left mirrors the position, never the text; a floating text follows nothing). Text may hold {expression} (same as number fields: {Hcrest}, {Wcrest*2}), shown with its current value; an unknown name or bad expression shows {?}; a line break in text = a new line. leader: true = an arrow to the anchor point (anchored only), a point id = to that point (follows it), { x, y } = a free tip that stays, false / null (default) = none. Optional: size (text px 6-48), arrow tick | arrow | dot (missing = Format default). Returns the id (N1 …, never reused). Never reaches the generated C#.", "Empty text, missing point, bad at / dx / dy / leader / size / arrow"),
+    M("Display", "updateAnnotation", "id, { … }", 2, "Change fields of a dimension (kind, a, b, offset, label, decimals, prefix, suffix, arrow, size, textAt), a slope label (link, format, decimals, size, at) or a note (text, at, leader, size, arrow). null for an optional field removes it (back to the Format default). Note at: { x, y } = floating, { point, … } = anchored, { dx } / { dy } / { x } / { y } alone are merged (moves the text only). Dragging a dimension line changes offset only.", "Missing id, field of another kind, bad value"),
     M("Display", "removeAnnotation", "ids", 1, "Delete dimensions / slope labels / notes. Deleting a point / link (removeObjects) also deletes the annotations bound to it (listed in warnings); a note whose leader point goes keeps its text without the leader.", "Missing id"),
     M("Tools", "addCutFill", "{ hinge, cut, fill, params, dir, … }", 1, "Daylight Cut/Fill. cut / fill = number x of 1:x, or text like a slope field: 1:1.5, 0.667, 2%, parameter name, expression.", "As the tool"),
     M("Tools", "addIntersect", "link1, link2, { trim, keep1, keep2, aux }", 3, "Intersect two straight links.", "Parallel, not straight"),

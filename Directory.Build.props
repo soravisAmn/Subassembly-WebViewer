@@ -2,7 +2,7 @@
   <!-- Round 12: one version for every project and host in this repo (shown by /api/info from M3).
        Hosts override Product (SA Drawing Studio / Subassembly Drawer). Nullable / ImplicitUsings stay per project. -->
   <PropertyGroup>
-    <Version>0.17.1</Version>
+    <Version>0.18.0</Version>
     <Company>Soravis</Company>
     <Authors>Soravis</Authors>
     <Product>SA Drawing Studio</Product>

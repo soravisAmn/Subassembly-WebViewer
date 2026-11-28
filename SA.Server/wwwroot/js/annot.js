@@ -8,18 +8,21 @@
 //   projEdit = the same Logic functions on a project doc, one Undo step (History covers WS().display); saved with Save project.
 "use strict";
 
-// tool: null | "note" | "noteL" | "h" | "v" | "aligned" | "slope"
-// stage: a (first / anchor point) | b (second point) | place (dimension line / note text) | text (typing the note) | link (slope)
-// a / b = { item, id }
-const ann = { tool: null, stage: null, a: null, b: null, mouse: null, hover: null };
-// while dragging: { item, id, offset } (dimension line) | { item, id, at: { dx, dy } } (note text) | { proj: true, id, offset }
+// tool: null | "dim" (free, round 18) | "h" | "v" | "aligned" (locked kinds: the round 10 aliases) | "text" | "leader" | "slope"
+//   (the round 10 tool names "note" / "noteL" are mapped to "text" / "leader" by annStart)
+// stage: a (first point / text position / leader tip) | b (second point) | place (dimension line / leader text) | text (typing) | link (slope)
+// a / b = { item, id } (a real point) · ann.free = { item, x, y } (round 18: a free position in that item's evaluated frame)
+// ann.shift = Shift held (Dimension: h / v)
+const ann = { tool: null, stage: null, a: null, b: null, free: null, mouse: null, hover: null, shift: false };
+// while dragging: { item, id, offset } (dimension line) | { item, id, at } (note text) | { proj: true, id, offset }
 let annDrag = null;
 const projMsgs = [];                 // project-level messages for the Messages palette (cross-item annotations removed)
-const ANN_TOOL_NAME = { note: "Note", noteL: "Note with leader", h: tx("annot.dimH"), v: tx("annot.dimV"), aligned: tx("annot.dimA"), slope: "Slope label" };
+const ANN_TOOL_NAME = { dim: "Dimension", text: "Text", leader: "Leader", h: tx("annot.dimH"), v: tx("annot.dimV"), aligned: tx("annot.dimA"), slope: "Slope label" };
 const ANN_KIND_TH = { h: tx("annot.horizontal"), v: tx("annot.vertical"), aligned: tx("annot.aligned") };
-const isNoteTool = t => t === "note" || t === "noteL";
-const isDimTool = t => t === "h" || t === "v" || t === "aligned";
+const isNoteTool = t => t === "text" || t === "leader";
+const isDimTool = t => t === "dim" || t === "h" || t === "v" || t === "aligned";
 const annTextPx = () => Style.textSize(curStyle());
+const annFmt = () => Display.annDefaults(curStyle());       // round 18: Format defaults (style file)
 
 // ---------------- the command ----------------
 function annStart(tool){
@@ -28,14 +31,15 @@ function annStart(tool){
   closeTyping();
   const items = annItems();
   if (!items.length) return flashBanner(tx("annot.noDrawn"));
-  Object.assign(ann, { tool, stage: tool === "slope" ? "link" : "a", a: null, b: null, mouse: null, hover: null });
+  tool = tool === "note" ? "text" : tool === "noteL" ? "leader" : tool;       // round 10 names (scripts / AI)
+  Object.assign(ann, { tool, stage: tool === "slope" ? "link" : "a", a: null, b: null, free: null, mouse: null, hover: null, shift: false });
   if (!showNow().annot) flashBanner(state.bar.c3d ? tx("annot.c3dHidden") : tx("annot.offHidden"));
   annBanner(); render();
   if (typeof updateRibbon === "function") updateRibbon();
 }
 function annEnd(msg){
   if (!ann.tool) return;
-  Object.assign(ann, { tool: null, stage: null, a: null, b: null, mouse: null, hover: null });
+  Object.assign(ann, { tool: null, stage: null, a: null, b: null, free: null, mouse: null, hover: null, shift: false });
   closeTyping(); tip.style.display = "none"; showBanner("");
   if (msg) flashBanner(msg);
   render();
@@ -44,16 +48,29 @@ function annEnd(msg){
 function annBanner(){
   const N = ANN_TOOL_NAME[ann.tool];
   const st = ann.stage;
-  if (isNoteTool(ann.tool)){
-    showBanner(st === "a" ? tx("annot.p.notePoint", { N })
-             : st === "place" ? tx("annot.p.notePlace", { N, id: ann.a.id })
-             : tx("annot.p.noteType", { N, id: ann.a.id }));
+  if (ann.tool === "text"){
+    showBanner(st === "a" ? tx("annot.p.text", { N }) : tx("annot.p.textType", { N }));
     return;
   }
-  showBanner(st === "a" ? tx("annot.p.dim1", { N })
+  if (ann.tool === "leader"){
+    showBanner(st === "a" ? tx("annot.p.leaderTip", { N }) : st === "place" ? tx("annot.p.leaderText", { N }) : tx("annot.p.textType", { N }));
+    return;
+  }
+  if (ann.tool === "dim" && st === "place"){
+    showBanner(tx("annot.p.dimFree", { N, id: ann.a.id, v3: ann.b.id, kind: ANN_KIND_TH[annKindNow()] }));
+    return;
+  }
+  showBanner(st === "a" ? (ann.tool === "dim" ? tx("annot.p.dimStart", { N }) : tx("annot.p.dim1", { N }))
            : st === "b" ? tx("annot.p.dim2", { N, id: ann.a.id })
            : st === "place" ? tx("annot.p.dimPlace", { N, id: ann.a.id, v3: ann.b.id })
            : tx("annot.p.slope", { N }));
+}
+// the kind of the dimension being placed: a locked tool's own, else the Shift rule (Display.dimKindFor) from the mouse
+function annKindNow(){
+  if (ann.tool !== "dim") return ann.tool;
+  const P = ann.a && ann.b ? annPickPts() : null;
+  if (!P || !ann.mouse) return "aligned";
+  return Display.dimKindFor(P.A, P.B, { x: wx(ann.mouse.px), y: wy(ann.mouse.py) }, ann.shift);
 }
 // a drawn item whose .cs cannot be written (hand-written file without an SA-DRAWING block): no display data, it could never be saved
 const annCantSave = it => it && it.spec && !canSaveDrawing(it) ? tx("annot.noBlock", { v1: itemLabel(it) }) : null;
@@ -107,57 +124,118 @@ function segDistPx(px, py, ax, ay, bx, by){
   const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
-function annMove(px, py){
+function annMove(px, py, shift){
   if (ann.stage === "text") return;
   ann.mouse = { px, py };
+  if (shift !== undefined) ann.shift = !!shift;
   ann.hover = ann.stage === "link" ? annPickLink(px, py) : ann.stage === "place" ? null : annPickPoint(px, py);
+  if (ann.tool === "dim" && ann.stage === "place") annBanner();
   render();
 }
-function annClick(px, py){
-  if (ann.stage === "text") return;                         // the note box is open: Enter / Esc
+// round 18: the item a free position (floating text / free leader tip) belongs to: the edited one in Edit, else the drawn item
+// with a point nearest to the mouse (its evaluated frame stores the position)
+function annItemNear(px, py){
+  const items = annItems();
+  if (state.editing) return items.find(it => it.id === state.editing) || null;
+  let best = null, bestD = Infinity;
+  for (const it of items){
+    const r = drawRes[it.id];
+    for (const p of it.spec.points){
+      const q = r.pts[p.id];
+      if (!q || q.err) continue;
+      const d = Math.hypot(sx(r.ox + q.x) - px, sy(r.oy + q.y) - py);
+      if (d < bestD){ bestD = d; best = it; }
+    }
+  }
+  return best;
+}
+// a free position at the mouse: { item, x, y } in that item's evaluated frame, or null (no drawn item)
+function annFreeAt(px, py, itemId){
+  const it = itemId ? itemById(itemId) : annItemNear(px, py);
+  if (!it || !drawRes[it.id]) return null;
+  const L = annLocal(it, px, py);
+  return { item: it.id, x: L.x, y: L.y };
+}
+function annClick(px, py, shift){
+  if (ann.stage === "text") return;                         // the text box is open: Enter / Esc
+  if (shift !== undefined) ann.shift = !!shift;
   if (ann.stage === "link"){
     const h = annPickLink(px, py);
     if (!h) return flashBanner(tx("annot.needLink"));
     const it = itemById(h.item);
     if (annCantSave(it)) return flashBanner(annCantSave(it));
-    const r = specEdit(sp => Logic.addSlopeLabel(sp, { link: h.id }), it, `Slope label ${h.id}`);
+    const r = specEdit(sp => Logic.addSlopeLabel(sp, { link: h.id, format: annFmt().slopeFormat }), it, `Slope label ${h.id}`);
     return annDone(it, r);
+  }
+  // round 18: Text = one click (a point = anchored, elsewhere = floating) then type
+  if (ann.tool === "text" && ann.stage === "a"){
+    const h = annPickPoint(px, py), f = h ? null : annFreeAt(px, py);
+    const it = itemById(h ? h.item : f && f.item);
+    if (!it) return flashBanner(tx("annot.noDrawn"));
+    if (annCantSave(it)) return flashBanner(annCantSave(it));
+    const r = drawRes[it.id];
+    let at;
+    if (h){
+      // anchored: 8 px right / up from the point (Side = Right frame), so the text does not sit on it
+      at = { point: h.id, dx: +Math.abs(wx(8) - wx(0)).toFixed(3), dy: +Math.abs(wy(0) - wy(8)).toFixed(3) };
+    } else at = Display.toStored(f, r.flip);
+    return annTextBox(it, { at, leader: null }, px, py);
+  }
+  // Leader: the tip (a point = attached: the text is anchored to it and the leader follows it; elsewhere = a free tip)
+  if (ann.tool === "leader" && ann.stage === "a"){
+    const h = annPickPoint(px, py), f = h ? null : annFreeAt(px, py);
+    const it = itemById(h ? h.item : f && f.item);
+    if (!it) return flashBanner(tx("annot.noDrawn"));
+    if (annCantSave(it)) return flashBanner(annCantSave(it));
+    if (h) ann.a = h; else ann.free = f;
+    ann.stage = "place"; ann.mouse = { px, py }; annBanner(); render(); return;
+  }
+  if (ann.tool === "leader" && ann.stage === "place"){
+    const itemId = ann.a ? ann.a.item : ann.free.item, it = itemById(itemId), r = it && drawRes[it.id];
+    if (!r) return annEnd();
+    const T = annLocal(it, px, py);
+    if (ann.a){
+      const A = Display.pt(r, ann.a.id);
+      if (!A) return annEnd(tx("annot.pointOff"));
+      const o = Display.noteOffsetAt(A, r.flip, T);
+      return annTextBox(it, { at: { point: ann.a.id, dx: +o.dx.toFixed(3), dy: +o.dy.toFixed(3) }, leader: ann.a.id }, px, py);
+    }
+    return annTextBox(it, { at: Display.toStored(T, r.flip), leader: Display.toStored(ann.free, r.flip) }, px, py);
   }
   if (ann.stage === "a" || ann.stage === "b"){
     const h = annPickPoint(px, py);
     if (!h){ flashBanner(tx("annot.needPoint")); return; }
     if (ann.stage === "a" && annCantSave(itemById(h.item))){ flashBanner(annCantSave(itemById(h.item))); return; }
-    if (ann.stage === "a"){ ann.a = h; ann.stage = isNoteTool(ann.tool) ? "place" : "b"; ann.mouse = { px, py }; annBanner(); render(); return; }
+    if (ann.stage === "a"){ ann.a = h; ann.stage = "b"; ann.mouse = { px, py }; annBanner(); render(); return; }
     if (h.item === ann.a.item && h.id === ann.a.id){ flashBanner(tx("annot.otherPoint")); return; }
     // same item: its .cs (an item that cannot be saved is refused) · another item: the project file
     if (h.item === ann.a.item && annCantSave(itemById(h.item))){ flashBanner(annCantSave(itemById(h.item))); return; }
     ann.b = h; ann.stage = "place"; ann.mouse = { px, py }; annBanner(); render(); return;
   }
-  if (ann.stage === "place"){
-    if (isNoteTool(ann.tool)) return annNoteBox(px, py);
-    annCommit(annOffsetAt(px, py));
-  }
+  if (ann.stage === "place") annCommit(annOffsetAt(px, py), annKindNow());
 }
 // dimension being placed: world points of the two picks (the same formula serves one item and two items)
 function annPickPts(){
   const A = annWorld(ann.a), B = annWorld(ann.b);
   return A && B ? { A, B, F: A.flip === -1 ? -1 : 1 } : null;
 }
-// offset from the mouse position (dimension line through the mouse)
-function annOffsetAt(px, py){
+// offset from the mouse position (dimension line through the mouse) for the kind shown now
+function annOffsetAt(px, py, kind){
   const P = annPickPts();
-  return P ? Display.offsetAt(ann.tool, P.A, P.B, P.F, { x: wx(px), y: wy(py) }) : 0;
+  return P ? Display.offsetAt(kind || annKindNow(), P.A, P.B, P.F, { x: wx(px), y: wy(py) }) : 0;
 }
-function annCommit(offset){
-  const off = +(+offset).toFixed(3);
+// decimals are not stored (round 18): the dimension shows the Format default until Properties sets its own
+function annCommit(offset, kind){
+  const off = +(+offset).toFixed(3), K = kind || annKindNow();
+  const name = ann.tool === "dim" ? `${ANN_TOOL_NAME.dim} ${ANN_KIND_TH[K]}` : ANN_TOOL_NAME[ann.tool];
   if (ann.a.item === ann.b.item){
     const it = itemById(ann.a.item);
-    const o = { kind: ann.tool, a: ann.a.id, b: ann.b.id, offset: off };
-    return annDone(it, specEdit(sp => Logic.addDim(sp, o), it, `${ANN_TOOL_NAME[ann.tool]} ${o.a}–${o.b}`));
+    const o = { kind: K, a: ann.a.id, b: ann.b.id, offset: off };
+    return annDone(it, specEdit(sp => Logic.addDim(sp, o), it, `${name} ${o.a}–${o.b}`));
   }
   // two items: a project-level dimension (project file), refs { item, point }
-  const o = { kind: ann.tool, a: { item: ann.a.item, point: ann.a.id }, b: { item: ann.b.item, point: ann.b.id }, offset: off };
-  const r = projEdit(doc => Logic.addDim(doc, o), tx("annot.crossUndo", { v1: ANN_TOOL_NAME[ann.tool], id: ann.a.id, v3: ann.b.id }));
+  const o = { kind: K, a: { item: ann.a.item, point: ann.a.id }, b: { item: ann.b.item, point: ann.b.id }, offset: off };
+  const r = projEdit(doc => Logic.addDim(doc, o), tx("annot.crossUndo", { v1: name, id: ann.a.id, v3: ann.b.id }));
   if (!r || r.ok === false) return;
   annEnd();
   setSel({ type: "pann", id: r.result });
@@ -168,24 +246,21 @@ function annDone(it, r){
   annEnd();
   setSel({ type: "dann", item: it.id, id: r.result });
 }
-// Note: an inline box at the clicked place; Enter = addNote (dx / dy from the anchor, Side = Right frame), Esc = cancel the note
-function annNoteBox(px, py){
-  const it = itemById(ann.a.item), r = drawRes[it.id], A = Display.pt(r, ann.a.id);
-  if (!A) return annEnd(tx("annot.pointOff"));
-  const off = Display.noteOffsetAt(A, r.flip, annLocal(it, px, py));
-  const at = { point: ann.a.id, dx: +off.dx.toFixed(3), dy: +off.dy.toFixed(3) }, leader = ann.tool === "noteL";
-  ann.stage = "text"; ann.mouse = { px, py }; annBanner(); render();
+// Text / Leader: a multi-line box at the clicked place (round 18: Enter = OK, Shift+Enter = new line, Esc = cancel)
+//   o = { at, leader } as addNote takes them
+function annTextBox(it, o, px, py){
+  ann.stage = "text"; ann.mouse = { px, py }; ann.pending = { item: it.id, ...o }; annBanner(); render();
   const box = $("dyn");
   draw.typing = true;
-  box.innerHTML = tx("annot.noteBox", { v1: esc(ANN_TOOL_NAME[ann.tool]), v2: esc(at.point) });
-  const inp = box.querySelector("input");
+  box.innerHTML = tx("annot.textBox", { v1: esc(ANN_TOOL_NAME[ann.tool]) });
+  const inp = box.querySelector("textarea");
   inp.addEventListener("keydown", e => {
-    if (e.key === "Enter"){
+    if (e.key === "Enter" && !e.shiftKey){
       e.preventDefault();
-      const text = inp.value.trim();
-      if (!text) return;
+      const text = inp.value.replace(/\s+$/, "").replace(/^\s*\n/, "");
+      if (!text.trim()) return;
       closeTyping();
-      const res = specEdit(sp => Logic.addNote(sp, { text, at, leader }), it, `${ANN_TOOL_NAME[ann.tool]} ${at.point}`);
+      const res = specEdit(sp => Logic.addNote(sp, { text, ...o }), it, `${ANN_TOOL_NAME[ann.tool]} ${typeof o.at.point === "string" ? o.at.point : ""}`.trim());
       if (res && res.ok === false) return annEnd();
       annDone(it, res);
     } else if (e.key === "Escape"){ e.preventDefault(); annEnd(); }
@@ -193,16 +268,18 @@ function annNoteBox(px, py){
   });
   const mr = main.getBoundingClientRect();
   box.style.left = Math.max(4, Math.min(mr.width - 330, px + 8)) + "px";
-  box.style.top = Math.max(4, Math.min(mr.height - 90, py + 12)) + "px";
+  box.style.top = Math.max(4, Math.min(mr.height - 130, py + 12)) + "px";
   box.hidden = false; tip.style.display = "none";
   inp.focus();
 }
-// Tab / a digit while placing a dimension: type the distance of the dimension line (drawing units, sign = side)
+// Tab / a digit while placing a dimension: type the distance of the dimension line (drawing units, sign = side);
+// the kind shown when the box opened is kept (Shift does not change it while typing)
 function annTyping(first){
   if (ann.stage !== "place" || !isDimTool(ann.tool)) return;
-  const box = $("dyn"), m = ann.mouse ? annOffsetAt(ann.mouse.px, ann.mouse.py) : 0;
+  const K = annKindNow();
+  const box = $("dyn"), m = ann.mouse ? annOffsetAt(ann.mouse.px, ann.mouse.py, K) : 0;
   draw.typing = true;
-  box.innerHTML = tx("annot.offBox", { v1: esc(ANN_TOOL_NAME[ann.tool]), v2: f3(m) });
+  box.innerHTML = tx("annot.offBox", { v1: esc(ann.tool === "dim" ? `${ANN_TOOL_NAME.dim} ${ANN_KIND_TH[K]}` : ANN_TOOL_NAME[ann.tool]), v2: f3(m) });
   const inp = box.querySelector("input");
   inp.addEventListener("input", () => { const ok = !inp.value.trim() || isFinite(Expr.value(inp.value.trim(), {})); inp.classList.toggle("bad", !ok); });
   inp.addEventListener("keydown", e => {
@@ -210,7 +287,7 @@ function annTyping(first){
       e.preventDefault();
       const t = inp.value.trim(), v = t ? Expr.value(t, {}) : m;
       if (!isFinite(v)) return;
-      closeTyping(); annCommit(v);
+      closeTyping(); annCommit(v, K);
     } else if (e.key === "Escape"){ e.preventDefault(); closeTyping(); }
     e.stopPropagation();
   });
@@ -225,11 +302,21 @@ function annTyping(first){
 function annKey(e){
   if (!ann.tool) return false;
   if (e.key === "Escape"){ annEnd(); return true; }
+  if (e.key === "Shift" && ann.tool === "dim"){ annShift(true); return false; }
   if (!isDimTool(ann.tool) || ann.stage !== "place") return false;
   if (e.key === "Tab"){ e.preventDefault(); annTyping(); return true; }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9.\-]$/.test(e.key)){ e.preventDefault(); annTyping(e.key); return true; }
   return false;
 }
+// Shift pressed / released while the Dimension tool runs: the preview switches between aligned and h / v at once
+function annShift(on){
+  if (ann.tool !== "dim" || ann.shift === on || draw.typing) return;
+  ann.shift = on;
+  if (ann.stage === "place") annBanner();
+  render();
+}
+document.addEventListener("keyup", e => { if (e.key === "Shift") annShift(false); });
+window.addEventListener("blur", () => annShift(false));
 
 // ---------------- project-level annotations ----------------
 // one Undo step on the project's display (WS().display) through the Logic API on a project doc (Display.projDoc)
@@ -263,20 +350,28 @@ function projCascade(){
 }
 
 // ---------------- drawing ----------------
+// end markers (round 18: Format › Arrow = tick | arrow | dot): screen-constant, oriented along the line
 function annDefs(){
   if (svg.querySelector("#ann-arr")) return;
   const defs = el("defs", {}, svg);
-  const mk = el("marker", { id: "ann-arr", viewBox: "0 0 10 10", refX: 10, refY: 5, markerWidth: 9, markerHeight: 9,
-                            markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" }, defs);
-  el("path", { d: "M0 1.5L10 5L0 8.5Z", class: "ann-arrow" }, mk);
+  const mk = (id, refX) => el("marker", { id, viewBox: "0 0 10 10", refX, refY: 5, markerWidth: 9, markerHeight: 9,
+                                          markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0 1.5L10 5L0 8.5Z", class: "ann-arrow" }, mk("ann-arr", 10));
+  el("path", { d: "M2 9L8 1", class: "ann-tick" }, mk("ann-tick", 5));
+  el("circle", { cx: 5, cy: 5, r: 2.6, class: "ann-arrow" }, mk("ann-dot", 5));
 }
+const ANN_MARK = { arrow: "url(#ann-arr)", tick: "url(#ann-tick)", dot: "url(#ann-dot)" };
+const annMark = arrow => ANN_MARK[arrow] || ANN_MARK.arrow;
 // one dimension: A / B / p1 / p2 in screen px, text, classes, data attributes of the hit targets
-function drawDim(g, s, txt, fs, cls, attrs){
+//   o = { arrow, at (text position along the line 0-1) }
+function drawDim(g, s, txt, fs, cls, attrs, o){
   annDefs();
+  o = o || {};
   for (const [P, S] of [[s.A, s.p1], [s.B, s.p2]]) extLine(P, S, g, cls);
-  el("path", { d: `M${s.p1.x} ${s.p1.y}L${s.p2.x} ${s.p2.y}`, class: cls + " ann-line", "marker-start": "url(#ann-arr)", "marker-end": "url(#ann-arr)" }, g);
+  const m = annMark(o.arrow);
+  el("path", { d: `M${s.p1.x} ${s.p1.y}L${s.p2.x} ${s.p2.y}`, class: cls + " ann-line", "marker-start": m, "marker-end": m }, g);
   if (attrs) el("path", { d: `M${s.p1.x} ${s.p1.y}L${s.p2.x} ${s.p2.y}`, class: "ann-hit", ...attrs }, g);
-  annText(txt, s.p1, s.p2, fs, g, cls, attrs || {});
+  annText(txt, s.p1, s.p2, fs, g, cls, attrs || {}, o.at);
 }
 // screen points of a dimension from points in a frame placed at (ox, oy)
 function dimScreen(d, A, B, F, off, ox, oy){
@@ -292,44 +387,52 @@ function annRes(it, r, kind, a){
   return null;
 }
 // the annotations of one drawn item (annotations layer, called from renderSpec through layers.ann)
+//   round 18: Format defaults (decimals, prefix / suffix, arrow, slope format) and per-object size / arrow / text position
 function renderAnnots(it, r, grp){
   const spec = it.spec;
   if (!spec.display || !showNow().annot) return;
-  const X = p => sx(r.ox + p.x), Y = p => sy(r.oy + p.y), fs = annTextPx();
+  const X = p => sx(r.ox + p.x), Y = p => sy(r.oy + p.y), fs = annTextPx(), F = annFmt();
   const g = el("g", { class: "annots" }, grp);
-  const drag = (id, k) => annDrag && !annDrag.proj && annDrag.item === it.id && annDrag.id === id ? annDrag[k] : undefined;
-  for (const d of Display.list(spec, "dim")){
-    const v = annRes(it, r, "dim", d);
+  const live = x => annLive(x, it.id);
+  for (const d0 of Display.list(spec, "dim")){
+    const d = live(d0), v = annRes(it, r, "dim", d);
     if (!v) continue;
     const cls = "ann" + (selHas("dann", it.id, d.id) ? " sel" : "") + (v.ghost ? " ghost" : "");
-    const s = dimScreen(d, v.res.pts[d.a], v.res.pts[d.b], r.flip, drag(d.id, "offset") ?? d.offset, r.ox, r.oy);
-    drawDim(g, s, Display.dimText(spec, v.res, d), fs, cls, { "data-kind": "dann", "data-id": it.id, "data-sid": d.id });
+    const s = dimScreen(d, v.res.pts[d.a], v.res.pts[d.b], r.flip, d.offset, r.ox, r.oy);
+    drawDim(g, s, Display.dimText(spec, v.res, d, F), Display.sizeOf(d, fs), cls, { "data-kind": "dann", "data-id": it.id, "data-sid": d.id },
+            { arrow: Display.arrowOf(d, F), at: Display.fracOf(d.textAt) });
   }
-  for (const s of Display.list(spec, "slope")){
-    const v = annRes(it, r, "slope", s);
+  for (const s0 of Display.list(spec, "slope")){
+    const s = live(s0), v = annRes(it, r, "slope", s);
     if (!v) continue;
     const q = v.res.links[s.link], a = q.path[0], b = q.path[q.path.length - 1];
     const cls = "ann ann-slope" + (selHas("dann", it.id, s.id) ? " sel" : "") + (v.ghost ? " ghost" : "");
-    annText(Display.slopeText(q, s.format), { x: X(a), y: Y(a) }, { x: X(b), y: Y(b) }, fs, g, cls,
-            { "data-kind": "dann", "data-id": it.id, "data-sid": s.id });
+    annText(Display.slopeText(q, Display.slopeFormatOf(s, F), s.decimals), { x: X(a), y: Y(a) }, { x: X(b), y: Y(b) }, Display.sizeOf(s, fs), g, cls,
+            { "data-kind": "dann", "data-id": it.id, "data-sid": s.id }, Display.fracOf(s.at));
   }
-  for (const n of Display.list(spec, "note")){
-    const v = annRes(it, r, "note", n);
+  for (const n0 of Display.list(spec, "note")){
+    const n = live(n0), v = annRes(it, r, "note", n);
     if (!v) continue;
-    const A = v.res.pts[n.at.point], at = drag(n.id, "at") || n.at;
-    const { T, anchor } = Display.noteGeom({ at }, A, r.flip);
+    const pl = Display.notePlace(v.res, n, r.flip);
+    if (!pl) continue;
     const cls = "ann" + (selHas("dann", it.id, n.id) ? " sel" : "") + (v.ghost ? " ghost" : "");
-    const L = n.leader ? Display.pt(v.res, n.leader) : null;      // a leader point that does not occur now: no leader
-    noteDraw(g, Display.noteText(spec, v.res, n), { x: X(T), y: Y(T) }, anchor, L && { x: X(L), y: Y(L) }, fs, cls,
-             { "data-kind": "dann", "data-id": it.id, "data-sid": n.id });
+    noteDraw(g, Display.noteText(spec, v.res, n), { x: X(pl.T), y: Y(pl.T) }, pl.anchor, pl.tip && { x: X(pl.tip), y: Y(pl.tip) }, Display.sizeOf(n, fs), cls,
+             { "data-kind": "dann", "data-id": it.id, "data-sid": n.id }, Display.arrowOf(n, F));
   }
 }
-// note: text lines from T (upright, never mirrored; anchor start / end = grows away from the point) + leader with an arrow at L
-function noteDraw(g, txt, T, anchor, L, fs, cls, attrs){
+// the annotation as drawn now: while a drag / grip drag runs on it, its fields with the dragged values (annDrag: offset | at |
+// patch) · owner = item id, or null for a project dimension
+function annLive(a, owner){
+  const d = annDrag;
+  if (!d || d.id !== a.id || (owner == null ? !d.proj : d.proj || d.item !== owner)) return a;
+  return { ...a, ...(d.patch || {}), ...(d.offset != null ? { offset: d.offset } : {}), ...(d.at ? { at: d.at } : {}) };
+}
+// note: text lines from T (upright, never mirrored; anchor start / end = grows away from the point) + leader with a marker at L
+function noteDraw(g, txt, T, anchor, L, fs, cls, attrs, arrow){
   if (L){
     annDefs();
     const sx0 = T.x + (anchor === "end" ? 3 : -3);
-    if (Math.hypot(L.x - sx0, L.y - T.y) > 6) el("path", { d: `M${sx0} ${T.y}L${L.x} ${L.y}`, class: cls + " ann-line", "marker-end": "url(#ann-arr)" }, g);
+    if (Math.hypot(L.x - sx0, L.y - T.y) > 6) el("path", { d: `M${sx0} ${T.y}L${L.x} ${L.y}`, class: cls + " ann-line", "marker-end": annMark(arrow) }, g);
   }
   const t = el("text", { x: T.x, y: T.y, class: cls + " ann-txt ann-note", "text-anchor": anchor, "font-size": fs, ...attrs }, g);
   String(txt).split("\n").forEach((line, i) => {
@@ -343,13 +446,13 @@ function noteDraw(g, txt, T, anchor, L, fs, cls, attrs){
 function renderProjAnnots(L){
   const d = WS().display;
   if (!d || !showNow().annot) return;
-  const fs = annTextPx(), g = el("g", { class: "item proj-ann" + (state.editing ? " locked" : "") }, L);
-  for (const dim of Display.list({ display: d }, "dim")){
-    const P = Display.projPoints(dim, projLook);
+  const fs = annTextPx(), F = annFmt(), g = el("g", { class: "item proj-ann" + (state.editing ? " locked" : "") }, L);
+  for (const dim0 of Display.list({ display: d }, "dim")){
+    const dim = annLive(dim0, null), P = Display.projPoints(dim, projLook);
     if (!P) continue;
-    const off = annDrag && annDrag.proj && annDrag.id === dim.id ? annDrag.offset : dim.offset;
-    const s = dimScreen(dim, P.A, P.B, P.F, off, 0, 0);
-    drawDim(g, s, Display.projDimText(dim, P.A, P.B), fs, "ann" + (selHas("pann", dim.id) ? " sel" : ""), { "data-kind": "pann", "data-sid": dim.id });
+    const s = dimScreen(dim, P.A, P.B, P.F, dim.offset, 0, 0);
+    drawDim(g, s, Display.projDimText(dim, P.A, P.B, F), Display.sizeOf(dim, fs), "ann" + (selHas("pann", dim.id) ? " sel" : ""), { "data-kind": "pann", "data-sid": dim.id },
+            { arrow: Display.arrowOf(dim, F), at: Display.fracOf(dim.textAt) });
   }
 }
 // extension line: a small gap at the point, a little past the dimension line
@@ -359,15 +462,16 @@ function extLine(P, S, g, cls){
   const ux = dx / L, uy = dy / L;
   el("path", { d: `M${P.x + ux * 3} ${P.y + uy * 3}L${S.x + ux * 4} ${S.y + uy * 4}`, class: cls + " ann-ext" }, g);
 }
-// text centred on the segment s1-s2 (screen), above it, kept upright
-function annText(txt, s1, s2, fs, g, cls, attrs){
+// text on the segment s1-s2 (screen) at fraction t (default the middle), above it, kept upright
+function annText(txt, s1, s2, fs, g, cls, attrs, t){
   if (!txt) return;
+  const f = t == null ? 0.5 : t;
   const ang = Display.upright(Math.atan2(s2.y - s1.y, s2.x - s1.x) * 180 / Math.PI), rad = ang * Math.PI / 180;
-  const mx = (s1.x + s2.x) / 2 + Math.sin(rad) * 4, my = (s1.y + s2.y) / 2 - Math.cos(rad) * 4;    // 4 px to the upper side of the line
-  const t = el("text", { x: mx, y: my, class: cls + " ann-txt", "text-anchor": "middle", "font-size": fs, transform: `rotate(${ang.toFixed(2)} ${mx} ${my})`, ...attrs }, g);
-  t.textContent = txt;
+  const mx = s1.x + (s2.x - s1.x) * f + Math.sin(rad) * 4, my = s1.y + (s2.y - s1.y) * f - Math.cos(rad) * 4;    // 4 px to the upper side of the line
+  const e = el("text", { x: mx, y: my, class: cls + " ann-txt", "text-anchor": "middle", "font-size": fs, transform: `rotate(${ang.toFixed(2)} ${mx} ${my})`, ...attrs }, g);
+  e.textContent = txt;
 }
-// the running command: picked points, hover, preview of the dimension line / note text
+// the running command: picked points, hover, preview of the dimension line / text / leader
 function renderAnnOverlay(){
   if (!ann.tool) return;
   const mark = (h, cls) => {
@@ -380,21 +484,32 @@ function renderAnnOverlay(){
     return;
   }
   mark(ann.a, "hot"); mark(ann.b, "hot"); mark(ann.hover, "");
-  if (!ann.mouse || (ann.stage !== "place" && ann.stage !== "text")) return;
-  const g = el("g", { class: "annots preview" }, svg);
+  if (!ann.mouse) return;
+  const fs = annTextPx(), F = annFmt();
   if (isNoteTool(ann.tool)){
-    const A = annWorld(ann.a);
-    if (!A) return;
-    const T = { x: ann.mouse.px, y: ann.mouse.py }, anchor = Display.noteGeom({ at: Display.noteOffsetAt(A, A.flip, { x: wx(T.x), y: wy(T.y) }) }, A, A.flip).anchor;
-    noteDraw(g, ann.stage === "text" ? "" : tx("annot.textDots"), T, anchor, ann.tool === "noteL" ? { x: sx(A.x), y: sy(A.y) } : null, annTextPx(), "ann", {});
+    const g = el("g", { class: "annots preview" }, svg);
+    if (ann.stage === "a"){
+      if (ann.tool === "text" && !ann.hover) noteDraw(g, tx("annot.textDots"), { x: ann.mouse.px + 4, y: ann.mouse.py }, "start", null, fs, "ann", {});
+      return;
+    }
+    // the leader tip picked (a point or a free tip) and the text following the mouse (or the text box open at its place)
+    const tipW = ann.a ? annWorld(ann.a) : ann.free ? (() => { const r = drawRes[ann.free.item]; return r && { x: r.ox + ann.free.x, y: r.oy + ann.free.y }; })() : null;
+    const tipS = tipW && { x: sx(tipW.x), y: sy(tipW.y) };
+    const T = { x: ann.mouse.px, y: ann.mouse.py };
+    const anchor = tipS && tipS.x > T.x ? "end" : "start";
+    if (tipS && !ann.a) el("circle", { cx: tipS.x, cy: tipS.y, r: 4, class: "snap hot" }, svg);
+    noteDraw(g, ann.stage === "text" ? "" : tx("annot.textDots"), T, anchor, tipS, fs, "ann", {}, F.arrow);
     return;
   }
+  if (ann.stage !== "place") return;
+  const g = el("g", { class: "annots preview" }, svg);
   const P = annPickPts();
   if (!P) return;
-  const d = { kind: ann.tool, a: ann.a.id, b: ann.b.id, offset: annOffsetAt(ann.mouse.px, ann.mouse.py), label: "auto", decimals: 2 };
+  const K = annKindNow();
+  const d = { kind: K, a: ann.a.id, b: ann.b.id, offset: annOffsetAt(ann.mouse.px, ann.mouse.py, K), label: "auto" };
   const it = itemById(ann.a.item);
-  const txt = ann.a.item === ann.b.item ? Display.dimText(it.spec, drawRes[it.id], d) : Display.projDimText(d, P.A, P.B);
-  drawDim(g, dimScreen(d, P.A, P.B, P.F, d.offset, 0, 0), txt, annTextPx(), "ann", null);
+  const txt = ann.a.item === ann.b.item ? Display.dimText(it.spec, drawRes[it.id], d, F) : Display.projDimText(d, P.A, P.B, F);
+  drawDim(g, dimScreen(d, P.A, P.B, P.F, d.offset, 0, 0), txt, fs, "ann", null, { arrow: F.arrow });
 }
 
 // ---------------- select / drag / delete ----------------
@@ -413,9 +528,9 @@ function annPointerDown(t, px, py){
   drag = { type: "ann", item: id, id: sid, kind: f.kind, px, py, moved: false };
   if (f.kind === "note"){
     // grab offset: where in the text the mouse took it (the text follows the mouse without a jump)
-    const r = drawRes[id], A = r && (Display.pt(r, f.ann.at.point) || (r.ghost && Display.pt(r.ghost, f.ann.at.point)));
-    if (!A) return false;
-    const T = Display.noteGeom(f.ann, A, r.flip).T, M = annLocal(it, px, py);
+    const r = drawRes[id], pl = r && (Display.notePlace(r, f.ann, r.flip) || (r.ghost && Display.notePlace(r.ghost, f.ann, r.flip)));
+    if (!pl) return false;
+    const T = pl.T, M = annLocal(it, px, py);
     drag.grab = { x: M.x - T.x, y: M.y - T.y };
   }
   return true;
@@ -431,7 +546,12 @@ function annDragMove(px, py){
   const it = itemById(drag.item), r = drawRes[it.id], a = Display.find(it.spec, drag.id).ann;
   const pt = id => Display.pt(r, id) || (r.ghost && Display.pt(r.ghost, id));
   if (drag.kind === "note"){
-    const A = pt(a.at.point), M = annLocal(it, px, py);
+    const M = annLocal(it, px, py);
+    if (Display.isFloating(a)){          // round 18: a floating text moves its { x, y }
+      annDrag = { item: it.id, id: a.id, at: Display.toStored({ x: M.x - drag.grab.x, y: M.y - drag.grab.y }, r.flip) };
+      return render();
+    }
+    const A = pt(a.at.point);
     if (!A) return;
     const o = Display.noteOffsetAt(A, r.flip, { x: M.x - drag.grab.x, y: M.y - drag.grab.y });
     annDrag = { item: it.id, id: a.id, at: { ...a.at, dx: +o.dx.toFixed(3), dy: +o.dy.toFixed(3) } };
@@ -451,7 +571,7 @@ function annDragEnd(d){
   }
   const it = itemById(d.item);
   if (cur && it){
-    const patch = cur.at ? { at: { dx: cur.at.dx, dy: cur.at.dy } } : { offset: +cur.offset.toFixed(3) };
+    const patch = cur.at ? { at: "point" in cur.at ? { dx: cur.at.dx, dy: cur.at.dy } : { x: cur.at.x, y: cur.at.y } } : { offset: +cur.offset.toFixed(3) };
     specEdit(sp => Logic.updateAnnotation(sp, d.id, patch), it, cur.at ? tx("annot.moveNote", { id: d.id }) : tx("annot.moveDim", { id: d.id }));
   }
   setSel({ type: "dann", item: d.item, id: d.id });
@@ -491,8 +611,38 @@ function annNumber(val, step, on, min, max){
 // kind / decimals / offset rows of a dimension (item or project)
 function annDimRows(g, a, edit){
   annField(g, tx("annot.direction"), "", annSelect(Display.KINDS.map(k => [k, ANN_KIND_TH[k]]), a.kind, v => edit({ kind: v }, tx("annot.directionUndo", { id: a.id, v2: ANN_KIND_TH[v] }))));
-  annField(g, tx("annot.decimals"), "0–6", annNumber(Display.decOf(a), 1, v => { if (Number.isInteger(v) && v >= 0 && v <= 6) edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id })); else renderProps(true); }, 0, 6));
+  const F = annFmt();
+  // round 18: empty = the Format default (the field is removed); a value = this dimension's own
+  annField(g, tx("annot.decimals"), tx("annot.optHint", { v: F.decimals }), annOptNum(a.decimals, 1, F.decimals, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
   annField(g, tx("annot.offset"), tx("annot.offsetHint"), annNumber(a.offset, 0.1, v => edit({ offset: v }, tx("annot.offsetUndo", { id: a.id }))));
+  annField(g, tx("annot.prefix"), tx("annot.optHint", { v: F.prefix ? `"${F.prefix}"` : "—" }), annOptText(a.prefix, 20, v => edit({ prefix: v }, tx("annot.prefixUndo", { id: a.id }))));
+  annField(g, tx("annot.suffix"), tx("annot.optHint", { v: F.suffix ? `"${F.suffix}"` : "—" }), annOptText(a.suffix, 20, v => edit({ suffix: v }, tx("annot.suffixUndo", { id: a.id }))));
+  annOptCommon(g, a, edit, true);
+  annField(g, tx("annot.textAt"), tx("annot.textAtHint"), annOptNum(a.textAt, 0.05, 0.5, 0, 1, false, v => edit({ textAt: v }, tx("annot.textAtUndo", { id: a.id }))));
+}
+// round 18: size (and arrow) rows shared by every kind: empty / Default = the Format default
+function annOptCommon(g, a, edit, arrow){
+  const F = annFmt();
+  annField(g, tx("annot.size"), tx("annot.optHint", { v: annTextPx() + " px" }), annOptNum(a.size, 1, annTextPx(), 6, 48, true, v => edit({ size: v }, tx("annot.sizeUndo", { id: a.id }))));
+  if (arrow) annField(g, tx("ribbon.fmt.arrow"), "", annSelect([["~default", tx("annot.defaultOf", { v: tx("annot.arrow." + F.arrow) })], ...Display.ARROWS.map(x => [x, tx("annot.arrow." + x)])],
+          a.arrow || "~default", v => edit({ arrow: v === "~default" ? null : v }, tx("annot.arrowUndo", { id: a.id }))));
+}
+// a number that may be left empty (= null = the default); whole = integers only
+function annOptNum(val, step, def, min, max, whole, on){
+  const x = document.createElement("input"); x.type = "number"; x.step = step; x.min = min; x.max = max;
+  x.value = val ?? ""; x.placeholder = String(def);
+  x.onchange = () => {
+    if (x.value === "") return on(null);
+    const v = +x.value;
+    if (isFinite(v) && v >= min && v <= max && (!whole || Number.isInteger(v))) on(v); else renderProps(true);
+  };
+  return x;
+}
+// a short text that may be left empty (= the default)
+function annOptText(val, maxLen, on){
+  const x = document.createElement("input"); x.type = "text"; x.maxLength = maxLen; x.value = val ?? "";
+  x.onchange = () => on(x.value === "" ? null : x.value);
+  return x;
 }
 function annHidden(g){
   if (!showNow().annot) div("hint", state.bar.c3d ? tx("annot.c3dNoShow") : tx("annot.offNoShow"), g);
@@ -505,31 +655,54 @@ function propsAnnot(box, it, s){
   const g = group(box, "Display");
   if (f.kind === "dim"){
     const val = r ? Display.dimValue(it.spec, r, a) : null;
-    kv(g, [[tx("annot.kind"), "Dimension " + ANN_KIND_TH[a.kind]], [tx("annot.points"), `${a.a} – ${a.b}`], [tx("annot.value"), val == null ? tx("annot.pointOffHidden") : r && Display.dimText(it.spec, r, a)]]);
+    kv(g, [[tx("annot.kind"), "Dimension " + ANN_KIND_TH[a.kind]], [tx("annot.points"), `${a.a} – ${a.b}`], [tx("annot.value"), val == null ? tx("annot.pointOffHidden") : r && Display.dimText(it.spec, r, a, annFmt())]]);
     const auto = Display.autoLabel(it.spec, a);
     const params = it.spec.params.filter(p => p.name !== (it.spec.side && it.spec.side.param)).map(p => p.name);
-    const cur = a.label === null ? "\u0000none" : a.label === undefined || a.label === "auto" ? "auto" : a.label;
-    annField(g, tx("annot.paramLabel"), "", annSelect([["auto", tx("annot.auto", { v1: auto ? ` (${auto})` : tx("annot.notFound") })], ...params.map(p => [p, p]), ["\u0000none", tx("annot.noLabel")]], cur,
-          v => edit({ label: v === "\u0000none" ? null : v }, tx("annot.paramLabelUndo", { id: a.id }))));
+    const cur = a.label === null ? "\~none" : a.label === undefined || a.label === "auto" ? "auto" : a.label;
+    annField(g, tx("annot.paramLabel"), "", annSelect([["auto", tx("annot.auto", { v1: auto ? ` (${auto})` : tx("annot.notFound") })], ...params.map(p => [p, p]), ["\~none", tx("annot.noLabel")]], cur,
+          v => edit({ label: v === "\~none" ? null : v }, tx("annot.paramLabelUndo", { id: a.id }))));
     annDimRows(g, a, edit);
   } else if (f.kind === "slope"){
     const q = r && r.links[a.link];
-    kv(g, [[tx("annot.kind"), "Slope label"], ["Link", a.link], [tx("annot.value"), q && !q.err && q.path ? Display.slopeText(q, a.format) : tx("annot.linkOffHidden")]]);
-    annField(g, tx("annot.format"), "", annSelect([["auto", tx("annot.formatAuto")], ["ratio", "1:x"], ["percent", "%"]], a.format || "auto", v => edit({ format: v }, tx("annot.formatUndo", { id: a.id }))));
+    const fmt = Display.slopeFormatOf(a, annFmt());
+    kv(g, [[tx("annot.kind"), "Slope label"], ["Link", a.link], [tx("annot.value"), q && !q.err && q.path ? Display.slopeText(q, fmt, a.decimals) : tx("annot.linkOffHidden")]]);
+    annField(g, tx("annot.format"), "", annSelect(annSlopeFormats(), fmt, v => edit({ format: v }, tx("annot.formatUndo", { id: a.id }))));
+    const dd = Display.SLOPE_DECIMALS[fmt === "auto" ? "ratio" : fmt];
+    annField(g, tx("annot.decimals"), tx("annot.optHint", { v: dd }), annOptNum(a.decimals, 1, dd, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
+    annOptCommon(g, a, edit, false);
+    annField(g, tx("annot.textAt"), tx("annot.slopeAtHint"), annOptNum(a.at, 0.05, 0.5, 0, 1, false, v => edit({ at: v }, tx("annot.textAtUndo", { id: a.id }))));
   } else {
     const shown = r && Display.visible(it.spec, r, "note", a, {}) ? Display.noteText(it.spec, r, a) : tx("annot.pointOffHidden");
-    kv(g, [[tx("annot.kind"), a.leader ? "Note with leader" : "Note"], [tx("annot.shownNow"), shown]]);
-    const txt = document.createElement("input"); txt.type = "text"; txt.value = a.text; txt.maxLength = 500; txt.className = "wide";
-    txt.onchange = () => { const v = txt.value.trim(); if (v) edit({ text: v }, tx("annot.textUndo", { id: a.id })); else renderProps(true); };
+    kv(g, [[tx("annot.kind"), a.leader ? "Leader" : "Text"], [tx("annot.shownNow"), shown]]);
+    // round 18: several lines (a new line in this box is a new line of the text)
+    const txt = document.createElement("textarea"); txt.rows = 2; txt.value = a.text; txt.maxLength = 500; txt.className = "wide";
+    txt.onchange = () => { const v = txt.value.replace(/\s+$/, ""); if (v.trim()) edit({ text: v }, tx("annot.textUndo", { id: a.id })); else renderProps(true); };
     annField(g, tx("annot.text"), tx("annot.textHint"), txt);
     const pts = it.spec.points.filter(p => !Spec.isAux(p)).map(p => [p.id, p.id]);
+    if (Display.isFloating(a)){
+      // round 18: a floating text (x, y from the origin, Side = Right frame); it follows nothing
+      div("hint", tx("annot.floatingHint"), g);
+      annField(g, tx("annot.attachTo"), "", annSelect([["~float", tx("annot.floating")], ...pts], "~float", v => { if (v !== "~float") edit({ at: { point: v } }, tx("annot.attachUndo", { id: a.id, v })); }));
+      annField(g, "x", tx("annot.xHint"), annNumber(a.at.x, 0.1, v => edit({ at: { x: v } }, `${a.id}: x`)));
+      annField(g, "y", "", annNumber(a.at.y, 0.1, v => edit({ at: { y: v } }, `${a.id}: y`)));
+      const ldF = a.leader === null || a.leader === undefined ? "\~none" : typeof a.leader === "string" ? a.leader : "\~free";
+      annField(g, tx("annot.leader"), "", annSelect([["\~none", tx("annot.none")], ...(ldF === "\~free" ? [["\~free", tx("annot.freeTip")]] : []), ...pts], ldF,
+            v => { if (v !== "\~free") edit({ leader: v === "\~none" ? null : v }, tx("annot.leaderUndo", { id: a.id })); }));
+    } else {
     // a leader that pointed at the old anchor moves with it
     annField(g, tx("annot.attachTo"), "", annSelect(pts, a.at.point, v => edit({ at: { point: v }, ...(a.leader && a.leader === a.at.point ? { leader: v } : {}) }, tx("annot.attachUndo", { id: a.id, v }))));
-    const ld = a.leader === null || a.leader === undefined ? "\u0000none" : a.leader;
-    annField(g, tx("annot.leader"), "", annSelect([["\u0000none", tx("annot.none")], ...pts.map(([id]) => [id, id === a.at.point ? tx("annot.attachedPoint", { id }) : id])], ld,
-          v => edit({ leader: v === "\u0000none" ? null : v }, tx("annot.leaderUndo", { id: a.id }))));
+    const ld = a.leader === null || a.leader === undefined ? "\~none" : typeof a.leader === "string" ? a.leader : "\~free";
+    annField(g, tx("annot.leader"), "", annSelect([["\~none", tx("annot.none")], ...(ld === "\~free" ? [["\~free", tx("annot.freeTip")]] : []), ...pts.map(([id]) => [id, id === a.at.point ? tx("annot.attachedPoint", { id }) : id])], ld,
+          v => edit({ leader: v === "\~none" ? null : v }, tx("annot.leaderUndo", { id: a.id }))));
     annField(g, "dx", tx("annot.dxHint"), annNumber(a.at.dx, 0.1, v => edit({ at: { dx: v } }, `${a.id}: dx`)));
     annField(g, "dy", tx("annot.dyHint"), annNumber(a.at.dy, 0.1, v => edit({ at: { dy: v } }, `${a.id}: dy`)));
+    }
+    annOptCommon(g, a, edit, !!a.leader);
+    // round 18: anchored <-> floating (keeps the text where it is now)
+    if (r && Display.visible(it.spec, r, "note", a, {})){
+      const pl = Display.notePlace(r, a, r.flip);
+      if (pl && !Display.isFloating(a)) div("btns", null, g).append(btn(tx("annot.makeFloating"), () => edit({ at: Display.toStored(pl.T, r.flip) }, tx("annot.floatUndo", { id: a.id })), false, tx("annot.makeFloatingTip")));
+    }
   }
   div("btns", null, g).append(btn(tx("sc.delete"), () => deleteAnnots([{ type: "dann", item: it.id, id: a.id }]), false, tx("annot.deleteTip")));
   annHidden(g);
@@ -551,4 +724,206 @@ function propsProjAnnot(box, s){
   div("hint", tx("annot.inProject"), g);
 }
 // double-click an annotation = its options in Properties
-svg.addEventListener("dblclick", e => { const k = e.target.dataset && e.target.dataset.kind; if ((k === "dann" || k === "pann") && typeof Dock !== "undefined") Dock.show("props"); });
+// round 18: a Text / Leader edits its text in place (Select state); other annotations open Properties
+svg.addEventListener("dblclick", e => {
+  const k = e.target.dataset && e.target.dataset.kind;
+  if (k !== "dann" && k !== "pann") return;
+  if (k === "dann" && !ann.tool && !draw.typing){
+    const it = itemById(e.target.dataset.id), R = svg.getBoundingClientRect();
+    if (it && (!state.editing || it.id === state.editing) && annEditText(it, e.target.dataset.sid, e.clientX - R.left, e.clientY - R.top)){ e.preventDefault(); return; }
+  }
+  if (typeof Dock !== "undefined") Dock.show("props");
+});
+
+// ---------------- round 18: Delete all, Format panel ----------------
+// slope format choices (labels in the string table; the values are the stored ones)
+const annSlopeFormats = () => [["ratio", tx("annot.fmt.ratio")], ["ratioHV", tx("annot.fmt.ratioHV")], ["percent", tx("annot.fmt.percent")],
+                               ["degrees", tx("annot.fmt.degrees")], ["auto", tx("annot.formatAuto")]];
+// Annotate › Show › Delete all annotations: every annotation of every drawn item + the project's, after a question, one Undo step
+function annDeleteAll(){
+  const list = [];
+  for (const it of allItems()) if (it.spec && (!state.editing || it.id === state.editing))
+    for (const x of Display.all(it.spec)) list.push({ type: "dann", item: it.id, id: x.ann.id });
+  if (!state.editing && WS().display) for (const x of Display.all({ display: WS().display })) list.push({ type: "pann", id: x.ann.id });
+  if (!list.length) return flashBanner(tx("annot.noneToDelete"));
+  if (!confirm(tx("annot.deleteAllAsk", { n: list.length }))) return;
+  deleteAnnots(list);
+}
+// Format defaults live in the style file (Style.setAnn): a draft until Save style, no Undo step (like the Style palette)
+function annFormatSet(grp, key, v){
+  const st = StyleNow.style ? JSON.parse(JSON.stringify(StyleNow.style)) : Style.empty();
+  try{ Style.setAnn(st, grp, key, v); }catch(e){ flashBanner(e.message); annFormatSync(true); return; }
+  StyleNow.style = st;
+  if (!StyleNow.file) StyleNow.file = styleFileName();
+  styleChanged();
+  annFormatSync(true);
+}
+// the widget of the Format panel (ribbon.js ribbonWidget "annfmt"): Text size, Decimals, Arrow, Slope format
+function annFormatWidget(){
+  const box = document.createElement("div"); box.className = "rb-fmt";
+  const row = (label, tip, input) => {
+    const l = document.createElement("label"); l.className = "rb-sc"; l.title = tip;
+    l.innerHTML = `<span class="rl">${esc(label)}</span>`; l.appendChild(input); box.appendChild(l); return input;
+  };
+  const num = (id, min, max, on) => {
+    const x = document.createElement("input"); x.type = "number"; x.id = id; x.min = min; x.max = max; x.step = 1;
+    x.onchange = () => { const v = +x.value; if (x.value !== "" && Number.isInteger(v) && v >= min && v <= max) on(v); else annFormatSync(true); };
+    return x;
+  };
+  const sel = (id, opts, on) => {
+    const x = document.createElement("select"); x.id = id;
+    x.innerHTML = opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("");
+    x.onchange = () => on(x.value); return x;
+  };
+  row(t("ribbon.fmt.size"), t("ribbon.fmt.sizeTip"), num("rb-fmt-size", 6, 48, v => annFormatSet("text", "size", v)));
+  row(t("ribbon.fmt.decimals"), t("ribbon.fmt.decimalsTip"), num("rb-fmt-dec", 0, 6, v => annFormatSet("dim", "decimals", v)));
+  row(t("ribbon.fmt.arrow"), t("ribbon.fmt.arrowTip"), sel("rb-fmt-arrow", Display.ARROWS.map(a => [a, t("annot.arrow." + a)]), v => annFormatSet("dim", "arrow", v)));
+  row(t("ribbon.fmt.slope"), t("ribbon.fmt.slopeTip"), sel("rb-fmt-slope", annSlopeFormats(), v => annFormatSet("slope", "format", v)));
+  return box;
+}
+// show the current defaults (updateRibbon); a control being typed in is left alone unless force
+function annFormatSync(force){
+  const F = annFmt(), vals = { "rb-fmt-size": annTextPx(), "rb-fmt-dec": F.decimals, "rb-fmt-arrow": F.arrow, "rb-fmt-slope": F.slopeFormat };
+  for (const [id, v] of Object.entries(vals)){
+    const x = $(id);
+    if (x && (force || document.activeElement !== x)) x.value = String(v);
+  }
+}
+
+// ---------------- round 18 M3: grips of the selected annotations (pure part: Grips.annGrips, js/grips.js) ----------------
+// grips in world coordinates for every selected annotation that is shown and can be edited now (not in another item in Edit,
+// not an item with a pending AI proposal, not a project dimension in Edit, not while Show › Annotations is off)
+function annGripList(){
+  const out = [];
+  if (!showNow().annot) return out;
+  for (const s of selList()){
+    if (s.type === "dann"){
+      const it = itemById(s.item), r = it && drawRes[it.id];
+      if (!it || !it.spec || !r || (state.editing && it.id !== state.editing) || Proposals.pendingFor(it.id)) continue;
+      const f = Display.find(it.spec, s.id);
+      if (!f || !Display.visible(it.spec, r, f.kind, f.ann, {})) continue;
+      const W = p => p ? { x: r.ox + p.x, y: r.oy + p.y } : null, a = f.ann;
+      const o = { kind: f.kind, ann: a, owner: it.id, F: r.flip };
+      if (f.kind === "dim") o.dim = { A: W(Display.pt(r, a.a)), B: W(Display.pt(r, a.b)) };
+      else if (f.kind === "slope"){ const q = r.links[a.link]; o.slope = { a: W(q.path[0]), b: W(q.path[q.path.length - 1]) }; }
+      else {
+        const pl = Display.notePlace(r, a, r.flip);
+        if (!pl) continue;
+        o.note = { T: W(pl.T), tip: W(pl.tip), corner: annTextCorner(it.id, a.id, W(pl.T), Display.sizeOf(a, annTextPx())) };
+      }
+      out.push(...Grips.annGrips(o));
+    } else if (s.type === "pann" && !state.editing){
+      const f = projAnnFind(s.id), P = f && Display.projPoints(f.ann, projLook);
+      if (P) out.push(...Grips.annGrips({ kind: "dim", ann: f.ann, owner: "", F: P.F, dim: { A: P.A, B: P.B } }));
+    }
+  }
+  return out;
+}
+// the size grip of a text: the far top corner of its drawn box (world), half a text height above the first line's middle
+function annTextCorner(item, id, T, size){
+  const t = [...svg.querySelectorAll(".annots .ann-note")].find(e => e.dataset.id === item && e.dataset.sid === id);
+  if (!t || !T) return null;
+  const b = t.getBoundingClientRect(), R = svg.getBoundingClientRect();
+  const end = t.getAttribute("text-anchor") === "end";
+  return { x: wx((end ? b.left : b.right) - R.left), y: wy(sy(T.y) - size / 2) };
+}
+// one step of a grip drag on an annotation: { patch, tip } (the patch for updateAnnotation; tip = text for the cursor tip)
+//   g = the grip (Grips.annGrips) · M = cursor (world) · px / py = cursor (screen)
+function annGripPatch(g, M, px, py){
+  if (g.kind === "annOff"){
+    const step = state.bar.snap && state.bar.gridStep > 0 ? state.bar.gridStep : 0;
+    const f = g.owner ? Display.find(itemById(g.owner).spec, g.id) : projAnnFind(g.id);
+    const off = Grips.roundStep(Display.offsetAt(f.ann.kind, g.A, g.B, g.F, M), step);
+    return { patch: { offset: off }, tip: `${tx("annot.offset")} ${f3(off)}` };
+  }
+  if (g.kind === "annText" || g.kind === "annSlope"){
+    const t = Grips.fracOnLine(g.p1, g.p2, M);
+    return { patch: g.kind === "annText" ? { textAt: t } : { at: t }, tip: tx("grip.tip.annAt", { t: t.toFixed(3) }) };
+  }
+  const it = itemById(g.owner), r = it && drawRes[it.id];
+  if (!r) return null;
+  const a = Display.find(it.spec, g.id).ann, L = { x: snapV(M.x) - r.ox, y: snapV(M.y) - r.oy };
+  if (g.kind === "annSize"){
+    const size = Grips.sizeFromDrag(py - sy(g.T.y));
+    return { patch: { size }, tip: tx("grip.tip.annSize", { n: size }) };
+  }
+  if (g.kind === "annMove"){
+    if (Display.isFloating(a)){ const at = Display.toStored(L, r.flip); return { patch: { at }, tip: `x ${f3(at.x)} · y ${f3(at.y)}` }; }
+    const A = Display.pt(r, a.at.point);
+    if (!A) return null;
+    const o = Display.noteOffsetAt(A, r.flip, L), at = { ...a.at, dx: +o.dx.toFixed(3), dy: +o.dy.toFixed(3) };
+    return { patch: { at }, tip: `dx ${f3(at.dx)} · dy ${f3(at.dy)}` };
+  }
+  if (g.kind === "annTip"){
+    // a real point of the same item = attached (follows it), else a free tip that stays
+    const h = annPickPoint(px, py);
+    if (h && h.item === it.id) return { patch: { leader: h.id }, tip: tx("grip.tip.annTipPoint", { id: h.id }) };
+    const tipAt = Display.toStored(L, r.flip);
+    return { patch: { leader: tipAt }, tip: tx("grip.tip.annTipFree") };
+  }
+  return null;
+}
+// live preview of a grip drag (drawn by renderAnnots / renderProjAnnots through annLive)
+function annGripPreview(g, patch){
+  annDrag = patch ? (g.owner ? { item: g.owner, id: g.id, patch } : { proj: true, id: g.id, patch }) : null;
+}
+// the end of a grip drag on an annotation: one Undo step through updateAnnotation
+function annGripCommit(g, patch){
+  annDrag = null;
+  if (!patch) return;
+  const p = JSON.parse(JSON.stringify(patch));
+  if (p.at && typeof p.at === "object") p.at = "point" in p.at ? { dx: p.at.dx, dy: p.at.dy } : { x: p.at.x, y: p.at.y };
+  const label = tx("grip.undo.ann", { id: g.id });
+  if (!g.owner) projEdit(doc => Logic.updateAnnotation(doc, g.id, p), label);
+  else { const it = itemById(g.owner); if (it) specEdit(sp => Logic.updateAnnotation(sp, g.id, p), it, label); }
+  renderProps(true);
+}
+
+// ---------------- round 18 M3: double-click a Text / Leader = edit its text in place ----------------
+// the same box as when placing (Enter = OK, Shift+Enter = new line, Esc = cancel); a dimension / slope label opens Properties
+//   (a dimension has no text override, design §2 answer 4)
+function annEditText(it, id, px, py){
+  const f = Display.find(it.spec, id);
+  if (!f || f.kind !== "note" || annCantSave(it)) return false;
+  const box = $("dyn");
+  draw.typing = true;
+  box.innerHTML = tx("annot.textBox", { v1: esc(`${f.ann.leader ? "Leader" : "Text"} ${id}`) });
+  const inp = box.querySelector("textarea");
+  inp.value = f.ann.text;
+  inp.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey){
+      e.preventDefault();
+      const text = inp.value.replace(/\s+$/, "");
+      if (!text.trim()) return;
+      closeTyping();
+      if (text !== f.ann.text) specEdit(sp => Logic.updateAnnotation(sp, id, { text }), it, tx("annot.textUndo", { id }));
+      renderProps(true);
+    } else if (e.key === "Escape"){ e.preventDefault(); closeTyping(); }
+    e.stopPropagation();
+  });
+  const mr = main.getBoundingClientRect();
+  box.style.left = Math.max(4, Math.min(mr.width - 330, px + 8)) + "px";
+  box.style.top = Math.max(4, Math.min(mr.height - 130, py + 12)) + "px";
+  box.hidden = false; tip.style.display = "none";
+  inp.focus(); inp.select();
+  return true;
+}
+// The first click selects the annotation and redraws it with grips, so the second click lands on a new element (often the
+// move grip) and the browser's dblclick may not fire: two presses on the same Text / Leader within 450 ms also open the edit box
+let annLastDown = null;
+svg.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || ann.tool || draw.typing) return;
+  const ds = e.target.dataset || {};
+  let item = null, id = null;
+  if (ds.kind === "dann"){ item = ds.id; id = ds.sid; }
+  else if (ds.kind === "grip" && /^ann:[^:]+:[^:]+:move$/.test(ds.key || "")){ [, item, id] = ds.key.split(":"); }
+  if (!item){ annLastDown = null; return; }
+  const now = Date.now(), prev = annLastDown;
+  annLastDown = { item, id, t: now };
+  if (!prev || prev.item !== item || prev.id !== id || now - prev.t > 450) return;
+  annLastDown = null;
+  const it = itemById(item), f = it && it.spec && Display.find(it.spec, id);
+  if (!f || f.kind !== "note" || (state.editing && it.id !== state.editing)) return;
+  const R = svg.getBoundingClientRect(), px = e.clientX - R.left, py = e.clientY - R.top;
+  setTimeout(() => { if (!draw.typing) annEditText(it, id, px, py); }, 0);
+}, true);

@@ -160,17 +160,28 @@ test("View toggles read the same state as the status bar", () => {
   eq(true, Commands.active("view.ptnames", ctx({ bar: { ptnames: true } })), "point names on");
   ok(Commands.RIBBON.find(t => t.id === "view").panels.find(p => p.title === "Show").items.some(x => (Array.isArray(x) ? x[0] : x) === "view.ptnames"), "in View › Show");
 });
-test("Annotate tab (round 10 M2 / M3): Note / Note with leader, Dimension h / v / aligned + Slope label, enabled outside Edit, no keys, pressed while running", () => {
+test("Annotate tab (round 18): Annotation / Format / Show panels; Dimension, Text, Leader, Slope enabled outside Edit, no keys; round 10 ids kept as aliases", () => {
   const tab = Commands.RIBBON.find(t => t.id === "annotate");
-  eq("Note,Dimension,Slope,Style", tab.panels.map(p => p.title).join(","), "panels");
-  for (const id of ["annot.note", "annot.noteL", "annot.dimH", "annot.dimV", "annot.dimA", "annot.slope"]){
+  eq("Annotation,Format,Show", tab.panels.map(p => p.title).join(","), "panels");
+  const ids = p => tab.panels.find(x => x.title === p).items.map(x => x.widget ? "w:" + x.widget : Array.isArray(x) ? x[0] : x).join(",");
+  eq("sel.tool,annot.dim,annot.text,annot.leader,annot.slope", ids("Annotation"), "Annotation panel");
+  eq("w:annfmt", ids("Format"), "Format panel");
+  eq("view.annot,annot.deleteAll,pal.style,style.fromColours,style.open", ids("Show"), "Show panel");
+  for (const id of ["annot.dim", "annot.text", "annot.leader", "annot.slope", "annot.deleteAll", "annot.note", "annot.noteL", "annot.dimH", "annot.dimV", "annot.dimA"]){
     const c = Commands.get(id);
+    ok(c, id + " exists");
     eq(true, Commands.enabled(id, ctx()), id + " outside Edit");
     ok(!c.keys && !c.edit, id + ": no key, not contextual");
   }
-  eq(true, Commands.active("annot.dimV", ctx({ annTool: "v" })), "Vertical pressed");
-  eq(false, Commands.active("annot.dimH", ctx({ annTool: "v" })), "Horizontal not pressed");
-  eq(true, Commands.active("annot.noteL", ctx({ annTool: "noteL" })), "Note with leader pressed");
+  const all = Commands.RIBBON.flatMap(t => t.panels.flatMap(p => p.items.map(x => Array.isArray(x) ? x[0] : x)));
+  for (const id of ["annot.note", "annot.noteL", "annot.dimH", "annot.dimV", "annot.dimA"]) ok(!all.includes(id), id + " not on the ribbon");
+  eq(true, Commands.active("annot.dim", ctx({ annTool: "dim" })), "Dimension pressed");
+  eq(false, Commands.active("annot.dimH", ctx({ annTool: "dim" })), "alias not pressed by the free tool");
+  eq(true, Commands.active("annot.dimV", ctx({ annTool: "v" })), "locked Vertical pressed");
+  eq(true, Commands.active("annot.text", ctx({ annTool: "text" })), "Text pressed");
+  eq(true, Commands.active("annot.note", ctx({ annTool: "text" })), "alias Note = Text");
+  eq(true, Commands.active("annot.leader", ctx({ annTool: "leader" })), "Leader pressed");
+  eq(false, Commands.active("sel.tool", ctx({ annTool: "dim" })), "Select not pressed while a tool runs");
 });
 test("keyboard: contextual keys ignored outside Edit; X / B ignored during Move / Copy / Rotate", () => {
   eq(false, Commands.keyAllowed(Commands.forKey("p"), { editing: false }), "P outside Edit");

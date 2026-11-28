@@ -521,7 +521,7 @@ svg.addEventListener("pointerdown", e => {
   }
   if (e.button !== 0) return;
   closeMenus();
-  if (ann.tool){ annClick(px, py); e.preventDefault(); return; }               // Annotate: Dimension / Slope label (js/annot.js)
+  if (ann.tool){ annClick(px, py, e.shiftKey); e.preventDefault(); return; }               // Annotate: Dimension / Slope label (js/annot.js)
   if (cmdPlacing()){ cmdClick(px, py); e.preventDefault(); return; }       // Move / Copy / Paste: จุดฐาน / ปลายทาง
   if (state.editing && draw.tool){ if (draw.typing) closeTyping(); drawClick(px, py); e.preventDefault(); return; }
   if (kind === "grip" && gripDown(t, px, py)){ svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }   // round 17b (js/gripsui.js)
@@ -564,7 +564,7 @@ svg.addEventListener("pointerdown", e => {
 svg.addEventListener("pointermove", e => {
   const { px, py } = evtPos(e);
   renderXY(px, py);
-  if (!drag && ann.tool){ annMove(px, py); return; }
+  if (!drag && ann.tool){ annMove(px, py, e.shiftKey); return; }
   if (!drag && cmdPlacing()){ cmdMove(px, py); return; }
   if (!drag && state.editing && draw.tool){ drawMove(px, py); return; }
   if (!drag){ hoverTip(e, px, py); return; }

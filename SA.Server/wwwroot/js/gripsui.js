@@ -65,14 +65,19 @@ function currentGrips(){
   if (!inSelectState()) return none;
   const ul = gripUlNow();
   if (ul) return Grips.gripsFor([{ type: "ul", id: ul }], { underlays: Underlay.list(), size: u => Underlay.sizeOf(u) });
-  if (!state.editing) return none;
-  const it = editItem(), r = it && drawRes[it.id];
-  if (!it || !it.spec || !r) return none;
-  const sel = selList().filter(s => s.item === it.id && (s.type === "dpt" || s.type === "dlink")).map(s => ({ type: s.type, id: s.id }));
-  if (!sel.length) return none;
-  return Grips.gripsFor(sel, { spec: it.spec, pos: r.pts });
+  // round 18: annotation grips (outside Edit too; js/annot.js annGripList), with the edited item's point / link grips
+  const ann = typeof annGripList === "function" ? annGripList() : [];
+  const it = state.editing ? editItem() : null, r = it && drawRes[it.id];
+  const sel = it && it.spec && r ? selList().filter(s => s.item === it.id && (s.type === "dpt" || s.type === "dlink")).map(s => ({ type: s.type, id: s.id })) : [];
+  const res = sel.length ? Grips.gripsFor(sel, { spec: it.spec, pos: r.pts }) : { grips: [], notes: [] };
+  if (!ann.length) return res;
+  const grips = [...res.grips, ...ann];
+  if (grips.length > Grips.MAX) return { grips: [], notes: [t("grip.hint.tooMany", { n: grips.length, max: Grips.MAX })], tooMany: true };
+  return { grips, notes: res.notes };
 }
 const isUlGrip = g => g.kind === "ulCorner" || g.kind === "ulCentre";
+// grips placed in world coordinates (underlays, round 18 annotations); the others are in the edited item's frame
+const isWorldGrip = g => isUlGrip(g) || Grips.isAnnGrip(g);
 function gripScreen(at, world){
   if (world) return { x: sx(at.x), y: sy(at.y) };
   const r = drawRes[state.editing]; return { x: sx(r.ox + at.x), y: sy(r.oy + at.y) };
@@ -80,7 +85,7 @@ function gripScreen(at, world){
 const pathD = (P, world) => P.map((q, j) => { const c = gripScreen(q, world); return (j ? "L" : "M") + c.x + " " + c.y; }).join(" ");
 function renderGrips(){
   if (gripDrag){
-    const w = isUlGrip(gripDrag.g);
+    const w = isWorldGrip(gripDrag.g);
     for (const p of gripDrag.ghost || []) el("path", { d: pathD(p, w), class: "rubber" }, svg);
     const c = gripScreen(gripDrag.cur, w);
     el("rect", { x: c.x - 5, y: c.y - 5, width: 10, height: 10, class: "grip hot" }, svg);
@@ -93,8 +98,8 @@ function renderGrips(){
     el("path", { d: pathD(UnderlayMath.corners(u.m, w, h), true) + " Z", class: "ul-pick" }, svg);
   }
   for (const g of currentGrips().grips){
-    const c = gripScreen(g.at, isUlGrip(g));
-    el("rect", { x: c.x - 4, y: c.y - 4, width: 8, height: 8, class: "grip" + (g.drag ? "" : " off") + (g.kind === "mid" || g.kind === "ulCentre" ? " mid" : "") + (g.kind === "oeEnd" ? " oe" : ""),
+    const c = gripScreen(g.at, isWorldGrip(g));
+    el("rect", { x: c.x - 4, y: c.y - 4, width: 8, height: 8, class: "grip" + (g.drag ? "" : " off") + (g.kind === "mid" || g.kind === "ulCentre" ? " mid" : "") + (g.kind === "oeEnd" ? " oe" : "") + (Grips.isAnnGrip(g) ? " ann-grip" : ""),
                  "data-kind": "grip", "data-key": g.key }, svg);
   }
 }
@@ -131,7 +136,7 @@ function gripDown(t, px, py){
   if (!g) return false;
   if (!g.drag){ if (g.hint) flashBanner(g.hint); return true; }
   drag = { type: "grip", px, py, moved: false };
-  gripDrag = { g, it: isUlGrip(g) ? null : editItem(), base: g.at, cur: g.at, ghost: [], start: isUlGrip(g) ? { x: wx(px), y: wy(py) } : null };
+  gripDrag = { g, it: isWorldGrip(g) ? null : editItem(), base: g.at, cur: g.at, ghost: [], start: isUlGrip(g) ? { x: wx(px), y: wy(py) } : null };
   return true;
 }
 function gripMove(px, py, e){
@@ -140,6 +145,16 @@ function gripMove(px, py, e){
   if (!drag.moved){ if (Grips.isClick(px - drag.px, py - drag.py)) return; drag.moved = true; }
   draw.lastPx = px; draw.lastPy = py;
   const g = d.g;
+  if (Grips.isAnnGrip(g)){
+    // round 18: annotation grip -> a patch shown live (annLive) and applied on release
+    const M = { x: wx(px), y: wy(py) }, s = annGripPatch(g, M, px, py);
+    d.patch = s ? s.patch : null;
+    d.cur = g.kind === "annSize" || g.kind === "annText" || g.kind === "annSlope" ? g.at : { x: snapV(M.x), y: snapV(M.y) };
+    annGripPreview(g, d.patch);
+    render();
+    if (s) showTip(px, py, s.tip);
+    return;
+  }
   if (isUlGrip(g)){
     // corner: the cursor (grid snap) is the corner's new place · centre: moved by the cursor's (grid-snapped) way from where it was pressed
     const u = Underlay.get(g.id), { w, h } = Underlay.sizeOf(u), cur = { x: snapV(wx(px)), y: snapV(wy(py)) };
@@ -172,6 +187,7 @@ function gripMove(px, py, e){
 }
 function gripCommit(gd){
   const g = gd.g;
+  if (Grips.isAnnGrip(g)) return annGripCommit(g, gd.patch);
   if (isUlGrip(g)){
     if (!gd.m) return flashBanner(t("ul.err.factor"));
     const u = Underlay.get(g.id), T = Grips.worldTransform(u.m, gd.m);
@@ -200,6 +216,7 @@ function gripUp(d){
   render();
 }
 function gripCancel(){
+  if (gripDrag && Grips.isAnnGrip(gripDrag.g)) annGripPreview(gripDrag.g, null);
   gripDrag = null;
   if (drag && drag.type === "grip") drag = null;
   closeGripTyping();

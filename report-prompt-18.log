@@ -1,0 +1,112 @@
+NEXT: done (M0-M3 + M5 finished, M4 moved to round 18b; waiting for the user: checklist + commit permission)
+
+Round 18 (Annotate rework) - unattended run log. Started 2026-11-28.
+Instruction: M0, answer the questions with the proposed defaults, then M1-M2, stop after M2 and report (first UI of the new Annotate tab), no commit.
+
+== M0 ==
+- git status: clean except prompt-18.md (untracked). git fetch: origin/main = HEAD (c8588cf).
+- Inventory + design: docs/prompts/prompt-18-design.md.
+- Questions 1-8: answered "as proposed" (design doc section 2), with one deviation:
+  * Q5: the proposed default arrow "Tick (as today's look)" contradicts the code: today's dimensions / leaders use a filled arrow
+    (marker #ann-arr). Default = "arrow" so every existing drawing looks the same; Tick is in Format > Arrow. CONFIRMED by the user after M2 ("Keep Arrow").
+- Decisions:
+  * Format defaults in the style file: dim { decimals, arrow, prefix, suffix }, slope { format }; style edits = draft + Save style, no Undo (like the Style palette).
+  * dim.decimals becomes optional (missing = Format default). Old dims keep their stored decimals = an override (Properties can clear it).
+  * Optional fields: patch value null removes the field (back to the default); label / leader null keep their meaning.
+  * Logic API addSlopeLabel default format becomes "ratio" (decision 4).
+  * Shift rule: |mouse dy| >= |mouse dx| from the middle of the two points -> h, else v; no Shift -> aligned.
+  * Old builds and floating notes: hidden, no exception; but the old pruneDisplay drops a floating note on any delete (data loss in old builds only, accepted).
+  * M4 stays in the round (not run now: the user asked M0-M2).
+
+== M0 tests ==
+- test-all (baseline, before any change): 982 passed, 0 failed.
+
+== M1 ==
+- display.js: SLOPE_FORMATS + ratioHV / degrees, slopeText(g, format, decimals) (ratio 2 / percent 1 / degrees 1 decimals by default,
+  inf for a zero divisor, vertical = 90.0 deg), slopeFormatOf; dimText / projDimText take Format defaults (decimals, prefix, suffix);
+  annDefaults(style), arrowOf, sizeOf, fracOf, dimKindFor (Shift rule), isXY / isFloating, fromStored / toStored, leaderTip, notePlace;
+  visible / refs safe for floating notes and odd shapes (never throw).
+- logicops.js: optional fields dim prefix / suffix / arrow / size / textAt (decimals optional now), slope decimals / size / at + formats,
+  note at { x, y } / leader { x, y } / size / arrow; null clears an optional field; note at patch rules (design 3);
+  addSlopeLabel default "ratio"; describe lists the new fields; META texts updated; docs/logic-api.md regenerated.
+- spec.js pruneDisplay: floating notes and free tips stay; a leader whose point is gone -> null (as before).
+- style.js: parse validates dim / slope keys (bad value dropped with a warning, unknown kept), Style.setAnn(style, group, key, value).
+- Bugs found by my own tests and fixed: a null-cleared field stayed (Object.assign does not delete); extra keys in at / leader were
+  silently stripped instead of refused.
+- Tests: new SA.Tests/js/annot18.test.js (13); display.test.js / notes.test.js expectations updated for the two intended changes
+  (no decimals stored by default, slope default ratio); DisplayTests.cs +1 (round 18 display: body byte-identical, sa-spec keeps it).
+- test-all: 996 passed, 0 failed.
+
+== M2 ==
+- commands.js: Annotate tab = Annotation (Select, Dimension, Text, Leader, Slope label) / Format (widget annfmt) / Show (Annotations,
+  Delete all annotations, Style palette, Style from current colours, Open style file). New ids annot.dim / annot.text / annot.leader /
+  annot.deleteAll; round 10 ids kept as aliases off the ribbon (note = Text, noteL = Leader, dimH / dimV / dimA = locked kind).
+- annot.js: free Dimension (aligned; Shift = h / v by the mouse offset; banner shows the kind; Tab keeps the kind shown when typing
+  starts; no decimals stored); Text (point = anchored 8 px off, empty place = floating { x, y } in the nearest item / the edited item);
+  Leader (tip on a point = anchored + follows it, free tip = { x, y }); textarea box Enter = OK / Shift+Enter = new line;
+  drawing with Format defaults, per-object size / arrow / textAt / slope at; markers tick / arrow / dot; floating text drag;
+  Properties: textarea, floating x / y, free tip shown, 5 slope formats; Delete all (confirm, one Undo step); Format widget
+  (style draft via Style.setAnn, synced in updateRibbon).
+- ribbon.js widget annfmt; workspace.js passes Shift to annMove / annClick; app.css .rb-fmt + .ann-tick; i18n EN + TH keys.
+- Bug found in the browser and fixed: option values "\u0000none" became U+FFFD in the HTML parser, so the Leader / Parameter label
+  selects in Properties showed empty for "none" (round 10 bug too). Sentinels are now "~none" / "~free".
+- Bug found by the logic-api doc test: a "
+" inside a META description broke the generated table row; text reworded.
+- Browser check (scratch server viewer-18, port 5066, SA_STUDIO_MACHINE_DIR + folders in the session scratchpad, a new test .cs only):
+  Dimension aligned 5.10, Shift -> horizontal 5.00 stored kind h; Text floating with 2 lines and {W}; Leader on P3 and with a free tip;
+  Slope label 1:2.00; Format Tick / Degrees / Decimals 3 -> dims redraw "5.000", tick markers, style draft written; Delete all (5) +
+  Undo restores all; Side = Left mirrors the floating text; dragging a floating text on Side Left stores the mirrored x. No console
+  errors from the app (two errors came from my own test scaffolding: prompt() and a synthetic key event on document).
+- Decision: the Slope Format default applies to new labels only (labels store their format when created, as round 10 did).
+- Not done in M2 (M3): grips for annotations, double-click inline edit, full Properties (prefix / suffix / arrow / size / textAt),
+  hover highlight. Checklist tests-manual/round18-checklist.md comes with M5.
+- test-all: 996 passed, 0 failed. Restart: JS / CSS only on the server side -> Ctrl+F5 (no run-viewer.bat restart needed).
+
+== After M2 ==
+- The user answered: keep Arrow as the default end mark. The user then asked: M3, M4, M5 without stopping, no commit, Thai report at the end.
+
+== M3 ==
+- grips.js (pure): annGrips(o) for dim (2 end markers, not draggable, with a hint naming the point; 2 offset grips at the dimension
+  line ends; text grip at textAt), slope (text grip along the link), note (move, size at the text's far top corner, leader tip);
+  fracOnLine (clamp 0-1, 3 decimals), sizeFromDrag (2 x vertical px from the text's middle line, 6-48 whole), isAnnGrip.
+  Decision: the offset grips sit at the two ends of the dimension line (as AutoCAD), not in the middle, so they never sit on the
+  text grip (default text position = middle).
+- gripsui.js: annotation grips join the edited item's grips (also outside Edit, where annotations are editable); world-coordinate
+  grips; live preview through annLive (annDrag.patch); release = one updateAnnotation (specEdit / projEdit) = one Undo step; Esc
+  cancels (gripCancel clears the preview); Esc order unchanged.
+- annot.js: annGripList (selected dann / pann that are shown and editable), annTextCorner (from the drawn text box), annGripPatch
+  (offset snapped to the grid step, textAt / at, size, move floating x / y or anchored dx / dy with grid snap, tip snaps to a real
+  point of the same item = attached, else a free tip), annGripCommit; render refactored to annLive (old drag code unchanged).
+- Double-click on a Text / Leader = the edit box (Enter OK, Shift+Enter new line, Esc cancel); dimension / slope = Properties.
+  Bug found in the browser and fixed: after the first click the annotation is redrawn with grips, so the browser's dblclick did not
+  reach the text; two presses on the same note (or its move grip) within 450 ms now open the box.
+- Properties: dimension decimals (empty = Format default), prefix, suffix, text size, arrow (Default / Tick / Arrow / Dot), text
+  position; slope decimals / size / position; Text / Leader size, arrow (leaders), "Make floating", floating -> attach to a point.
+  Project dimensions get the same rows.
+- Hover: annotation text turns to the hot colour, dimension hit line glows; grips of annotations use the grab cursor.
+- i18n EN + TH keys for all of it.
+- Browser check (viewer-18 scratch): dimension offset grip, text grip (textAt 0.797), leader tip dragged onto P1 -> leader "P1",
+  size grip -> 30 px, move grip of a floating text, double-click edit "Edited", Properties prefix "B = " + decimals 1 -> "B = 5.0".
+  No app errors in the console (only WebSocket retries while the server was stopped between sessions).
+- Tests: annot18.test.js +5 (grips, drag maths, Esc / Select state, grip patches through the Logic API).
+- test-all: 1001 passed, 0 failed.
+
+== M4 ==
+- Moved to a follow-up round 18b (the prompt allows it). Reason: three new kinds need new display lists, three Logic ops, cascades,
+  drawing, three tools, grips, Properties, i18n and tests, about the size of M2 + M3 together; doing them now would rush M5 and
+  the checklist. The shapes stay as in the design doc section 6 (angles / radii / levels, ids A / R / E). No code for them in round 18.
+
+== M5 ==
+- sa_guide.md (MCP guide, embedded in the server: needs run-viewer.bat restarted): Text / Leader shapes (floating at, free tip),
+  dimension / slope optional fields, slope formats, null clears, Format defaults. sa_catalog / sa_describe come from Logic.META /
+  describe (updated in M1). docs/logic-api.md regenerated.
+- Docs: display.md (Annotate tab, round 18 Dimension / Text / Format, "Select state: editing annotations (round 18)", Logic API
+  table), screen.md (Annotate row), drawing-tools.md (grips pointer), i18n.md (glossary rows). Design doc section 9 = outcome.
+- Checklist: tests-manual/round18-checklist.md (about 20 min, no Civil 3D check).
+- CLAUDE.md: Status (round 18 finished, M4 -> 18b, next 18b), plan table rows 18 done + 18b.
+- Version 0.18.0 (Directory.Build.props; EditionTests expects it).
+- prompt-18.md moved to docs/prompts/ (with prompt-18-design.md).
+- All changed text files normalised to CRLF.
+- Not done: the reviewer agent was not run; nothing committed (asked not to).
+- test-all: 1001 passed, 0 failed.
+- Restart: run-viewer.bat (sa_guide.md is embedded and the version changed); desktop app: build-desktop.bat then run-drawer.bat.

@@ -60,12 +60,13 @@ Bottom boundary task: `sa_check` with `code: "Datum"` lists missing stretches as
 
 ## Annotations (web only)
 
-Notes, dimensions and slope labels are web-only display data in the spec's `display` (`sa_get_spec`; `sa_describe` lists `annotations`). They never change the generated C# or what Civil 3D draws. Add them only when the user asks.
+Texts, leaders, dimensions and slope labels are web-only display data in the spec's `display` (`sa_get_spec`; `sa_describe` lists `annotations`). They never change the generated C# or what Civil 3D draws. Add them only when the user asks, one at a time.
 
-- `addNote({ text, at: { point, dx, dy }, leader })`: text at a point + (dx, dy) in drawing units (Side = Right frame). `{Hcrest}` or `{Wcrest*2}` in the text shows the current value. `leader: true` draws a line to the point.
-- `addDim({ kind: "h" | "v" | "aligned", a, b, offset })`: between two point ids. The label shows the parameter automatically when one definition joins the two points with exactly that parameter.
-- `addSlopeLabel({ link, format: "auto" | "ratio" | "percent" })`: straight links only.
-- `updateAnnotation(id, { … })`, `removeAnnotation(ids)`. Ids: N1… notes, D1… dimensions, G1… slope labels.
+- `addNote({ text, at, leader })` = Text / Leader. `at: { point, dx, dy }` = attached to a point (+ dx, dy in drawing units, Side = Right frame) and follows it; `at: { x, y }` = floating, from the origin, follows nothing (use it only when no point fits). `{Hcrest}` or `{Wcrest*2}` in the text shows the current value; a line break makes a new line. `leader`: `true` = arrow to the attached point, a point id = to that point, `{ x, y }` = a free tip, `null` = none.
+- `addDim({ kind: "h" | "v" | "aligned", a, b, offset })`: between two point ids; the value is always measured. The label shows the parameter automatically when one definition joins the two points with exactly that parameter. Optional `prefix`, `suffix` (≤ 20 characters), `decimals`, `arrow` (tick / arrow / dot), `size` (px), `textAt` (0-1).
+- `addSlopeLabel({ link, format })`: straight links only. `format`: `ratio` (default, 1:2.00 = V:H), `ratioHV` (0.50:1), `percent`, `degrees`, `auto`. Optional `decimals`, `size`, `at` (0-1 along the link).
+- `updateAnnotation(id, { … })` (`null` removes an optional field = back to the user's Format default), `removeAnnotation(ids)`. Ids: N1… texts / leaders, D1… dimensions, G1… slope labels.
+- Missing optional fields follow the user's Format defaults (style file); do not set them unless the user asks.
 
 They are bound to point / link ids, so define the points first. A dimension between two subassemblies lives in the project file and is made by the user, not through `sa_apply`. The style file (`.style.json`) is not editable through MCP.
 

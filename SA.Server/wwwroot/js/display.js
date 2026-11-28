@@ -1,7 +1,11 @@
 // Annotations of a drawn subassembly (round 10 M2, docs/display.md): pure helpers, no DOM / state (runs in node).
-//   spec.display.dims   = [{ id: "D1", kind: "h" | "v" | "aligned", a, b, offset, label: "auto" | <parameter> | null, decimals }]
-//   spec.display.slopes = [{ id: "G1", link, format: "auto" | "ratio" | "percent" }]
-//   spec.display.notes  = [{ id: "N1", text, at: { point, dx, dy }, leader: <point id> | null }]   (M3; text may hold {expression})
+//   spec.display.dims   = [{ id: "D1", kind: "h" | "v" | "aligned", a, b, offset, label: "auto" | <parameter> | null, decimals?,
+//                            prefix?, suffix?, arrow?, size?, textAt? }]                       (round 18: the ? fields are optional)
+//   spec.display.slopes = [{ id: "G1", link, format: "auto" | "ratio" | "ratioHV" | "percent" | "degrees", decimals?, size?, at? }]
+//   spec.display.notes  = [{ id: "N1", text, at: { point, dx, dy } | { x, y }, leader: null | <point id> | { x, y }, size?, arrow? }]
+//                          (text may hold {expression}; round 18: a floating text / free leader tip = { x, y } in the Side = Right frame)
+// Missing optional fields take the Format defaults of the style file (annDefaults: dim.decimals / arrow / prefix / suffix,
+// slope.format, text.size), else the built-in ones (round 18, docs/prompts/prompt-18-design.md §3).
 // Project-level (cross-item, round 10 M3): the project file's display.dims with refs { item, point } (see "project-level" below).
 // Annotations are bound to point / link ids (never coordinates), so they follow parameters, scenarios, branches and Side.
 // Coordinates here are the evaluated ones (Spec.evaluate: pts / links, already mirrored for Side = Left).
@@ -11,7 +15,11 @@
 "use strict";
 const Display = (() => {
   const KINDS = ["h", "v", "aligned"];
-  const SLOPE_FORMATS = ["auto", "ratio", "percent"];
+  const SLOPE_FORMATS = ["auto", "ratio", "ratioHV", "percent", "degrees"];
+  const ARROWS = ["tick", "arrow", "dot"];
+  // built-in Format defaults (round 18): used when neither the annotation nor the style file says otherwise
+  const DEFAULTS = { decimals: 2, arrow: "arrow", prefix: "", suffix: "", slopeFormat: "ratio" };
+  const SLOPE_DECIMALS = { ratio: 2, ratioHV: 2, percent: 1, degrees: 1 };
   const AUTO_SLOPE = 0.05;            // auto: steeper than 5 % -> 1:x, else % (user answer 6)
   const DECIMALS = 2;                 // user answer 3
   const LISTS = { dim: "dims", slope: "slopes", note: "notes" };
@@ -33,7 +41,33 @@ const Display = (() => {
   function refs(kind, a){
     if (kind === "dim") return { points: [a.a, a.b], links: [] };
     if (kind === "slope") return { points: [], links: [a.link] };
-    return { points: [a.at && a.at.point, a.leader].filter(Boolean), links: [] };
+    // note: only point ids (a floating text / a free leader tip { x, y } is bound to nothing); never throws on odd shapes
+    const at = a && a.at && typeof a.at === "object" ? a.at : {};
+    return { points: [at.point, a && a.leader].filter(x => typeof x === "string" && x), links: [] };
+  }
+  // ---------- round 18: Format defaults + optional fields ----------
+  const isXY = o => !!o && typeof o === "object" && !Array.isArray(o) && typeof o.x === "number" && typeof o.y === "number" && isFinite(o.x) && isFinite(o.y);
+  const isFloating = note => !!note && isXY(note.at) && typeof note.at.point !== "string";
+  // the defaults of the style file (Style.parse result or null): { decimals, arrow, prefix, suffix, slopeFormat }
+  function annDefaults(style){
+    const d = style && style.dim && typeof style.dim === "object" ? style.dim : {}, g = style && style.slope && typeof style.slope === "object" ? style.slope : {};
+    return { decimals: Number.isInteger(d.decimals) && d.decimals >= 0 && d.decimals <= 6 ? d.decimals : DEFAULTS.decimals,
+             arrow: ARROWS.includes(d.arrow) ? d.arrow : DEFAULTS.arrow,
+             prefix: typeof d.prefix === "string" ? d.prefix.slice(0, 20) : DEFAULTS.prefix,
+             suffix: typeof d.suffix === "string" ? d.suffix.slice(0, 20) : DEFAULTS.suffix,
+             slopeFormat: SLOPE_FORMATS.includes(g.format) ? g.format : DEFAULTS.slopeFormat };
+  }
+  const arrowOf = (a, defs) => ARROWS.includes(a && a.arrow) ? a.arrow : defs && ARROWS.includes(defs.arrow) ? defs.arrow : DEFAULTS.arrow;
+  // per-object text size (whole px 6-48) or the style size
+  const sizeOf = (a, base) => Number.isInteger(a && a.size) && a.size >= 6 && a.size <= 48 ? a.size : base;
+  // fraction along a line (textAt of a dimension, at of a slope label): 0-1, default the middle
+  const fracOf = v => typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(1, v)) : 0.5;
+  // Dimension tool (decision 2): no Shift = aligned; Shift = h or v by the larger component of the mouse offset M from the middle
+  //   of the two points (moved up / down = h, sideways = v), like DIMLINEAR
+  function dimKindFor(A, B, M, shift){
+    if (!shift) return "aligned";
+    const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+    return Math.abs(M.y - my) >= Math.abs(M.x - mx) ? "h" : "v";
   }
   const isStraight = l => !!l && Array.isArray(l.points) && l.points.length === 2 && !l.type;
 
@@ -86,12 +120,17 @@ const Display = (() => {
     const dx = B.x - A.x, dy = B.y - A.y;
     return dim.kind === "h" ? Math.abs(dx) : dim.kind === "v" ? Math.abs(dy) : Math.hypot(dx, dy);
   }
-  const decOf = dim => Number.isInteger(dim.decimals) && dim.decimals >= 0 && dim.decimals <= 6 ? dim.decimals : DECIMALS;
-  function dimText(spec, res, dim){
+  // decimals of a dimension: its own, else the Format default (defs = annDefaults(style)), else 2
+  const decOf = (dim, defs) => Number.isInteger(dim.decimals) && dim.decimals >= 0 && dim.decimals <= 6 ? dim.decimals
+    : defs && Number.isInteger(defs.decimals) ? defs.decimals : DECIMALS;
+  const affix = (dim, defs, k) => typeof dim[k] === "string" ? dim[k] : defs && typeof defs[k] === "string" ? defs[k] : "";
+  // value text with prefix / suffix (round 18): "W = " + "3.00" + " m"
+  const fmtDim = (v, dim, defs) => affix(dim, defs, "prefix") + v.toFixed(decOf(dim, defs)) + affix(dim, defs, "suffix");
+  function dimText(spec, res, dim, defs){
     const v = dimValue(spec, res, dim);
     if (v == null) return null;
     const lb = labelOf(spec, dim);
-    return v.toFixed(decOf(dim)) + (lb ? ` (${lb})` : "");
+    return fmtDim(v, dim, defs) + (lb ? ` (${lb})` : "");
   }
   // dimension line in the evaluated frame: p1 / p2 = ends on the dimension line (extension lines run A -> p1, B -> p2)
   //   F = res.flip (Side Left = -1 mirrors the outward offsets) · offset defaults to dim.offset
@@ -117,17 +156,24 @@ const Display = (() => {
   }
 
   // ---------- slope labels ----------
-  // g = { dx, dy } (run, rise) or an evaluated link { path } · ratio 1:x (x = run / rise, 2 decimals) · percent 5.0% · no sign (direction is in the drawing)
-  function slopeText(g, format){
+  // g = { dx, dy } (run, rise) or an evaluated link { path } · no sign (the direction is in the drawing)
+  //   ratio 1:x (V:H, x = run / rise) · ratioHV x:1 (H:V) · percent 5.0% · degrees 33.7° (vertical = 90.0°)
+  //   auto = ratio when steeper than 5 %, else percent (round 10)
+  //   decimals: the label's own (0-6), else ratio 2 / percent 1 / degrees 1 (round 18 answer 6) · ∞ when the divisor is 0
+  function slopeText(g, format, decimals){
     if (g && g.path){ const a = g.path[0], b = g.path[g.path.length - 1]; g = { dx: b.x - a.x, dy: b.y - a.y }; }
+    g = g || {};
     const run = Math.abs(+g.dx || 0), rise = Math.abs(+g.dy || 0);
-    const fmt = SLOPE_FORMATS.includes(format) ? format : "auto";
-    const ratio = () => "1:" + (rise < 1e-12 ? "∞" : (run / rise).toFixed(2));
-    const pct = () => (run < 1e-12 ? "∞" : (rise / run * 100).toFixed(1)) + "%";
-    if (fmt === "ratio") return ratio();
-    if (fmt === "percent") return pct();
-    return run < 1e-12 || rise / run > AUTO_SLOPE + 1e-12 ? ratio() : pct();
+    let fmt = SLOPE_FORMATS.includes(format) ? format : "auto";
+    if (fmt === "auto") fmt = run < 1e-12 || rise / run > AUTO_SLOPE + 1e-12 ? "ratio" : "percent";
+    const dec = Number.isInteger(decimals) && decimals >= 0 && decimals <= 6 ? decimals : SLOPE_DECIMALS[fmt];
+    if (fmt === "ratio") return "1:" + (rise < 1e-12 ? "∞" : (run / rise).toFixed(dec));
+    if (fmt === "ratioHV") return (run < 1e-12 ? "∞" : (rise / run).toFixed(dec)) + ":1";
+    if (fmt === "percent") return (run < 1e-12 ? "∞" : (rise / run * 100).toFixed(dec)) + "%";
+    return (run < 1e-12 && rise < 1e-12 ? 0 : Math.atan2(rise, run) * 180 / Math.PI).toFixed(dec) + "°";
   }
+  // the format a slope label shows: its own, else the Format default
+  const slopeFormatOf = (g, defs) => SLOPE_FORMATS.includes(g && g.format) ? g.format : (defs && defs.slopeFormat) || DEFAULTS.slopeFormat;
 
   // ---------- notes (M3) ----------
   // {expression} in note text -> its current value (same Expr as number fields: parameters, variables, PX / PY of points ...);
@@ -161,6 +207,29 @@ const Display = (() => {
   }
   // dx / dy that put the note text at T (dragging the text)
   const noteOffsetAt = (A, F, T) => ({ dx: (F === -1 ? -1 : 1) * (T.x - A.x), dy: T.y - A.y });
+  // round 18: a position in the evaluated frame <-> stored { x, y } (Side = Right frame; Side Left mirrors x)
+  const fromStored = (p, F) => ({ x: (F === -1 ? -1 : 1) * p.x, y: p.y });
+  const toStored = (P, F) => { const x = +((F === -1 ? -1 : 1) * P.x).toFixed(3), y = +(+P.y).toFixed(3); return { x: Object.is(x, -0) ? 0 : x, y: Object.is(y, -0) ? 0 : y }; };
+  // leader tip in the evaluated frame: a point id -> that point (null when it does not occur now), { x, y } -> mirrored, else null
+  function leaderTip(res, note, F){
+    const L = note && note.leader;
+    if (typeof L === "string") return pt(res, L);
+    return isXY(L) ? fromStored(L, F) : null;
+  }
+  // where the text of any note is drawn (evaluated frame): { T, anchor, tip } | null (anchor point missing / bad shape)
+  //   anchored: noteGeom as in round 10 · floating: T = (F·x, y); the text grows away from the leader tip, else to the right
+  //   (to the left for Side Left, so the mirrored drawing reads the same); the text itself is never mirrored
+  function notePlace(res, note, F){
+    if (!note || !note.at || typeof note.at !== "object") return null;
+    const tip = leaderTip(res, note, F);
+    if (isFloating(note)){
+      const T = fromStored(note.at, F);
+      return { T, anchor: tip ? (tip.x > T.x ? "end" : "start") : F === -1 ? "end" : "start", tip };
+    }
+    const A = pt(res, note.at.point);
+    if (!A) return null;
+    return { ...noteGeom(note, A, F), tip };
+  }
 
   // ---------- show flags ----------
   // which display groups are drawn now: Civil 3D preview hides all four and keeps their values (decision 11)
@@ -190,9 +259,9 @@ const Display = (() => {
     return A && B ? { A, B, F: A.flip === -1 ? -1 : 1 } : null;
   }
   // text of a project dimension: the value only (no parameter label: the two points are in different items)
-  function projDimText(dim, A, B){
+  function projDimText(dim, A, B, defs){
     const v = dimValue(null, { pts: { a: A, b: B } }, { kind: dim.kind, a: "a", b: "b" });
-    return v == null ? null : v.toFixed(decOf(dim));
+    return v == null ? null : fmtDim(v, dim, defs);
   }
   // remove project annotations bound to a removed item / point. items = [{ id, spec }] now in the workspace.
   //   An item with no spec (file missing) keeps its annotations (hidden); only a removed item or a point gone from a loaded spec removes them.
@@ -227,7 +296,9 @@ const Display = (() => {
     if (opts.c3d || opts.annot === false) return false;
     if (kind === "dim") return !!(pt(res, a.a) && pt(res, a.b));
     if (kind === "slope"){ const q = res && res.links && res.links[a.link]; return !!(q && !q.err && q.path && q.path.length >= 2); }
-    return !!pt(res, a.at && a.at.point);          // note: its anchor point (a leader point that does not occur only hides the leader)
+    if (!a || !a.at || typeof a.at !== "object") return false;
+    if (isFloating(a)) return true;                // round 18: a floating text is always there (it is bound to nothing)
+    return !!pt(res, a.at.point);                  // note: its anchor point (a leader point that does not occur only hides the leader)
   }
   // upright text angle (degrees, screen): normalised to -90 … 90 (vertical = -90, read from the right as in AutoCAD)
   // so text is never upside down or mirrored
@@ -238,8 +309,9 @@ const Display = (() => {
     return a;
   }
 
-  return { KINDS, SLOPE_FORMATS, AUTO_SLOPE, DECIMALS, PREFIX, list, all, find, nextId, refs, isStraight, paramName,
-           autoLabel, labelOf, dimValue, dimText, dimGeom, offsetAt, slopeText, visible, upright, decOf,
+  return { KINDS, SLOPE_FORMATS, ARROWS, DEFAULTS, SLOPE_DECIMALS, AUTO_SLOPE, DECIMALS, PREFIX, list, all, find, nextId, refs, isStraight, paramName,
+           autoLabel, labelOf, dimValue, dimText, fmtDim, dimGeom, offsetAt, slopeText, slopeFormatOf, visible, upright, decOf,
+           annDefaults, arrowOf, sizeOf, fracOf, dimKindFor, isXY, isFloating, fromStored, toStored, leaderTip, notePlace,
            noteText, noteGeom, noteOffsetAt, showFlags, projDoc, isRef, refText, projPoints, projDimText, projPrune, pt };
 })();
 if (typeof module !== "undefined") module.exports = Display;

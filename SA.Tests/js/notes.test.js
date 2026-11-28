@@ -167,7 +167,7 @@ test("addDim on a project doc: refs { item, point } in two items; same item, mis
   const items = twoItems(), doc = Display.projDoc(null, items);
   const r = good(Logic.addDim(doc, { kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i2", point: "P3" }, offset: 1.5 }), "cross");
   eq("D1", r.result, "id");
-  eq({ id: "D1", kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i2", point: "P3" }, offset: 1.5, label: "auto", decimals: 2 }, doc.display.dims[0], "stored");
+  eq({ id: "D1", kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i2", point: "P3" }, offset: 1.5, label: "auto" }, doc.display.dims[0], "stored (round 18: no decimals = Format default)");
   bad(doc, () => Logic.addDim(doc, { kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i1", point: "P2" } }), /belongs in its \.cs/, "same item");
   bad(doc, () => Logic.addDim(doc, { kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i9", point: "P2" } }), /no subassembly i9/, "missing item");
   bad(doc, () => Logic.addDim(doc, { kind: "h", a: { item: "i1", point: "P1" }, b: { item: "i2", point: "P9" } }), /P9 is not a point of i2/, "missing point");

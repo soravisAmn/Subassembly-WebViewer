@@ -69,7 +69,7 @@ test("dimension values change with a parameter and with a scenario; text shows (
   const id = good(Logic.addDim(s, { kind: "h", a: "P1", b: "P2", offset: 1 }), "addDim").result;
   eq("D1", id, "id");
   const d = s.display.dims[0];
-  eq({ id: "D1", kind: "h", a: "P1", b: "P2", offset: 1, label: "auto", decimals: 2 }, d, "stored");
+  eq({ id: "D1", kind: "h", a: "P1", b: "P2", offset: 1, label: "auto" }, d, "stored (round 18: decimals only when given = Format default)");
   eq("3.00 (Wcrest)", Display.dimText(s, run(s), d), "default");
   good(Logic.editParam(s, "Wcrest", { default: 4.25 }), "default 4.25");
   eq("4.25 (Wcrest)", Display.dimText(s, run(s), d), "parameter changed");
@@ -114,7 +114,7 @@ test("addDim / addSlopeLabel / updateAnnotation / removeAnnotation", () => {
   eq("D1", good(Logic.addDim(s, { kind: "h", a: "P1", b: "P2", offset: 1 }), "D1").result, "D1");
   eq("D2", good(Logic.addDim(s, { kind: "aligned", a: "P2", b: "P3", offset: -0.5, label: null, decimals: 1 }), "D2").result, "D2");
   eq("G1", good(Logic.addSlopeLabel(s, { link: "L2" }), "G1").result, "G1");
-  eq("auto", s.display.slopes[0].format, "format default");
+  eq("ratio", s.display.slopes[0].format, "format default (round 18: 1:n)");
   good(Logic.updateAnnotation(s, "D1", { offset: 2.5 }), "drag");
   eq(2.5, s.display.dims[0].offset, "offset");
   good(Logic.updateAnnotation(s, "D1", { label: "Hcrest", decimals: 3, kind: "v" }), "options");

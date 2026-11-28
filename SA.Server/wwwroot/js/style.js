@@ -1,5 +1,6 @@
 // Style by code ("ByCode", round 10): one pure resolver for how a link / shape / point is drawn on the web.
-//   Style file {name}.style.json = { version, codes: { Top: { link, shape, point } }, text: { size } } (docs/display.md).
+//   Style file {name}.style.json = { version, codes: { Top: { link, shape, point } }, text: { size },
+//     dim: { decimals, arrow, prefix, suffix }, slope: { format } } (docs/display.md; dim / slope = round 18 annotation Format defaults).
 //   resolve() order: per-object override (spec display.overrides) -> the object's codes in list order (Datum skipped unless it is the
 //   only code; the first code that has this kind) -> automatic colour (stable hash of the code name) + defaults.
 //   Overrides merge field by field. Web only: nothing here reaches the generated C#.
@@ -24,6 +25,11 @@ const Style = (() => {
   const NO_CODE = "#9a9ea6";
 
   const isNum = v => typeof v === "number" && isFinite(v);
+  const affixOk = v => typeof v === "string" && v.length <= 20;
+  const ANN_KEYS = {
+    dim: { decimals: v => Number.isInteger(v) && v >= 0 && v <= 6, arrow: v => ["tick", "arrow", "dot"].includes(v), prefix: affixOk, suffix: affixOk },
+    slope: { format: v => ["auto", "ratio", "ratioHV", "percent", "degrees"].includes(v) }
+  };
   const isColor = v => typeof v === "string" && /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v.trim());
 
   // ---------- automatic colour: stable across sessions and machines ----------
@@ -162,6 +168,14 @@ const Style = (() => {
     if (!isNum(ver) || ver > 1) return { ok: false, error: `Style file version ${ver} is newer than this app (supports 1).` };
     const warnings = [], st = { ...o, version: 1, codes: {}, text: { ...(o.text && typeof o.text === "object" ? o.text : {}) } };
     if (!(isNum(st.text.size) && st.text.size >= 6 && st.text.size <= 48)){ if ("size" in st.text) warnings.push("text.size ignored"); st.text.size = TEXT_SIZE; }
+    // round 18: annotation Format defaults dim { decimals, arrow, prefix, suffix } / slope { format }; a bad value is dropped
+    // (the default is used), unknown keys are kept
+    for (const [grp, keys] of Object.entries(ANN_KEYS)){
+      if (!(grp in o)) continue;
+      if (!o[grp] || typeof o[grp] !== "object" || Array.isArray(o[grp])){ warnings.push(`${grp} ignored (not an object)`); delete st[grp]; continue; }
+      const g = st[grp] = { ...o[grp] };
+      for (const [k, okFn] of Object.entries(keys)) if (k in g && !okFn(g[k])){ warnings.push(`${grp}.${k} ignored (${JSON.stringify(g[k])})`); delete g[k]; }
+    }
     if (o.codes != null && (typeof o.codes !== "object" || Array.isArray(o.codes))) warnings.push("codes ignored (not an object)");
     else for (const [code, entry] of Object.entries(o.codes || {})){
       if (!entry || typeof entry !== "object" || Array.isArray(entry)){ warnings.push(`${code}: ignored (not an object)`); continue; }
@@ -209,6 +223,22 @@ const Style = (() => {
     return style;
   }
   const textSize = style => style && style.text && isNum(style.text.size) ? style.text.size : TEXT_SIZE;
+  // round 18: set one annotation Format default in place (Annotate › Format): group "text" | "dim" | "slope", null = back to the
+  // built-in default (key removed; text.size back to TEXT_SIZE). A bad value throws (the page only offers valid ones)
+  function setAnn(style, grp, key, v){
+    if (grp === "text" && key === "size"){
+      if (v !== null && !(Number.isInteger(v) && v >= 6 && v <= 48)) throw new Error("text.size must be a whole number 6-48");
+      style.text = { ...(style.text || {}), size: v === null ? TEXT_SIZE : v };
+      return style;
+    }
+    const okFn = ANN_KEYS[grp] && ANN_KEYS[grp][key];
+    if (!okFn) throw new Error(`unknown Format key ${grp}.${key}`);
+    if (v !== null && !okFn(v)) throw new Error(`bad value for ${grp}.${key}: ${JSON.stringify(v)}`);
+    const g = style[grp] = { ...(style[grp] && typeof style[grp] === "object" ? style[grp] : {}) };
+    if (v === null) delete g[key]; else g[key] = v;
+    if (!Object.keys(g).length) delete style[grp];
+    return style;
+  }
 
   // ---------- drawing helpers ----------
   // lineweight in mm -> screen px (fixed width, not zoomed): 0.25 mm = 2.4 px like links before round 10
@@ -227,6 +257,6 @@ const Style = (() => {
   const cleanField = (field, v) => field === "hatch" ? hatchIn(v) : typeof v === "string" ? v.trim() : v;
 
   return { cleanField, LINETYPES, MARKERS, KINDS, FIELDS, DEFAULTS, HATCHES, NEUTRAL, AUTO_PALETTE, NO_CODE, TEXT_SIZE,
-           autoIndex, autoColor, codesOrder, checkField, resolve, empty, parse, serialize, fromColours, setField, textSize, weightPx, dash, hatchTile, isColor };
+           autoIndex, autoColor, codesOrder, checkField, resolve, empty, parse, serialize, fromColours, setField, textSize, setAnn, ANN_KEYS, weightPx, dash, hatchTile, isColor };
 })();
 if (typeof module !== "undefined") module.exports = Style;

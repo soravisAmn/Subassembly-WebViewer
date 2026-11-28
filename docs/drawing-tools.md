@@ -218,7 +218,8 @@ Design: [prompts/prompt-17b-design.md](prompts/prompt-17b-design.md).
 | Image underlay (click the picture where no drawn object is; in or outside Edit) | 4 corners + centre, dashed outline | corner = scale about the opposite corner, aspect kept (`Shift` = free for images calibrated "free"); centre = move; Grid snap applies; a calibrated image becomes "moved after Calibrate" (palette note). Locked image: outline + hint, no grips. `Delete` removes it |
 
 - Double-click a line / point of an Offset Set = Edit Offset Set… (the set itself has no grips).
-- Not in this round: grips for dimensions / notes (round 18), a rotate grip for images (the palette's Rotate stays), arc / shape grips.
+- Annotation grips (dimension offset / text, slope label text, Text move / size, Leader tip) came in round 18: see [display.md](display.md) "Select state: editing annotations (round 18)". They also show outside Edit.
+- Not yet: a rotate grip for images (the palette's Rotate stays), arc / shape grips.
 
 ## Other notes on drawn parts
 

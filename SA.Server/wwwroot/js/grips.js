@@ -151,7 +151,46 @@ const Grips = (() => {
   // the world transform T with T ∘ m = m2 (what UnderlayModel.transform applies)
   const worldTransform = (m, m2) => { const inv = UMx().inverse(m); return inv ? UMx().compose(m2, inv) : null; };
 
+  // ---------- round 18: annotation grips (docs/prompts/prompt-18-design.md §7) ----------
+  // o = { kind: "dim" | "slope" | "note", ann, owner (item id, or "" for a project dimension), F (flip of the frame),
+  //       dim: { A, B } · slope: { a, b } (link ends) · note: { T, tip, corner } (corner = top-right of the text box) }
+  // all positions in world coordinates (the page adds the item's origin). Keys: "ann:<owner>:<id>:<role>".
+  // -> [{ key, kind: "annOff" | "annText" | "annEnd" | "annSlope" | "annMove" | "annSize" | "annTip", at, drag, hint?, … }]
+  function annGrips(o){
+    const a = o.ann || {}, k = role => `ann:${o.owner || ""}:${a.id}:${role}`, out = [];
+    const base = { annKind: o.kind, id: a.id, owner: o.owner || "", F: o.F === -1 ? -1 : 1 };
+    const ok = q => !!q && isFinite(q.x) && isFinite(q.y);
+    if (o.kind === "dim" && o.dim && ok(o.dim.A) && ok(o.dim.B) && typeof Display !== "undefined"){
+      const { A, B } = o.dim, { p1, p2 } = Display.dimGeom(a, A, B, o.F);
+      out.push({ key: k("end:a"), kind: "annEnd", at: A, drag: false, hint: tr("grip.hint.annEnd", { id: a.id, pt: a.a && a.a.point || a.a }), ...base });
+      out.push({ key: k("end:b"), kind: "annEnd", at: B, drag: false, hint: tr("grip.hint.annEnd", { id: a.id, pt: a.b && a.b.point || a.b }), ...base });
+      out.push({ key: k("off1"), kind: "annOff", at: p1, drag: true, A, B, ...base });
+      out.push({ key: k("off2"), kind: "annOff", at: p2, drag: true, A, B, ...base });
+      const t = Display.fracOf(a.textAt);
+      out.push({ key: k("text"), kind: "annText", at: { x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t }, drag: true, p1, p2, ...base });
+    } else if (o.kind === "slope" && o.slope && ok(o.slope.a) && ok(o.slope.b) && typeof Display !== "undefined"){
+      const { a: P, b: Q } = o.slope, t = Display.fracOf(a.at);
+      out.push({ key: k("text"), kind: "annSlope", at: { x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t }, drag: true, p1: P, p2: Q, ...base });
+    } else if (o.kind === "note" && o.note && ok(o.note.T)){
+      out.push({ key: k("move"), kind: "annMove", at: o.note.T, drag: true, ...base });
+      if (ok(o.note.corner)) out.push({ key: k("size"), kind: "annSize", at: o.note.corner, drag: true, T: o.note.T, ...base });
+      if (ok(o.note.tip)) out.push({ key: k("tip"), kind: "annTip", at: o.note.tip, drag: true, ...base });
+    }
+    return out;
+  }
+  const isAnnGrip = g => !!g && typeof g.kind === "string" && g.kind.startsWith("ann");
+  // fraction of M projected on P1 -> P2, clamped 0-1, 3 decimals (text position of a dimension / slope label)
+  function fracOnLine(P1, P2, M){
+    const dx = P2.x - P1.x, dy = P2.y - P1.y, L = dx * dx + dy * dy;
+    if (L < 1e-24) return 0.5;
+    const t = Math.max(0, Math.min(1, ((M.x - P1.x) * dx + (M.y - P1.y) * dy) / L));
+    return +t.toFixed(3);
+  }
+  // text size from the size grip: the grip sits half a text height above the text's middle line, so the new size is twice the
+  // vertical screen distance from that line to the cursor, whole px, 6-48 (the style file rule)
+  const sizeFromDrag = dyPx => Math.max(6, Math.min(48, Math.round(2 * Math.abs(+dyPx || 0))));
+
   return { MAX, CLICK_PX, isSelectState, escStep, gripsFor, pointInfo, isClick, roundStep, dragPointVector, extFromDrag, fmtExt,
-           underlayGripMatrix, worldTransform, underlayAt };
+           underlayGripMatrix, worldTransform, underlayAt, annGrips, isAnnGrip, fracOnLine, sizeFromDrag };
 })();
 if (typeof module !== "undefined") module.exports = Grips;

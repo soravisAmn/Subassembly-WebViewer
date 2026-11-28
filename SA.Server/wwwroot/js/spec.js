@@ -1194,8 +1194,10 @@ const Spec = (() => {
     const keep = (k, ok) => { if (Array.isArray(d[k])) d[k] = d[k].filter(x => ok(x) || (lost.push(x.id), false)); };
     keep("dims", x => P.has(x.a) && P.has(x.b));
     keep("slopes", x => L.has(x.link));
-    keep("notes", x => !!x.at && P.has(x.at.point));
-    for (const x of Array.isArray(d.notes) ? d.notes : []) if (x.leader && !P.has(x.leader)) x.leader = null;
+    // round 18: a floating text ({ x, y }, no point) is bound to nothing and stays; a free leader tip ({ x, y }) stays too
+    const floating = at => !!at && typeof at === "object" && typeof at.point !== "string" && typeof at.x === "number" && typeof at.y === "number";
+    keep("notes", x => !!x.at && (floating(x.at) || P.has(x.at.point)));
+    for (const x of Array.isArray(d.notes) ? d.notes : []) if (typeof x.leader === "string" && !P.has(x.leader)) x.leader = null;
     cleanDisplay(spec);
     return lost;
   }

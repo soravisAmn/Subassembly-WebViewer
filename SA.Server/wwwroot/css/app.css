@@ -104,6 +104,11 @@ button.rb.on{background:var(--accent-soft);border-color:var(--accent);color:var(
 .dropdown .ri{margin-right:2px;color:var(--muted)}
 .rb-sc{display:flex;flex-direction:column;gap:4px;padding:6px 4px 0;font-size:12px;color:var(--muted)}
 .rb-sc select{width:170px;font-family:"IBM Plex Sans Thai",sans-serif}
+/* round 18: Annotate › Format (two columns of label + control) */
+.rb-fmt{display:grid;grid-template-columns:auto auto;gap:0 10px;align-items:center;padding:2px 4px 0}
+.rb-fmt .rb-sc{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;padding:2px 0}
+.rb-fmt .rb-sc select{width:110px}
+.rb-fmt input[type=number]{width:52px}
 .rb-status{align-self:center;font-size:12px;color:var(--muted);padding:0 6px;white-space:nowrap}
 .rb-status.ok{color:var(--ok)}
 /* off = cannot run now (aria-disabled, so the tooltip still shows why) */
@@ -362,6 +367,7 @@ svg#view{width:100%;height:100%;display:block;touch-action:none;user-select:none
 .ann{stroke:var(--ann);fill:none;stroke-width:1;vector-effect:non-scaling-stroke}
 .ann-ext{opacity:.8}
 .ann-arrow{fill:var(--ann);stroke:none}
+.ann-tick{stroke:var(--ann);stroke-width:1.6;fill:none}
 .ann-txt{fill:var(--ann);stroke:var(--paper);stroke-width:3px;paint-order:stroke;font-family:"IBM Plex Mono",monospace;cursor:pointer}
 .ann.sel:not(.ann-txt){stroke:var(--hot)}
 .ann-txt.sel{fill:var(--hot)}
@@ -393,6 +399,11 @@ svg#view{width:100%;height:100%;display:block;touch-action:none;user-select:none
 .grip.off{stroke:var(--muted);fill:var(--line);cursor:help}
 .grip.hot{fill:var(--accent);pointer-events:none}
 .grip.oe{fill:var(--ok)}
+/* round 18: annotation grips (cursor = grab hand) and hover highlight of annotations */
+.grip.ann-grip{stroke:var(--ann);cursor:grab}
+.grip.ann-grip.off{stroke:var(--muted);cursor:help}
+.annots .ann-txt:hover{fill:var(--hot)}
+.annots .ann-hit:hover{stroke:var(--hot);stroke-opacity:.25}
 .ul-pick{fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:6 3;pointer-events:none}
 /* round 17b: Edit Offset Set corner chip (joined ⇄ free) in the Start ± / End ± cells */
 .oe-chip{font-size:11px;padding:1px 6px;margin-right:4px;border-radius:10px;color:var(--muted)}

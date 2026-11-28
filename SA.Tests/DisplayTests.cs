@@ -71,6 +71,20 @@ static class DisplayTests
             Eq(Body(a), Body(b), "body");
         });
 
+        // round 18: floating text, free leader tip, prefix / suffix / arrow / size / textAt, new slope formats, an unknown future key
+        const string Display18 = """{"dims":[{"id":"D1","kind":"aligned","a":"P1","b":"P2","offset":0.4,"label":null,"prefix":"W = ","suffix":" m","arrow":"tick","size":14,"textAt":0.25}],"slopes":[{"id":"G1","link":"L1","format":"degrees","decimals":2,"size":12,"at":0.3},{"id":"G2","link":"L1","format":"ratioHV"}],"notes":[{"id":"N1","text":"free\nline 2","at":{"x":1.5,"y":-2},"leader":{"x":0.2,"y":0.1},"size":16,"arrow":"dot"},{"id":"N2","text":"tip on P2","at":{"x":3,"y":1},"leader":"P2"}],"seq":{"D":1,"G":2,"N":2},"futureKey":{"any":[1,2]}}""";
+        test("round 18 display (floating text, free leader, prefix / suffix, new slope formats, unknown key): body byte-identical, sa-spec keeps every field", () =>
+        {
+            var (plain, _) = Raws();
+            var b = JsonNode.Parse(plain)!.AsObject(); b["display"] = JsonNode.Parse(Display18);
+            string raw = b.ToJsonString();
+            var g1 = Gen(plain); var g2 = Gen(raw);
+            True(g1 != g2, "the sa-spec line differs");
+            Eq(Body(g1), Body(g2), "body");
+            var back = JsonNode.Parse(CodeGenerator.FindBlock(g2)!.SpecJson!)!;
+            True(JsonNode.DeepEquals(JsonNode.Parse(Display18), back["display"]), "display unchanged: " + back["display"]?.ToJsonString());
+        });
+
         test("Build manifest: a display-only change is no parameter change; a default change is", () =>
         {
             BuildManifest Manifest(string raw)

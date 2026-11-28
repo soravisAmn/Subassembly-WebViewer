@@ -1,0 +1,77 @@
+NEXT: done (M0-M5 finished; waiting for the user: checklists + commit permission)
+
+Round 17 (Offset Edges) - unattended run log. Started 2026-11-28.
+
+== M0 ==
+- git status: clean except untracked prompt-17.md, report-prompt-16.log, report-prompt-16b.log. origin/main not newer than HEAD (a8e0a09).
+- Inventory + design: docs/prompts/prompt-17-design.md.
+- Questions 1-8: answered "as proposed" (run instruction). Recorded in the design doc section 9.
+- Decisions:
+  * One set may hold several chains (pile = 2 one-edge chains in one set O1).
+  * Closed chains are stored counter-clockwise, so side 1 = Inside.
+  * New point type is named "alongLine" { from, toward, dist, clamp }: positive dist = beyond "from", away from "toward".
+  * Miter fallbacks are decided when the set is built / updated (current values); later changes only get an info note ("i", web only) so the JS / C# issue counts in DrawingTests stay equal.
+  * Edit dialog = the app's existing dialog (openDialog) with a ghost preview, not a new palette.
+  * No-code links: already the normal case (Links.Add(pts, "") then codes) - no generator change.
+
+== M1 ==
+- spec.js: point type alongLine (evaluator), Offset Edges core (offsetChains, offsetChainsOriented, osetPlan / osetApply / buildOffsetSet,
+  add / update / detach / remove, removeCascade hook osetAfterRemove, web-only notes osetNotes at level "i").
+- logicops.js: addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet (+ META rows, docs/logic-api.md regenerated), alongLine in
+  POINT_DEFS, editPoint refuses derived points, removeObjects reports what happened to sets, describe / toText show sets. AlongLine reserved.
+- C#: PointDef.Clamp, DrawingSpec.OffsetSets (JsonElement, never read), generator case alongLine + helper AlongLine.
+- Decision: an open chain whose links are all edges of one shape is oriented like that shape's counter-clockwise outline, so
+  "inside" works for the pile (two long sides chosen, not the whole shape).
+- Decision: codes - the set's linkCode / pointCode win when set; when empty, codes put on a derived object by hand survive rebuilds.
+- Problem found + fixed: adding AlongLine to the always-emitted helper block made 6 C# tests fail (locked fixture files no longer
+  "untouched": the generated block text changed for every old file). Fixed by emitting AlongLine only when a point uses it, the same
+  rule as LoopN / VN, so existing users' files keep counting as untouched.
+- Problem: the new JS suite printed "passed / failed"; test-all.js reads "ผ่าน / ไม่ผ่าน". Fixed.
+- Tests: SA.Tests/js/offsetedges.test.js (26), 10 new cases in drawing-cases.json (pile, closed rectangle, L Miter, None + extensions,
+  clamp; Right + Left) compared JS vs generated C# on the shim. test-all: 944 passed, 0 failed.
+
+== M2 + M3 (done together: the dialog and the tool share js/offsetedges.js) ==
+- New js/offsetedges.js (loaded after draw.js): tool "oedges" (command offset.edges), Edit Offset Set dialog, Properties group,
+  source-edge highlight, dialog ghost. Hooks: draw.js (setTool, banner, move, click, Enter, typing, overlay, delete note),
+  main.js (Esc back to choosing edges; M / K options beat Move), workspace.js (overlay), ui.js (Properties, right-click
+  "Edit Offset Set...", tree tag "O1 ·", read-only derived points, alongLine fields for ordinary alongLine points),
+  commands.js (button + icon + ? row "M / K (Offset Edges)"), index.html.
+- Decision: the button sits in Draw › Construct right after Offset ("next to the existing Offset"; the existing Offset is in Draw ›
+  Construct, not in Modify as the prompt said). No default key (question 1).
+- Decision: box selection is not re-implemented inside the tool: links selected before pressing the button (click / Shift / box,
+  as everywhere) become the chosen edges; inside the tool a click toggles a link, a click inside a shape adds / drops all its edges.
+- Decision: options are keys in the banner (M = Miter / None, K = codes dialog, X = Auxiliary, Tab / digits = distance) instead of
+  a dialog before the click. Esc in the side step goes back to choosing edges.
+- Decision: the dialog is the app's modal dialog (wide). Its ghost is drawn behind the dialog; the length column is the live readout.
+- Decision: deleting from the canvas (deleteDrawnSet) flashes "Offset Set O1 rebuilt / ended" in the banner.
+- Live check (scratch server port 5064, SA_STUDIO_MACHINE_DIR in the scratchpad, no user project touched): pile drawn, L2 + L4
+  chosen, Inside, lines at 0.05 inside; Edit dialog End +0.1 -> length 3.100, Apply keeps ids and adds alongLine P9; Undo / Redo
+  steps one per action; click inside the shape -> closed loop Inside with 4 miter corners; no script errors.
+- Dashed check (M4 item, done here): Style palette › code Rebar › Linetype dashed -> both set lines get stroke-dasharray 8 5;
+  Properties › Display › Own style › dashed on an uncoded link also works. No code bug found. Likely cause of the report: the
+  Style rows are per code, so a link without a code has no row. Added a hint in the Style palette counting uncoded links.
+- test-all: 944 passed, 0 failed.
+
+== M4 ==
+- AI / MCP: the four set functions are in Logic.META (sa_catalog), applyBatch / sa_apply run them (test "applyBatch ..."),
+  describe (sa_describe) lists offsetSets, toText shows "Offset Sets:", sa_get_spec carries the raw record. sa_guide.md: a row in
+  "Which tool" + an "Offset Edges" section with the example "inset the two long sides of a rectangle by Cover". Proposal preview
+  needs nothing new: the set's lines are ordinary points / links.
+- Dashed check: see M2 + M3 (no code bug; Style palette hint added).
+- Docs: drawing-tools.md (tool row, "Offset Edges (round 17)" section, alongLine point type row), logic-api.md (prose + regenerated
+  table), code-generation.md, display.md ("Dashed lines"), screen.md (ribbon row), i18n.md (glossary: cover, edge).
+- test-all: 944 passed, 0 failed.
+
+== M5 ==
+- Button: Draw › Construct, after Offset (done in M2). No default key; "M / K (Offset Edges)" row in the ? table; commands.test
+  (key collisions) green.
+- Checklists: tests-manual/round17-checklist.md, tests-civil3d/round17-checklist.md (Civil 3D: dashed by Code Set Style, uncoded
+  set, extension, Side Left - Claude Code never opens Civil 3D).
+- Version 0.16.1 -> 0.17.0 (Directory.Build.props). CLAUDE.md status + plan row updated. prompt-17.md moved to docs/prompts/.
+- Final live smoke (scratch server 5064): page loads with no script errors, the server compiles the generated C# of a spec with
+  an alongLine point, Style palette hint shows. Server stopped.
+- Not committed (needs the user's permission). Restart: C# changed -> restart run-viewer.bat; desktop app: build-desktop.bat, then
+  run-drawer.bat.
+- Final test-all: see below.
+- Final test-all first run: 942 passed, 2 failed - EditionTests compare /api/info appVersion with "0.16.1" (as in earlier
+  rounds the version test follows the bump). Changed to 0.17.0. Final test-all: 944 passed, 0 failed.

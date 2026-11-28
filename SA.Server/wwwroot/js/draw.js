@@ -10,9 +10,9 @@
 // aux = โหมด Auxiliary ของชิ้นที่กำลังจะสร้าง (X สลับ — ใช้กับ AUX_TOOLS)
 // branch = "วาดลงกิ่ง" (B): object ที่สร้างด้วยเครื่องมือวาดเข้ากิ่งนี้ (null = เกิดเสมอ)
 const draw = { tool: null, chain: [], cand: null, mouse: null, typing: false, list: [], cyc: null, lastCyc: null, lastPx: null, lastPy: null, aux: false, branch: null };
-const AUX_TOOLS = ["point", "link", "polygon", "ngon", "arc", "fillet", "intersect", "offset"];
+const AUX_TOOLS = ["point", "link", "polygon", "ngon", "arc", "fillet", "intersect", "offset", "oedges"];
 // เครื่องมือที่คลิกบน link (ไม่ใช่ snap จุด)
-const LINK_TOOLS = ["fillet", "intersect", "offset", "extend"];
+const LINK_TOOLS = ["fillet", "intersect", "offset", "extend", "oedges"];
 // ข้อความ "ไม่เกิดตอนนี้" ของ object ที่ off: กิ่งที่ไม่เกิด / ต่อลงถึงดินที่ไม่ต้องต่อ
 const offText = (sp, off) => off === Spec.GROUND_OFF ? tx("draw.offGround") : tx("draw.offBranch", { v1: branchPath(sp, off) });
 const auxDrawing = () => draw.aux && AUX_TOOLS.includes(draw.tool);
@@ -78,7 +78,7 @@ function chooseDrawBranch(){
 const branchPath = (sp, id) => Spec.branchChain(sp, id).reverse().map(b => Spec.branchLabel(sp, b)).join(" › ");
 let drawRes = {};                  // item id -> ผล Spec.evaluate (เทียบ origin) จาก render ล่าสุด
 const TOOL_NAMES = { point: "Point", link: "Link", shape: "Shape", daylight: "Slope to Surface", follow: "Follow Surface", polygon: "Polygon", ngon: "Regular Polygon",
-                     arc: "Arc", fillet: "Fillet", intersect: "Intersect", offset: "Offset", extend: "Extend to Surface", clip: "Clipped Surface Link",
+                     arc: "Arc", fillet: "Fillet", intersect: "Intersect", offset: "Offset", oedges: "Offset Edges", extend: "Extend to Surface", clip: "Clipped Surface Link",
                      cutfill: "Daylight Cut/Fill" };
 // Polygon ด้านเท่า: จำนวนด้าน / โหมดที่ใช้ล่าสุด (inscribed = รัศมีถึงมุม · circumscribed = รัศมีถึงกึ่งกลางด้าน)
 const ngonOpt = () => (state.ngon ||= { n: 5, mode: "inscribed" });
@@ -215,7 +215,13 @@ function deleteDrawnSet(it, list){
   const lostArr = (it.spec.arrays || []).filter(g => !(trial.arrays || []).some(x => x.id === g.id)).map(g => g.id);
   if (lostArr.length && !confirm(tx("draw.deleteArray", { what, v2: lostArr.join(", ") }))) return;
   const n = picked.size + extra.length;
+  // Offset Edges sets (round 17): a set that loses source edges is rebuilt, one that loses a line is detached → say so
+  const osNote = (it.spec.offsetSets || []).map(g => {
+    const t = (trial.offsetSets || []).find(x => x.id === g.id), n0 = g.chains.flatMap(c => c.edges).length;
+    return !t ? tx("draw.osetEnded", { id: g.id }) : t.chains.flatMap(c => c.edges).length !== n0 ? tx("draw.osetRebuilt", { id: g.id }) : null;
+  }).filter(Boolean);
   specEdit(s => { for (const o of objs) Spec.removeCascade(s, DRAWN_KIND[o.type], o.id); }, it, n === 1 ? tx("draw.deleteOne", { v1: objs[0].id }) : tx("draw.deleteN", { n }));
+  if (osNote.length) flashBanner(osNote.join(" · "));
   setSel({ type:"item", item: it.id });
 }
 
@@ -226,6 +232,7 @@ function setTool(t){
   if (t && ann.tool) annEnd();
   draw.tool = t; draw.chain = []; draw.cand = null; draw.hover = null; draw.ix = null; draw.list = []; draw.lastCyc = null; closeTyping(); tip.style.display = "none";
   if (!t) document.body.classList.remove("aux-mode");
+  if (t === "oedges") oeStart();                  // round 17: links selected before the button become the chosen edges
   trackClear();                                   // จบ / เปลี่ยนเครื่องมือ = ล้างจุดที่จับไว้ (แบบ AutoCAD)
   if (typeof updateRibbon === "function") updateRibbon();      // the tool button on the Draw tab shows as pressed
   showBanner(drawBanner());
@@ -249,6 +256,7 @@ function drawBanner(){
              : "Intersect: " + (draw.chain.length ? tx("draw.p.ix2", { v1: draw.chain[0] }) : tx("draw.p.ix1"))
                + (auxDrawing() ? tx("draw.p.ixAux") : ""),
     offset: draw.chain.length ? tx("draw.p.offsetSide", { v1: offsetOpt().d, v2: draw.chain[0] }) : tx("draw.p.offsetLink", { v1: offsetOpt().d }),
+    oedges: oeBanner(),
     extend: tx("draw.p.extend"),
     clip: "Clipped Surface Link: " + [tx("draw.p.clipStart"), tx("draw.p.clipEnd", { v1: draw.chain[0] }),
                                       tx("draw.p.clipRef")][Math.min(draw.chain.length, 2)],
@@ -257,7 +265,7 @@ function drawBanner(){
   document.body.classList.toggle("aux-mode", auxDrawing());
   // โหมด Auxiliary: ป้ายชัดๆ หน้าข้อความ (X = สลับ)
   const br = draw.tool !== "cutfill" && draw.tool !== "extend" && drawBranch() ? tx("draw.p.branch", { v1: branchPath(editItem().spec, draw.branch) }) : "";
-  return br + (auxDrawing() ? tx("draw.p.aux") : "") + t + (["cutfill", "intersect", "offset", "fillet", "extend", "clip"].includes(draw.tool) ? "" : tx("draw.p.tabType"))
+  return br + (auxDrawing() ? tx("draw.p.aux") : "") + t + (["cutfill", "intersect", "offset", "oedges", "fillet", "extend", "clip"].includes(draw.tool) ? "" : tx("draw.p.tabType"))
        + (AUX_TOOLS.includes(draw.tool) ? ` · X = ${draw.aux ? tx("draw.p.backToReal") : "Auxiliary"}` : "") + tx("draw.p.esc");
 }
 function arcBanner(){
@@ -531,6 +539,7 @@ function drawMove(px, py){
     const e = draw.hover ? extendEnd(draw.hover) : null;
     return showTip(px, py, e ? tx("draw.extendAt", { hover: draw.hover, e }) : tx("draw.pointExtend"));
   }
+  if (draw.tool === "oedges") return oeMove(px, py);
   if (draw.tool === "offset"){
     draw.hover = draw.chain.length ? null : filletLinkAt(draw.mouse);
     render();
@@ -568,6 +577,7 @@ function drawClick(px, py){
   if (draw.tool === "fillet") return filletClick();
   if (draw.tool === "intersect") return intersectClick();
   if (draw.tool === "offset") return offsetClick();
+  if (draw.tool === "oedges") return oeClick();
   if (draw.tool === "extend"){
     const id = filletLinkAt(draw.mouse);
     if (!id) return flashBanner(tx("draw.extendStraight"));
@@ -680,6 +690,7 @@ function finishChain(){
   if (draw.ix) return;                                  // Intersect รอเลือก ตัด / ไม่ตัด (ไม่มีค่า default)
   if (draw.tool === "shape" && draw.chain.length >= 3) return finishShape();
   if (draw.tool === "polygon" && draw.chain.length >= 3) return closePolygon();
+  if (draw.tool === "oedges") return oeEnter();
   draw.chain = []; showBanner(drawBanner()); render();
 }
 // ปิด Polygon อิสระ: link จากจุดสุดท้ายกลับจุดแรก + shape จาก link ทั้งหมดตามลำดับ (แบบ Close ของ AutoCAD)
@@ -978,10 +989,11 @@ function commitNgonTyping(){
 // R เป็นนิพจน์ / ชื่อ parameter ได้ · ปุ่ม + = สร้าง parameter ใหม่จากค่าในช่อง · Arc: ติ๊กตามเข็ม / ทางยาว (กรอบ Side = Right)
 function openRadiusTyping(first){
   // Offset ใช้ช่องเดียวกัน (ระยะ แทน รัศมี)
-  const it = editItem(), box = $("dyn"), ofs = draw.tool === "offset", fil = draw.tool === "fillet" || ofs;
+  const it = editItem(), box = $("dyn"), ofs = draw.tool === "offset" || draw.tool === "oedges", fil = draw.tool === "fillet" || ofs;
+  const ofsD = () => draw.tool === "oedges" ? oeOpt().d : offsetOpt().d;
   const g = fil ? null : arcFromMouse(draw.cand);
   draw.typing = true;
-  box.innerHTML = tx("draw.dyn.oneBox", { v1: ofs ? tx("draw.dyn.offset") : fil ? tx("draw.dyn.fillet") : tx("draw.dyn.arc"), v2: ofs ? tx("draw.dyn.distance") : "R", v3: ofs ? esc(offsetOpt().d) : fil ? esc(filletOpt().r) : g ? f3(g.R) : "" })
+  box.innerHTML = tx("draw.dyn.oneBox", { v1: ofs ? tx("draw.dyn.offset") : fil ? tx("draw.dyn.fillet") : tx("draw.dyn.arc"), v2: ofs ? tx("draw.dyn.distance") : "R", v3: ofs ? esc(ofsD()) : fil ? esc(filletOpt().r) : g ? f3(g.R) : "" })
     + (fil ? "" : tx("draw.dyn.arcChecks", { v1: g && g.sweep === "cw" ? " checked" : "", v2: g && g.large ? " checked" : "" }));
   const inp = box.querySelector("[data-f=r]"), names = () => specNames(it);
   const check = () => { const r = checkTyped("r", inp.value.trim(), names()); inp.classList.toggle("bad", !r.ok); inp.title = r.ok ? "" : r.error; };
@@ -1007,7 +1019,11 @@ function commitRadiusTyping(){
   const box = $("dyn"), inp = box.querySelector("[data-f=r]");
   if (inp.classList.contains("bad")) return inp.focus();
   const v = inp.value.trim();
-  if (/^-?[\d.]+$/.test(v) && +v <= 0){ inp.classList.add("bad"); inp.title = draw.tool === "offset" ? tx("draw.dyn.distPos") : tx("draw.dyn.radiusPos"); return inp.focus(); }
+  if (/^-?[\d.]+$/.test(v) && +v <= 0){ inp.classList.add("bad"); inp.title = draw.tool === "offset" || draw.tool === "oedges" ? tx("draw.dyn.distPos") : tx("draw.dyn.radiusPos"); return inp.focus(); }
+  if (draw.tool === "oedges"){
+    if (v){ oeOpt().d = v; OE.prev = null; persist(); }
+    closeTyping(); showBanner(drawBanner()); return render();
+  }
   if (draw.tool === "offset"){
     if (v){ offsetOpt().d = v; persist(); }
     closeTyping(); showBanner(drawBanner()); return render();
@@ -1039,7 +1055,7 @@ function checkTyped(field, v, names){
 }
 function openTyping(first){
   if (draw.tool === "ngon" && draw.mouse) return openNgonTyping(first);
-  if (draw.tool === "fillet" || draw.tool === "offset" || (arcSerStage() && draw.mouse)) return openRadiusTyping(first);
+  if (draw.tool === "fillet" || draw.tool === "offset" || draw.tool === "oedges" || (arcSerStage() && draw.mouse)) return openRadiusTyping(first);
   // Clipped Surface Link: Tab ตอนเลือกเส้นอ้างอิง = ใช้ระดับคงที่ (หน้าต่าง)
   if (draw.tool === "clip"){
     if (draw.chain.length >= 2){ const [a, b] = draw.chain; draw.chain = []; showBanner(drawBanner()); render(); openClip(editItem(), a, b, null); }
@@ -1156,6 +1172,7 @@ function renderDrawOverlay(){
     }
     return;
   }
+  if (draw.tool === "oedges") return oeOverlay(r, poly);       // round 17: chosen edges + ghost lines
   // Offset: link ที่ชี้ / ที่เลือก + เงาเส้นขนานตามด้านของเมาส์
   if (draw.tool === "offset"){
     for (const id of new Set([...draw.chain, draw.hover].filter(Boolean))){

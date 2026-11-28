@@ -29,6 +29,8 @@ Thai labels in quotes are the text shown in the web.
 - An item with no file yet: Output › View generated code (or right-click → "ดูโค้ดที่สร้าง") opens the Code palette read-only, changing with the drawing.
 - Parameter names must not clash with names the code uses (e.g. `F`, `cs`, `P1`, C# keywords); the web warns when naming.
 
+- **Offset Edges** (round 17, [drawing-tools.md](drawing-tools.md#offset-edges-round-17)): the set record `offsetSets` is spec data only (kept in the raw sa-spec JSON, `DrawingSpec.OffsetSets` is never read by the generator). Its lines are ordinary points / links. The new point type `alongLine` generates `Pt? P9 = AlongLine(cs, "P9", P6, P5, 0.1, true);`; the `AlongLine` helper is emitted **only when a point uses it** (like `LoopN` / `VN`), so files without one keep a byte-identical block and still count as untouched. Links without a code were already the normal case (`Links.Add(points, "")`, codes added after). Parity cases (Right + Left): pile, closed rectangle, L Miter, None + extensions, clamp, in `SA.Tests/js/drawing-cases.json`.
+
 ## object → code line
 
 Select a point / link / shape (drawn in the web or from hand-written code) → Properties has a **"โค้ด"** group:

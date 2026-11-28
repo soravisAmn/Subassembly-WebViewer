@@ -88,6 +88,7 @@ document.addEventListener("keydown", e => {
   if (is("bar.osnap") || is("bar.ortho") || is("bar.snap")){ e.preventDefault(); kc.run(); }
   else if (e.key === "Escape"){
     if (draw.ix) intersectCancel();
+    else if (draw.tool === "oedges" && oeEscape()){}                     // round 17: side stage → back to choosing edges
     else if (draw.tool && draw.chain.length){ draw.chain = []; showBanner(drawBanner()); render(); }
     else if (draw.tool) setTool(null);
     else if (addMode) setAddMode(false);
@@ -99,6 +100,8 @@ document.addEventListener("keydown", e => {
   else if (editing && draw.ix && (k === "t" || k === "n")) intersectCommit(k === "t");
   // Arc: T = 3 จุด · E = เริ่ม-ปลาย-รัศมี (สลับระหว่างวาดได้ แบบตัวเลือกใน banner ของ AutoCAD)
   else if (editing && draw.tool === "arc" && (k === "t" || k === "e")) setArcMode(k === "t" ? "3p" : "ser");
+  // Offset Edges (round 17): M = corners Miter / None · K = link / point codes (options of the command beat Move)
+  else if (editing && draw.tool === "oedges" && (k === "m" || k === "k")) oeKey(k);
   // C ระหว่างวาด Polygon อิสระ = ปิดรูป (แบบ Close ของ AutoCAD) · นอกนั้น C = Copy
   else if (k === "c" && editing && draw.tool === "polygon" && draw.chain.length){ if (draw.chain.length >= 3) closePolygon(); else flashBanner(tx("main.aPolygonNeedsAt")); }
   // single keys: P L S I O (draw, Edit only), M C R, X B (Edit only, not during Move / Copy / Rotate), A, F, Z, Delete

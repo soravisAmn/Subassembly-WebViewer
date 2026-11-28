@@ -16,6 +16,7 @@ Right-click a subassembly → **Edit** (or right-click an assembly → **ADD** =
 | Intersect | `I` | Click 2 straight links → choose `T` trim / extend lines to end at the intersection, or `N` no trim (intersection point only); see [Intersect / Offset](#intersect--offset) |
 | Array | | Select objects first (click / box), then press the button → dialog: number of sets, dx, dy, joining (shared point / link); see [array-loop.md](array-loop.md) |
 | Offset | `O` | Set the distance (`Tab` / type a number) → click a straight link → click a side = parallel line (2 points + link) |
+| Offset Edges | | Click edges (inside a shape = all its edges) → `Enter` → click the side = one parallel line per edge that keeps following the edges and the distance (rebar inside a section); see [Offset Edges](#offset-edges-round-17) |
 | Slope to Surface | | Click the start point, move the mouse to choose direction, click = daylight point (slope from the locked button in the bottom bar; none locked = 1:2) |
 | Clipped Surface Link | | Click start → end → reference line (straight link · `Tab` = fixed level) → dialog ("ไม่สูงกว่า" / "ไม่ต่ำกว่า", 3 sets of codes); see [Clipped Surface Link](#clipped-surface-link) |
 | Extend to Surface | | Click a straight link near the end to extend → confirmation dialog (extension link / point codes, maximum distance, move links connected there to the real end); see [Extend to Surface](#extend-to-surface) |
@@ -111,6 +112,22 @@ Civil 3D links are **straight only**, so one curve in the spec becomes **interme
   - Result matches `ParallelY` of `body_rock-pitching.cs` (line parallel to the rock face, perpendicular depth RockThickness; test `offset.test.js`).
 - Generated C#: `Pt? P3 = Offset(cs, "P3", P1, P2, P1, F * -1.0 * RockThickness);` · intersections use the existing `Intersect(...)`.
 
+## Offset Edges (round 17)
+
+Parallel lines for chosen edges of an outline, kept **associative**: change the edges or the distance parameter (e.g. `Cover`) and the lines follow. Typical use: the reinforcement of a pile drawn as two dashed lines inside the two long sides, inset by the cover. The tool is generic (no rebar rules). Button **Offset Edges** in Draw › Construct, next to Offset; no default key. Design: [prompts/prompt-17-design.md](prompts/prompt-17-design.md).
+
+- **Choose edges**: links selected before pressing the button are taken; in the tool a click on a straight link adds / removes it, a click inside a shape adds (again: removes) all its edges. Arcs, follow-surface and auxiliary links are skipped with the reason. 3 or more chosen links at one point = refused. `Enter` = next step.
+- **Side**: move the mouse; the ghost shows the lines; click (or `Enter`) = create, one Undo step "Offset Edges". The side is left / right of each chain's own direction (links joined end to end form a chain). A closed loop, and edges that all belong to one shape, are oriented so the choice reads **Inside / Outside**. `Esc` = back to choosing edges; `Esc` again = clear / leave.
+- **Options while the tool runs**: `Tab` / digits = distance (number, expression, parameter name; `+` makes a parameter; default = last used) · `M` = corners **Miter** (default) / **None** · `K` = optional link / point codes (none by default) · `X` = Auxiliary.
+- **Result**: a set `O1`, `O2` … (`spec.offsetSets`) and ordinary objects: per edge two **Offset** points (existing type), a link between the ends; **Miter** corners are **Intersection** points; an extended / shortened free end is an **Along a line** point. Offset points that are not line ends are auxiliary, so Civil 3D gets exactly the line ends. Tree: the objects show a small `O1 ·` tag.
+- **Corners**: Miter joins neighbouring lines at their intersection; parallel neighbours, or a miter farther than 10 × distance from the corner, fall back to None for that corner with a warning (decided when the set is made / edited; a later parameter change that makes a miter that sharp only adds a note in Messages). None = each edge keeps its own two ends. A closed loop with Miter has no free ends.
+- **Edit Offset Set…** (right-click a line / point of a set, or the button in Properties): set-wide Distance, Corners, Side, Link code, Point code, Auxiliary, and one row per edge: Distance (empty = the set's), **Start ±** / **End ±** (+ extends, − shortens a free end along the line; expressions allowed; disabled on Miter corners), Length readout. Apply = one Undo step; **Detach** keeps the points / links as ordinary objects; **Delete set** removes them.
+- Properties of a set's point: "Part of Offset Set O1", its definition read-only (codes stay editable); selecting a set's line highlights its source edges.
+- **Delete**: deleting a source edge removes its line and rebuilds the rest (chains split there); deleting one of the set's own lines detaches the set (the others stay). Messages / the banner say which.
+- Notes (Messages, web only): a distance that evaluates to 0, an offset passing the opposite edge (distance larger than the shape), a miter that became sharper than 10 × distance.
+- Codes: none by default. **A dashed line needs a link code**: Style by code (web) and the Civil 3D Code Set Style both work by code.
+- Side = Left mirrors like every point type. Generated C#: the derived points / links generate like any other (`Offset`, `Intersect`, `AlongLine`); the set record is spec data only.
+
 ## Extend to Surface
 
 Extends a line down to the ground **only when its end floats above the ground**, like `extendOutside` of `base_rock-pitching.cs` / the end-closing line at O of `body_rock-pitching.cs`.
@@ -155,6 +172,7 @@ A link that **follows the ground but does not pass a reference line** = a bottom
 | Intersection of 2 lines | Intersection of lines a1-a2 and b1-b2 |
 | Extend to ground (Extend to Surface) | Continues along → from past from until it hits the ground, when from floats above it · not floating / no ground = does not occur (no warning) |
 | Offset (parallel line) | End a / b of line a→b shifted perpendicular by `distance` (expression) to the left / right of direction a→b in the Side = Right frame · the Offset tool creates pairs |
+| Along a line (distance) (`alongLine`, round 17) | On the line `toward → from` at signed distance `dist` from `from`: **+ = beyond `from`, away from `toward`** (extends the line), − = back towards `toward` (shortens) · `clamp` (used by Offset Edges): a shortening longer than the line stops at `toward` + warning · zero-length line = warning, not computed · frame independent (Left needs nothing extra) |
 | Point from existing code | A point of the file's code, found by point code (not found = warning, things depending on it are skipped) |
 | Tangent (Fillet) | On the line corner→`towards`, at R / tan(α/2) from the corner (α = angle between the lines) · created only by the Fillet tool |
 

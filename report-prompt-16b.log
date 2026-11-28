@@ -1,0 +1,145 @@
+NEXT: none - round 16b finished (M0-M3). Waiting for: manual checklist tests-manual/round16b-checklist.md + permission to commit.
+
+report-prompt-16b.log - Round 16b (Markdown in the AI chat + Ctrl+S saves the project), unattended run
+Started 2026-11-28 05:05. Base commit e6d344d (= origin/main after git fetch, nothing to pull).
+Pending before this run (the user's, left as they are): M CLAUDE.md (status / plan for 16b-21), M docs/ideas/IDEA#2.md
+(queue items), ?? prompt-16b.md, ?? report-prompt-16.log.
+
+======================================================================
+M0  Inventory and design
+Start: 2026-11-28 05:05   End: 2026-11-28 05:25
+----------------------------------------------------------------------
+Changed files:
+  + docs/prompts/prompt-16b-design.md   (decisions, inventory, own choices)
+  + report-prompt-16b.log               (this file, untracked)
+Tests (test-all.bat, baseline, no code change): C# 361 passed; all 44 JS suites ok. PASSED: 846 passed, 0 failed.
+Decisions: all 8 M0 questions = proposed default (design doc section 1). Library: markdown-it 15.0.3 (MIT).
+Choices / differences from the prompt (design doc sections 2-3):
+  - (changed) The chat already had a tiny Markdown renderer (ChatCore.md: fences, inline code, bold, lists).
+    It stays as a fallback; the new js/mdrender.js replaces it in the page.
+  - (changed) The message menu has no "copy raw Markdown" item today (only Delete): M2 adds "Copy text".
+  - Ctrl+S: the project step is decided AFTER the .cs / code step finished (saving a new .cs changes the project).
+  - Ctrl+Shift+S is free (no command key, nothing in main.js).
+Desktop Ctrl+S finding (Drawer repo read only, nothing edited):
+  - SA.Desktop/BrowserForm.cs: AreBrowserAcceleratorKeysEnabled = false -> the browser's own Ctrl+S action is off,
+    but WebView2 still delivers the keydown to the page. No KeyPreview / ProcessCmdKey / AcceleratorKeyPressed.
+  - SA.Desktop/HostScript.cs: capture keydown stops only F12 and Ctrl+Shift+I/J/C.
+  - => The shell does NOT swallow Ctrl+S. Most likely cause of "Ctrl+S does nothing": the page never saved the
+    project with Ctrl+S and shows nothing when no .cs / code is unsaved (fixed in M3). No Drawer change needed.
+  - Note: D:\test_cad\Subassembly-Drawer\publish\SubassemblyDrawer\wwwroot is an old Thai UI copy (27 Nov);
+    run-drawer.bat uses SA.Desktop\bin\Debug, so it is only a problem if the user starts the publish exe.
+Problems found (not fixed):
+  - Pre-existing bug, workspace.js showBanner(t): the parameter `t` shadows the global t(), so
+    `t("ws.addMode")` would throw when showBanner("") runs while Add mode is on. Not touched (out of scope).
+Check by hand: docs/prompts/prompt-16b-design.md sections 1 and 3.
+
+======================================================================
+M1  Renderer + vendored library + node tests
+Start: 2026-11-28 05:25   End: 2026-11-28 05:45
+----------------------------------------------------------------------
+Changed files:
+  + SA.Server/wwwroot/lib/markdown/markdown-it.min.js   (npm markdown-it 15.0.3, dist/browser/markdown-it.umd.min.js, 100 KB)
+  + SA.Server/wwwroot/lib/markdown/LICENSE, VERSION     (MIT; VERSION has the SHA-256)
+  + SA.Server/wwwroot/js/mdrender.js                     (MdRender.render / raw / safeUrl / tableTsv; token allow-list)
+  + SA.Tests/js/mdrender.test.js                         (48 tests: rendering, streaming prefixes, attack list, limits)
+  + docs/third-party.md                                  (dockview 8.9.0, Tabler Icons, markdown-it 15.0.3 + bundled deps)
+  M SA.Server/wwwroot/js/i18n.js                         (chat.copyText, chat.copied, chat.copyFailed, chat.md.* in EN + TH)
+  M README.md (docs index row), docs/testing.md (mdrender row)
+Tests: test-all.bat -> C# 361 passed; 45 JS suites ok (new: mdrender.test.js 48). PASSED: 894 passed, 0 failed.
+  First run of mdrender.test.js: 12 failures, all in my test, not the renderer: the "no javascript: / onerror= /
+  style=" checks looked at the whole output, including escaped visible text (a bad link is shown as its plain text,
+  as the prompt requires). Changed the check to the markup only (all tags + attributes); text stays escaped.
+Assumptions / choices:
+  - Interpretation of the attack-list rule "output contains none of javascript:, on\w+=, style= ...": applied to the
+    markup (tags and attributes). The words may appear as escaped text when the model writes them.
+  - markdown-it options: html false, linkify false, typographer false, breaks true (one newline = line break, as the
+    old chat renderer), maxNesting 40 (nesting bombs are cut, rest shown as text).
+  - <ol start="n"> kept (attribute not in the prompt's list; integer only) so "3. x" lists number correctly.
+  - The 200 KB limit is on the text length in characters (200 000).
+  - Bundled markdown-it deps (entities is BSD-2-Clause) are listed in docs/third-party.md.
+  - Download: npm pack from registry.npmjs.org into the session scratch folder; only the UMD file + LICENSE copied.
+Problems found: none new.
+Check by hand: nothing yet (no UI in M1).
+
+======================================================================
+M2  Chat integration
+Start: 2026-11-28 05:45   End: 2026-11-28 06:20
+----------------------------------------------------------------------
+Changed files:
+  M SA.Server/wwwroot/js/chat.js      (assistant text via MdRender with a per-message cache; incremental render: only
+                                        changed messages are replaced; horizontal scroll of .md-scroll / pre kept;
+                                        streamed text rendered at most every 100 ms; Copy / Copy table / Show raw text /
+                                        Show formatted; link clicks + middle clicks intercepted -> saHost.openExternal or
+                                        window.open(noopener); links not draggable; menu item "Copy text" = raw text)
+  M SA.Server/wwwroot/css/app.css     (md-* rules: small headings, code block head, table box with sideways scroll,
+                                        alignment classes, tabular numbers; colours from the theme variables)
+  M SA.Server/wwwroot/index.html      (lib/markdown/markdown-it.min.js after dockview; js/mdrender.js before chat.js)
+  M SA.Server/Ai/ClaudeCodeProvider.cs (system prompt: one sentence about Markdown / narrow tables / no HTML or images)
+  M SA.Tests/AiTests.cs               (the sentence is in the system prompt)
+  M SA.Tests/js/chat.test.js          (+2: script order + vendored files; only assistant text through MdRender, throttle)
+  M docs/ai-chat.md ("Markdown in the answers"), docs/security.md ("Chat output")
+Tests: test-all.bat -> C# 361 passed; 45 JS suites ok. PASSED: 896 passed, 0 failed.
+Live check (preview viewer-16b on :5063, SA_STUDIO_MACHINE_DIR + folders in the session scratch, no real project; the
+/api/ai/status and /api/ai/chat answers were stubbed in the page with a fake SSE stream, Claude Code was not called):
+  - table (alignment, code / Thai in cells), heading, code block, nested list, quote, rule, link rendered; no <img>,
+    no <script> in the list; javascript: link and <script> shown as text; image = alt + link.
+  - link click: window.open("https://example.com/docs", "_blank", "noopener"), page URL unchanged.
+  - Copy table -> "id\tfile\t...\r\nT1\t..." ; Copy -> the code only; button shows "Copied".
+  - table wider than the palette: palette 263 px, table box 241 px, table 346 px (scrolls inside its box).
+  - Problem found and fixed: the sideways scroll of a table INSIDE the streaming message was lost (I read scrollLeft
+    of the old node after it had left the page). Now read before the swap; re-checked: 45 px kept mid-stream and at the end.
+  - A selection in an earlier answer stays while another answer streams (node not replaced).
+  - Dark theme (prefers-color-scheme) looks right; no console errors.
+Assumptions / choices:
+  - The "More" (⋯) menu had no copy item: added "Copy text" (raw text) as the prompt expects one.
+  - At the end of a reply, send() focuses the input box (existing behaviour): this clears a selection made while
+    streaming. The prompt allows losing a selection made during streaming; after the reply nothing re-renders an
+    unchanged message, so later selections stay.
+Problems found (not fixed): none new.
+Check by hand: a real Claude answer with a table (checklist), Copy table -> paste in Excel, link in the desktop app.
+
+======================================================================
+M3  Ctrl+S / Ctrl+Shift+S, docs, version, checklist
+Start: 2026-11-28 06:20   End: 2026-11-28 06:55
+----------------------------------------------------------------------
+Changed files:
+  + SA.Server/wwwroot/js/savekey.js     (SaveKey.fileStep / projectStep / plan / message, pure; saveKeyRun = page glue)
+  + SA.Tests/js/savekey.test.js         (12 tests: every combination of section 2 + banner text + registry + order)
+  M SA.Server/wwwroot/js/main.js        (Ctrl+S -> saveKeyRun(e.target); Ctrl+Shift+S -> proj.saveAs, before the field check)
+  M SA.Server/wwwroot/js/commands.js    (proj.save shortcut "Ctrl+S" (no keys); proj.saveAs "Ctrl+Shift+S" + keys; ? table row)
+  M SA.Server/wwwroot/js/editor.js      (saveNow returns the save promise; no behaviour change)
+  M SA.Server/wwwroot/js/chat.js        (the chat input lets Ctrl+S / Ctrl+Shift+S through; other keys still stopped)
+  M SA.Server/wwwroot/js/i18n.js        (save.done / nothing / scratch / readOnly, help.saveAs; help.saveCs text updated; EN + TH)
+  M SA.Server/wwwroot/index.html        (js/savekey.js before js/main.js)
+  M Directory.Build.props 0.16.0 -> 0.16.1; SA.Tests/EditionTests.cs (expected version)
+  M docs/screen.md (shortcut table), docs/projects.md (Save / Save as), docs/testing.md (savekey row), CLAUDE.md (status, plan)
+  + tests-manual/round16b-checklist.md
+  moved prompt-16b.md -> docs/prompts/prompt-16b.md (was untracked; plain move)
+Tests: test-all.bat -> C# 361 passed; 46 JS suites ok (new: savekey.test.js 12). PASSED: 908 passed, 0 failed.
+Live check (preview :5063, scratch machine folder, a new scratch project p16b in the session scratch folder):
+  - no project, nothing open: Ctrl+S -> "Nothing to save".
+  - project changed (surface on/off): header "project: p16b *" -> Ctrl+S -> "Saved: p16b.assembly.json", * gone.
+  - unchanged: "Nothing to save". Ctrl+Shift+S -> the "Save project as" dialog.
+  - second tab on the same project (read-only): Ctrl+S -> "This tab is read-only: the project file was not saved", no alert.
+  - Problem found and fixed: in the chat input box Ctrl+S did nothing (the box stops every keydown, so the browser's own
+    "Save page" could open). Now Ctrl+S / Ctrl+Shift+S pass; a letter typed there still never reaches the drawing tools.
+  - Not live-checked: Edit mode .cs + project in one press, scratch with an item (unit-tested; in the checklist).
+Desktop Ctrl+S finding (repeated from M0; Drawer repo not edited):
+  - The shell does not swallow Ctrl+S: BrowserForm.cs sets AreBrowserAcceleratorKeysEnabled = false (browser action
+    off, key still delivered to the page); HostScript.cs only catches F12 and Ctrl+Shift+I/J/C. No fix needed in the
+    Drawer. Cause of "Ctrl+S does nothing": the page never saved the project and gave no feedback (fixed here).
+  - The Drawer only needs build-desktop.bat (it imports SA.Server from this repo). Do not use publish\SubassemblyDrawer
+    (an older copy of the UI from 27 Nov).
+Assumptions / choices:
+  - Read-only notice wins over the scratch notice (a read-only tab never writes).
+  - "Saved:" lists only files really written (an unchanged code panel is not listed; a failed save shows its own
+    message and no banner).
+  - Two identical banners within 1.5 s: the first one's timer clears the second (flashBanner compares the text).
+    Pre-existing, cosmetic, not changed.
+Problems found (not fixed, pre-existing):
+  - workspace.js showBanner(t): parameter shadows t(); `t("ws.addMode")` throws if called with "" in Add mode.
+  - flashBanner timer race with the same text (above).
+Other: prompt-17.md appeared untracked in the repo root during this run (not created by me; left as it is).
+Restart: C# changed (system prompt) -> restart run-viewer.bat; desktop app -> build-desktop.bat then run-drawer.bat.
+Nothing committed, nothing staged. Waiting for permission to commit (report-prompt-16b.log stays untracked).
+Check by hand: tests-manual/round16b-checklist.md (about 10 min, includes the desktop app).

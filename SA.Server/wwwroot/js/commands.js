@@ -25,6 +25,8 @@ const Commands = (() => {
     fillet: "<path d=\"M4 4V12\" /><path d=\"M12 19H24\"/><path d=\"M4 12C4 16 8 19 12 19\" class=\"warm\"/><path d=\"M4 12V19H12\" stroke-dasharray=\"2 2\"/>",
     intersect: "<path d=\"M4 18L16 6\"/><path d=\"M4 6L14 12\" /><path d=\"M14 12L24 18\" stroke-dasharray=\"2 2\"/><circle cx=\"12.3\" cy=\"10.8\" r=\"2.4\" class=\"good\"/>",
     offset: "<path d=\"M4 17L22 5\"/><path d=\"M7 21L25 9\" class=\"warm\"/><path d=\"M13 11L15.5 14.5\" stroke-dasharray=\"1.5 1.5\"/>",
+    // round 17: Offset Edges = an outline with dashed lines inside along two of its edges
+    oedges: "<path d=\"M6 2H22V20H6Z\"/><path d=\"M9 4.5V17.5M19 4.5V17.5\" class=\"warm\" stroke-dasharray=\"2.2 1.6\"/>",
     array: "<path d=\"M3 4H8V8\"/><path d=\"M8 8H13V12\" class=\"warm\"/><path d=\"M13 12H18V16\" class=\"warm\"/><path d=\"M18 16H23V20\" class=\"warm\"/>",
     daylight: "<path d=\"M2 18H26\" class=\"ground\"/><path d=\"M5 4L17 18\" stroke-dasharray=\"3 2\"/><circle cx=\"5\" cy=\"4\" r=\"2\" class=\"hollow\"/><circle cx=\"17\" cy=\"18\" r=\"2.4\" class=\"good\"/>",
     follow: "<path d=\"M2 12L8 15L14 10L20 16L26 13\" class=\"ground\"/><path d=\"M8 15L14 10L20 16\" class=\"goodline\"/>",
@@ -265,6 +267,8 @@ const Commands = (() => {
         ...(key ? { shortcut: key, keys: [key.toLowerCase()], keyRun: () => setTool(t) } : {}),
         active: c => c.tool === t,
         run: () => pickTool(t) })),
+    // round 17: Offset Edges (no default key) — select edges, Enter, click the side; the lines follow the edges and the distance
+    { id: "offset.edges", edit: true, tool: "oedges", svg: TOOL_SVG.oedges, active: c => c.tool === "oedges", run: () => pickTool("oedges") },
     { id: "draw.aux", icon: "line-dashed", edit: true, shortcut: "X", keys: ["x"], keyIdle: true,
       run: () => { if (draw.tool) toggleDrawAux(); else toggleAuxSel(); } },
 
@@ -348,7 +352,7 @@ const Commands = (() => {
     { id: "draw", label: "Draw", contextual: true, panels: [
       { title: "Draw", items: ["draw.point", "draw.link", "draw.shape", ["draw.polygon", "s"], ["draw.ngon", "s"], ["draw.arc", "s"]] },
       { title: "Surface", items: [["draw.daylight", "s"], ["draw.follow", "s"], ["draw.extend", "s"], ["draw.clip", "s"], ["draw.cutfill", "s"]] },
-      { title: "Construct", items: [["draw.intersect", "s"], ["draw.offset", "s"], ["draw.fillet", "s"], ["draw.array", "s"], ["draw.aux", "s"]] }] },
+      { title: "Construct", items: [["draw.intersect", "s"], ["draw.offset", "s"], ["offset.edges", "s"], ["draw.fillet", "s"], ["draw.array", "s"], ["draw.aux", "s"]] }] },
     { id: "modify", label: "Modify", contextual: true, panels: [
       { title: "Modify", items: ["mod.move", "mod.copy", "mod.rotate", "sel.delete"] }] },
     { id: "logic", label: "Logic", contextual: true, panels: [
@@ -408,6 +412,7 @@ const Commands = (() => {
     [tr("help.g.draw"), [{ ids: ["draw.point", "draw.link", "draw.shape"], text: "Point / Link / Shape" },
                { id: "draw.intersect", text: tr("help.intersect") },
                { id: "draw.offset", text: tr("help.offset") },
+               [tr("help.k.oedges"), tr("help.oedges")],
                ["Tab", tr("help.tab")], [tr("help.k.typeNumber"), tr("help.typeNumber")],
                [tr("help.k.enterRight"), tr("help.enterDraw")], [tr("help.k.polygonC"), tr("help.polygonC")],
                ["Tab (Regular Polygon)", tr("help.ngonTab")],

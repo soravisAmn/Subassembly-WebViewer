@@ -63,6 +63,8 @@ For a selected drawn point / link / shape: **Style** = ByCode (default) or ก�
 
 `display` is written only when it holds something, so a spec without overrides stays byte-identical to before.
 
+**Dashed lines (checked in round 17):** Style palette › a code › Link Linetype `dashed` gives every link with that code `stroke-dasharray` (pattern `DASH` in `style.js`); Properties › Display › own style › Linetype works for one link. A link **without a code has no row** in the Style palette (rows are per code), which was the likely cause of "dashed cannot be set"; the palette now says how many drawn links have no code. Offset Edges lines get a code from the set's Link code (none by default).
+
 ## Style palette
 
 Dockable palette `Style` (default: a tab behind Properties on the right; View › Palettes › Style). Header: style file name + `*`. Buttons: **Save style**, **สร้าง style จากสีที่เห็นตอนนี้** (writes the colour each code shows now; codes that already have a link colour keep it), **Open style file…**. One block per code in the project (codes only in the style file are greyed): Link colour / linetype / weight, Shape fill / alpha / hatch (+ hatch colour), Point colour / marker / size. Bold label = set in the style file; `↺` = back to automatic for that kind; `×` = remove the code from the style file. Unsaved edits survive a reload of the tab.

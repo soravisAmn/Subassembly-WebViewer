@@ -33,10 +33,24 @@ You cannot accept proposals or write files. Never edit `.cs` files or `sa-spec` 
 | A bottom edge along the ground, not past a line (`min(ground, level)`) | `addFollowClipped` |
 | Extend a line to the ground only when its end floats | `addExtendToGround` |
 | Parallel line | `addOffset` |
+| Parallel lines along several edges that keep following them (rebar inside a section) | `addOffsetSet` (see "Offset Edges") |
 | Intersection of two lines | `addIntersect`, or point type `intersect` |
 | Cut or fill slope chosen by the ground | `addCutFill` |
 | Repeat a set | `addArray`; a count computed at run time needs `loop` |
 | Clamp a value the user enters | Parameter `min` / `max` / `positive` |
+
+## Offset Edges
+
+`addOffsetSet(links, { distance, inside | side, join, linkCode, pointCode })` makes one line per chosen straight link, at `distance` (a parameter such as `Cover`). The lines are ordinary points / links that follow the edges and the distance; the set (`O1` …) keeps the meaning, shown by `sa_describe` (`offsetSets`) and `sa_get_spec`. Links joined end to end form chains; corners are `miter` (default) or `none`. `inside: true` works for a closed loop and for edges of one shape. Change it with `updateOffsetSet` (per edge: `distance`, `extStart` / `extEnd`, + extends, - shortens a free end); `detachOffsetSet` keeps the lines as ordinary objects; `removeOffsetSet` deletes them. Never edit the derived points directly. No codes by default: a dashed line in the web or in Civil 3D needs a link code (Style by code / Code Set Style).
+
+Example: inset the two long sides of a rectangle (shape links L1 top, L2 right, L3 bottom, L4 left) by Cover:
+
+```json
+[
+  { "fn": "addParam", "args": [{ "name": "Cover", "default": 0.05, "positive": true, "unit": "length" }] },
+  { "as": "o", "fn": "addOffsetSet", "args": [["L2", "L4"], { "distance": "Cover", "inside": true, "linkCode": "Rebar" }] }
+]
+```
 
 ## Codes
 

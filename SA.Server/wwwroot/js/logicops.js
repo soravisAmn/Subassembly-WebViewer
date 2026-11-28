@@ -9,7 +9,7 @@ if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis
 const Logic = (() => {
   // ชื่อที่โค้ด C# ที่สร้างใช้เอง (ตรงกับ CodeGenerator.Reserved) — ตั้งเป็นชื่อ parameter / เงื่อนไข / variable ไม่ได้
   const RESERVED = new Set(("cs F Deg Pt Measure Source surface Math Point Link Shape ObjectId " +
-    "Seg Arc Delta Polar SlopeLength SlopeToSurface OnSurface Between Intersect Offset ExtendToGround Opt FollowClipped Tangent Rotate Arc3 ArcR Fillet Join AddPoint AddLink AddShape " +
+    "Seg Arc Delta Polar SlopeLength SlopeToSurface OnSurface Between Intersect Offset AlongLine ExtendToGround Opt FollowClipped Tangent Rotate Arc3 ArcR Fillet Join AddPoint AddLink AddShape " +
     "i FollowSurface Check Warn TargetSurface GetLong GetDouble Elevation Ground Exists PX PY Eq Try Cond Val V VN FirstOf Severe abstract as base bool break byte case catch char checked class const continue " +
     "decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal " +
     "is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc " +
@@ -425,6 +425,38 @@ const Logic = (() => {
   const addCutFill = wrap((s, o) => Spec.addCutFill(s, o));
   const addIntersect = wrap((s, l1, l2, o) => Spec.addIntersect(s, l1, l2, o));
   const addOffset = wrap((s, id, dist, side, o) => Spec.addOffset(s, id, dist, side, o));
+  // ---------- Offset Edges sets (round 17) ----------
+  // o / patch expressions are checked like other number fields · opts.ctx = evaluation context for the Miter fallbacks (default Layout, default values)
+  const needSet = (s, id) => (s.offsetSets || []).find(g => g.id === id) || fail(`No Offset Set ${id}.`);
+  const osetExprs = (s, o, opts) => {
+    for (const k of ["distance", "extStart", "extEnd"]) if (o[k] != null && String(o[k]).trim() !== "") o[k] = checkExpr(s, o[k], "num", opts, k);
+    for (const k of ["linkCode", "pointCode"]) if (o[k] != null && /[\s"\\]/.test(String(o[k]).trim())) fail(`${k} "${o[k]}" cannot contain spaces or quotes.`);
+  };
+  function addOffsetSet(spec, links, o, opts){
+    return txn(spec, s => {
+      o = { ...(o || {}) };
+      osetExprs(s, o, opts);
+      const r = Spec.addOffsetSet(s, asList(links), o, opts && opts.ctx);
+      if (r.error) fail(r.error);
+      const g = needSet(s, r.set);
+      return { result: r.set, points: Object.values(g.made).filter(id => byId(s.points, id)), links: Object.keys(g.made).filter(k => k.endsWith(".l")).map(k => g.made[k]), skipped: r.skipped, warnings: r.warnings };
+    });
+  }
+  function updateOffsetSet(spec, id, patch, opts){
+    return txn(spec, s => {
+      needSet(s, id);
+      patch = JSON.parse(JSON.stringify(patch || {}));
+      osetExprs(s, patch, opts);
+      for (const e of patch.edges || []) osetExprs(s, e, opts);
+      const r = Spec.updateOffsetSet(s, id, patch, opts && opts.ctx);
+      if (r.error) fail(r.error);
+      return { result: id, removed: r.removed, warnings: r.warnings.concat(r.removed.length ? [`Removed with the change: ${r.removed.join(", ")}`] : []) };
+    });
+  }
+  const detachOffsetSet = (spec, id) => txn(spec, s => { needSet(s, id); Spec.detachOffsetSet(s, id); return { result: id }; });
+  function removeOffsetSet(spec, id){
+    return txn(spec, s => { needSet(s, id); const an0 = annIds(s); const r = Spec.removeOffsetSet(s, id); return { result: id, removed: r.removed, ...annLostWarn(s, an0) }; });
+  }
   const addExtendToGround = wrap((s, id, end, o) => Spec.addExtendToGround(s, id, end, o));
   const addFollowClipped = wrap((s, from, to, o) => Spec.addFollowClipped(s, from, to, o));
   const addArray = wrap((s, sel, o) => Spec.addArray(s, sel, o));
@@ -494,6 +526,7 @@ const Logic = (() => {
       variables: (lg.variables || []).map(v => ({ name: v.name, kind: v.kind || "double", unit: v.unit || "number", expr: v.expr, ...(v.rules && v.rules.length ? { rules: v.rules } : {}), ...(v.note ? { note: v.note } : {}), ...(L && L.vars ? { value: L.vars[v.name] ?? null } : {}) })),
       conditions: (lg.conditions || []).map(c => ({ name: c.name, expr: c.expr, ...(c.note ? { note: c.note } : {}), ...(L && L.conds ? { value: L.conds[c.name] ?? null } : {}) })),
       decisions: decs,
+      ...(spec.offsetSets && spec.offsetSets.length ? { offsetSets: spec.offsetSets.map(osetDesc) } : {}),
       arrays: (spec.arrays || []).map(g => ({ id: g.id, sets: g.n, dx: g.dx, dy: g.dy, source: [...g.source.points, ...g.source.links, ...g.source.shapes],
         ...(g.loop ? { loop: { n: g.loop.n, nMax: g.loop.nMax, nRound: g.loop.nRound || "floor" }, ...(L && L.loops ? { value: L.loops[g.id] } : {}) } : {}) })),
       always: { points: spec.points.filter(always).map(o => o.id), links: spec.links.filter(always).map(o => o.id), shapes: spec.shapes.filter(always).map(o => o.id) },
@@ -505,6 +538,13 @@ const Logic = (() => {
       risks: Spec.branchRisks(spec)
     };
   }
+
+  // Offset Edges set for describe / toText (round 17)
+  const osetDesc = g => ({ id: g.id, distance: g.distance, side: g.side, join: g.join, ...(g.linkCode ? { linkCode: g.linkCode } : {}), ...(g.pointCode ? { pointCode: g.pointCode } : {}), ...(g.aux ? { aux: true } : {}),
+    chains: g.chains.map(c => ({ closed: !!c.closed, edges: c.edges.map(e => ({ link: e.link, ...(e.rev ? { rev: true } : {}), ...(e.distance ? { distance: e.distance } : {}), ...(e.extStart ? { extStart: e.extStart } : {}), ...(e.extEnd ? { extEnd: e.extEnd } : {}) })) })),
+    lines: Object.keys(g.made).filter(k => k.endsWith(".l")).map(k => g.made[k]), points: Object.keys(g.made).filter(k => !k.endsWith(".l")).map(k => g.made[k]) });
+  const osetText = g => `${g.id}: Offset Edges ${g.chains.map(c => c.edges.map(e => e.link + (e.distance ? `(d=${e.distance})` : "") + (e.extStart ? `(start ${e.extStart})` : "") + (e.extEnd ? `(end ${e.extEnd})` : "")).join("-") + (c.closed ? " closed" : "")).join(" + ")}`
+    + ` · distance ${g.distance} · ${g.side === -1 ? "right" : "left"} · ${g.join}${g.linkCode ? " · link code " + g.linkCode : ""}${g.aux ? " · aux" : ""} → ${Object.keys(g.made).filter(k => k.endsWith(".l")).map(k => g.made[k]).join(", ")}`;
 
   // ---------- มุมมองข้อความ (รอบ 5 M4) ----------
   // toText: pseudo-code ภาษาไทยของ variables / เงื่อนไข / object เกิดเสมอ / decision → กิ่ง (ซ้อน = elif) · evalResult (ผลของ Spec.evaluate) = ต่อท้าย "← ตอนนี้: …"
@@ -545,6 +585,7 @@ const Logic = (() => {
       out.push("Arrays:");
       for (const g of spec.arrays) out.push(pad("  " + arrText(g), g.loop && L && L.loops && L.loops[g.id] != null ? now(tx("logicops.sets", { v1: L.loops[g.id] })) : ""));
     }
+    if ((spec.offsetSets || []).length){ out.push("Offset Sets:"); for (const g of spec.offsetSets) out.push("  " + osetText(g)); }
     out.push(tx("logicops.alwaysMade", { v1: objList(spec, null) }));
     const walk = (parent, ind) => {
       const sp = " ".repeat(ind);
@@ -675,6 +716,7 @@ const Logic = (() => {
     between: { need: ["a", "b"], doc: "a, b, t (0 = a, 1 = b)" },
     intersect: { need: ["a1", "a2", "b1", "b2"], doc: "a1, a2, b1, b2" },
     offset: { need: ["a", "b"], doc: "a, b, end (a | b), dist, side (1 | -1). Prefer addOffset, which creates the pair" },
+    alongLine: { need: ["from", "toward"], doc: "from, toward, dist, clamp?: on line toward -> from at signed distance dist from 'from' (+ = beyond from, away from toward; - = back towards toward). clamp: true stops a shortening at toward" },
     extendToGround: { need: ["from", "along"], doc: "from, along, target, maxDistance. Prefer addExtendToGround" },
     firstOf: { need: [], doc: "points (list; first that occurs is used)" },
     external: { need: [], doc: "code (point code in the file's existing code)" }
@@ -826,6 +868,8 @@ const Logic = (() => {
     return txn(spec, s => {
       const p = needPoint(s, id);
       if (["origin", "tangent", "lastOf"].includes(p.def.type)) fail(`Point ${id} (${p.def.type}) cannot be edited directly.`);
+      const os = Spec.offsetSetOf(s, id);
+      if (os) fail(`Point ${id} is part of Offset Set ${os.set.id}: change the set (updateOffsetSet) or detach it first (detachOffsetSet).`);
       const def = patch && patch.type && patch.type !== p.def.type ? JSON.parse(JSON.stringify(patch)) : { ...p.def, ...JSON.parse(JSON.stringify(patch || {})) };
       checkPointDef(s, def, id, opts);
       p.def = def;
@@ -859,6 +903,7 @@ const Logic = (() => {
   function removeObjects(spec, ids){
     return txn(spec, s => {
       const gone = new Set(), want = asList(ids), ov0 = Object.keys((s.display && s.display.overrides) || {}); const an0 = annIds(s);
+      const os0 = (s.offsetSets || []).map(g => ({ id: g.id, n: g.chains.flatMap(c => c.edges).length }));
       for (const id of want){
         if (gone.has(id)) continue;
         const [k, x] = needObj(s, id);
@@ -870,6 +915,12 @@ const Logic = (() => {
       const lost = [...gone].filter(g => ov0.includes(g));
       if (lost.length) warnings.push(`Display overrides removed with them: ${lost.join(", ")}`);
       warnings.push(...(annLostWarn(s, an0).warnings || []));
+      // Offset Edges sets (round 17): what happened to the sets whose sources / lines were removed
+      for (const o of os0){
+        const g = (s.offsetSets || []).find(x => x.id === o.id);
+        if (!g) warnings.push(`Offset Set ${o.id} ended: its edges or lines were removed (the remaining lines are ordinary objects).`);
+        else if (g.chains.flatMap(c => c.edges).length !== o.n) warnings.push(`Offset Set ${o.id} was rebuilt without the removed edges.`);
+      }
       return { result: [...gone], warnings };
     });
   }
@@ -1243,7 +1294,7 @@ const Logic = (() => {
     M("Parameters", "setParamBounds", "name, { positive, min, max }", 2, "Parameter limits."),
     M("Parameters", "setParamInfo", "name, { description?, options?: [{ value, label }] }", 2, "Description and options (a list in Civil 3D, long parameters only) for the .atc. Empty description / null options remove them. Warns when the default is not an option.", "Missing parameter, options on a double, duplicate value / label"),
     M("Parameters", "setParamUnit", "name, unit", 2, "Parameter value type."),
-    M("Objects", "addPoint", "def, codes?, { aux?, branch? }", 3, "Add a point. def.type: delta, polar, slopeLength, slopeToSurface, onSurface, between, intersect, offset, extendToGround, firstOf, external (fields: catalog pointTypes). Returns the id in result.", "Unknown type, missing field / point, bad expression"),
+    M("Objects", "addPoint", "def, codes?, { aux?, branch? }", 3, "Add a point. def.type: delta, polar, slopeLength, slopeToSurface, onSurface, between, intersect, offset, alongLine, extendToGround, firstOf, external (fields: catalog pointTypes). Returns the id in result.", "Unknown type, missing field / point, bad expression"),
     M("Objects", "editPoint", "id, patch", 2, "Merge fields into a point definition (a different type replaces it).", "As addPoint, circular reference, origin / tangent / lastOf"),
     M("Objects", "setCodes", "ids, codes", 2, "Replace the codes of points / links / shapes.", "Missing id"),
     M("Objects", "setAuxiliary", "ids, on, { cascade? }", 3, "Make points / links auxiliary or real. cascade accepts the side effects the UI asks about.", "Side effects without cascade, shape id"),
@@ -1267,6 +1318,10 @@ const Logic = (() => {
     M("Tools", "addCutFill", "{ hinge, cut, fill, params, dir, … }", 1, "Daylight Cut/Fill. cut / fill = number x of 1:x, or text like a slope field: 1:1.5, 0.667, 2%, parameter name, expression.", "As the tool"),
     M("Tools", "addIntersect", "link1, link2, { trim, keep1, keep2, aux }", 3, "Intersect two straight links.", "Parallel, not straight"),
     M("Tools", "addOffset", "linkId, dist, side, { aux }", 4, "Parallel line: 2 points + link.", "Not straight, bad expression"),
+    M("Tools", "addOffsetSet", "links, { distance, side?, inside?, join?, linkCode?, pointCode?, aux? }", 2, "Offset Edges: parallel lines along the chosen straight links, kept associative (they follow the sources and the distance). Links joined end to end form chains (open, or closed = no free ends); side 1 = left / -1 = right of each chain's direction (Side = Right frame); inside: true / false for closed chains (stored counter-clockwise, so inside = left). join: miter (default; parallel corners or a miter farther than 10 x distance fall back to none + warning) | none. No codes by default (a dashed look needs a link code: Style by code). Returns the set id O1 ..., points, links, skipped.", "Branching selection, nothing straight, distance 0, bad expression"),
+    M("Tools", "updateOffsetSet", "id, { distance?, side?, join?, linkCode?, pointCode?, aux?, edges?: [{ link, distance?, extStart?, extEnd? }] }", 2, "Change a set; the ids of its lines stay. Per edge: distance (empty = the set's), extStart / extEnd = extend (+) or shorten (-) a free end (chain ends, or every end with join none) along the line.", "Missing set / edge, distance 0, bad expression"),
+    M("Tools", "detachOffsetSet", "id", 1, "Remove the set record; its points and links stay as ordinary offset / intersect / alongLine objects.", "Missing set"),
+    M("Tools", "removeOffsetSet", "id", 1, "Delete the set and its lines.", "Missing set"),
     M("Tools", "addExtendToGround", "linkId, end, { codes, pointCodes, maxDistance, rewire, target }", 3, "Extend to Surface. Returns tip (real end), link.", "Not straight"),
     M("Tools", "addFollowClipped", "from, to, { refLink | refLevel, side, codes, codesGround, codesLine, target, aux }", 3, "Clipped Surface Link. Returns link.", "Missing reference"),
     M("Arrays", "addArray", "sel, { n, dx, dy, join, loop? }", 2, "Array or Loop (loop: { n, nMax, nRound }). Returns id.", "See array-loop.md"),
@@ -1297,7 +1352,7 @@ const Logic = (() => {
 
   const API = { setClassName, setParamInfo, addCondition, editCondition, renameCondition, removeCondition, addDecision, editDecision, removeDecision, moveDecision,
                 addCase, editCase, removeCase, moveCase, renameBranch, setBranch, addVariable, editVariable, renameVariable, removeVariable, moveVariable,
-                addCutFill, addIntersect, addOffset, addExtendToGround, addFollowClipped, addArray, updateArray, rebuildArray, setArrayLoop, removeArray, addLastOf, setParamBounds, setParamUnit,
+                addCutFill, addIntersect, addOffset, addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet, addExtendToGround, addFollowClipped, addArray, updateArray, rebuildArray, setArrayLoop, removeArray, addLastOf, setParamBounds, setParamUnit,
                 addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, updateAnnotation, removeAnnotation };
 
   return { META, catalog, applyBatch, newSubassembly, setClassName, setParamInfo, addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, updateAnnotation, removeAnnotation,
@@ -1306,7 +1361,7 @@ const Logic = (() => {
            addDecision, editDecision, removeDecision, moveDecision,
            addCase, editCase, removeCase, moveCase, renameBranch, setBranch,
            addVariable, editVariable, renameVariable, removeVariable, moveVariable, variableUses, VAR_ERRORS, guessError,
-           addCutFill, addIntersect, addOffset, addExtendToGround, addFollowClipped, addArray, updateArray, rebuildArray, setArrayLoop, removeArray, addLastOf, setParamBounds, setParamUnit,
+           addCutFill, addIntersect, addOffset, addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet, addExtendToGround, addFollowClipped, addArray, updateArray, rebuildArray, setArrayLoop, removeArray, addLastOf, setParamBounds, setParamUnit,
            describe };
 })();
 if (typeof module !== "undefined") module.exports = { Logic };

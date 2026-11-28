@@ -78,7 +78,7 @@ Logic.applyBatch(spec, [
 
 | Function | Does | Possible errors |
 |---|---|---|
-| `addPoint(def, codes?, { aux?, branch? })` | Add a point. def.type: delta, polar, slopeLength, slopeToSurface, onSurface, between, intersect, offset, extendToGround, firstOf, external (fields: catalog pointTypes). Returns the id in result. | Unknown type, missing field / point, bad expression |
+| `addPoint(def, codes?, { aux?, branch? })` | Add a point. def.type: delta, polar, slopeLength, slopeToSurface, onSurface, between, intersect, offset, alongLine, extendToGround, firstOf, external (fields: catalog pointTypes). Returns the id in result. | Unknown type, missing field / point, bad expression |
 | `editPoint(id, patch)` | Merge fields into a point definition (a different type replaces it). | As addPoint, circular reference, origin / tangent / lastOf |
 | `setCodes(ids, codes)` | Replace the codes of points / links / shapes. | Missing id |
 | `setAuxiliary(ids, on, { cascade? })` | Make points / links auxiliary or real. cascade accepts the side effects the UI asks about. | Side effects without cascade, shape id |
@@ -112,6 +112,10 @@ Logic.applyBatch(spec, [
 | `addCutFill({ hinge, cut, fill, params, dir, … })` | Daylight Cut/Fill. cut / fill = number x of 1:x, or text like a slope field: 1:1.5, 0.667, 2%, parameter name, expression. | As the tool |
 | `addIntersect(link1, link2, { trim, keep1, keep2, aux })` | Intersect two straight links. | Parallel, not straight |
 | `addOffset(linkId, dist, side, { aux })` | Parallel line: 2 points + link. | Not straight, bad expression |
+| `addOffsetSet(links, { distance, side?, inside?, join?, linkCode?, pointCode?, aux? })` | Offset Edges: parallel lines along the chosen straight links, kept associative (they follow the sources and the distance). Links joined end to end form chains (open, or closed = no free ends); side 1 = left / -1 = right of each chain's direction (Side = Right frame); inside: true / false for closed chains (stored counter-clockwise, so inside = left). join: miter (default; parallel corners or a miter farther than 10 x distance fall back to none + warning) \| none. No codes by default (a dashed look needs a link code: Style by code). Returns the set id O1 ..., points, links, skipped. | Branching selection, nothing straight, distance 0, bad expression |
+| `updateOffsetSet(id, { distance?, side?, join?, linkCode?, pointCode?, aux?, edges?: [{ link, distance?, extStart?, extEnd? }] })` | Change a set; the ids of its lines stay. Per edge: distance (empty = the set's), extStart / extEnd = extend (+) or shorten (-) a free end (chain ends, or every end with join none) along the line. | Missing set / edge, distance 0, bad expression |
+| `detachOffsetSet(id)` | Remove the set record; its points and links stay as ordinary offset / intersect / alongLine objects. | Missing set |
+| `removeOffsetSet(id)` | Delete the set and its lines. | Missing set |
 | `addExtendToGround(linkId, end, { codes, pointCodes, maxDistance, rewire, target })` | Extend to Surface. Returns tip (real end), link. | Not straight |
 | `addFollowClipped(from, to, { refLink \| refLevel, side, codes, codesGround, codesLine, target, aux })` | Clipped Surface Link. Returns link. | Missing reference |
 
@@ -157,6 +161,10 @@ Logic.addCondition(spec, { name: "HighFill", expr: "P2.y - ground(P2) > 3", pare
 const w = Logic.addDecision(spec, { kind: "switch", test: "ProtectionType", cases: [{ value: 1, label: "หินเรียง" }, { value: 2, label: "คอนกรีต" }] });
 Logic.addCase(spec, w.decision, { value: 1 });   // { ok: false, error: "ค่า case 1 ซ้ำ" }; the spec does not change
 ```
+
+## Offset Edges sets (round 17)
+
+`addOffsetSet(links, { distance, inside | side, join, linkCode, pointCode, aux }, { ctx? })` groups the chosen straight links into chains and makes one line per edge; the record `spec.offsetSets[]` keeps the meaning (`id`, `side`, `join`, `distance`, codes, `aux`, `chains: [{ closed, edges: [{ link, rev, distance?, extStart?, extEnd? }] }]`, `made: { key: id }`). The lines are ordinary `offset` / `intersect` / `alongLine` points and straight links with **stable ids per key** (`L2.a`, `L2.b`, `L2>L3`, `L2.s`, `L2.e`, `L2.l`), so `updateOffsetSet` keeps them and only adds / removes what the change needs. `opts.ctx` = the evaluation context used to decide Miter fallbacks (the web passes the item's values; default = Layout with default values). `detachOffsetSet` drops the record, `removeOffsetSet` drops the record and the lines. `editPoint` refuses a set's point. `removeObjects` rebuilds a set whose source edge goes and detaches a set whose own line goes, with a warning. `describe` lists `offsetSets`, `toText` an "Offset Sets:" block. Codes: the set's `linkCode` / `pointCode` win when given; when empty, codes put on a line by hand stay through rebuilds. Spec core: `Spec.offsetChains`, `offsetChainsOriented`, `buildOffsetSet`, `offsetSetOf` in `js/spec.js`; tests `SA.Tests/js/offsetedges.test.js`.
 
 ## Display overrides (round 10)
 

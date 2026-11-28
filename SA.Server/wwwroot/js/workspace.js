@@ -214,6 +214,7 @@ function render(){
 
   renderCodeHot();
   renderDrawOverlay();
+  renderOffsetSetOverlay();                 // round 17: source edges of a selected Offset Set line, the edit dialog's ghost
   renderCmdOverlay();
   renderAnnOverlay();
   renderSelBox();

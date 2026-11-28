@@ -1,0 +1,173 @@
+NEXT: none - round 16 finished (M0-M4). Waiting for: manual checklist tests-manual/round16-checklist.md + permission to commit.
+
+report-prompt-16.log - Round 16 (Reference tab: image underlay), unattended run
+Started 2026-11-28 01:05. Base commit d1940c4 (origin/main up to date, tree clean except untracked prompt-16.md).
+
+======================================================================
+M0  Inventory and design
+Start: 2026-11-28 (session start)   End: 2026-11-28
+----------------------------------------------------------------------
+Session start: git fetch -> main = origin/main (d1940c4, nothing to pull). Pending: only untracked prompt-16.md.
+Changed files:
+  + docs/prompts/prompt-16-design.md   (decisions, inventory, own choices, API, files)
+  + report-prompt-16.log               (this file)
+Tests (test-all.bat, baseline, no code change): C# 348 passed; all 43 JS suites ok. PASSED: 818 passed, 0 failed.
+Decisions: all 12 M0 questions = proposed default (design doc section 1).
+Choices made without asking / differences from the prompt (design doc sections 2-3):
+  - Separate svg#underlay under svg#view (render() empties #view every frame; images must not be re-created).
+  - Status bar frame is Offset / Elev in BOTH modes (prompt expected another frame in Edit mode). Calibrate
+    offers Offset / Elev (default) and, while editing, Edit origin (x, y).
+  - Reference Move / Scale / Rotate: click points AutoCAD style + typed values; no draggable corner handles.
+  - Calibrate is a section of the Underlays palette (docked, never over the drawing).
+  - Remove does not unregister the image on the server until the next save / open (so Undo of Remove works).
+  - Ctrl+V: keydown no longer prevents the default when the drawing clipboard is empty, so the paste event
+    can bring an image; with a drawing clipboard Ctrl+V is unchanged.
+  - Make white transparent: light / dark recipe picked from the luminance of --paper (covers alt theme).
+  - 20 MB render measurement moved to M2 (needs the layer).
+Problems found:
+  - prompt-16 table says renderXY shows a different frame in Edit mode: not true (see above).
+  - Ribbon after round 15 has 6 normal tabs; Reference makes 7 (after Annotate).
+Check by hand: docs/prompts/prompt-16-design.md sections 1 and 3.
+
+======================================================================
+M1  Data model, calibration math, server registry and endpoints, feature flag
+Start: 2026-11-28   End: 2026-11-28
+----------------------------------------------------------------------
+Changed files:
+  + SA.Server/wwwroot/js/underlay.js     UnderlayMath (fit aspect / free by least squares, errors, RMS, "check Xn" by
+                                         leave-one-out, frames bar / edit, transforms, provisional placement, describe)
+                                         + UnderlayModel (normalise, ids, ops returning { list, label })
+  + SA.Engine/Projects/Underlay.cs       paths, checks (ext, 50 MB, signature), attach (copy from another drive), paste,
+                                         validate, normalise ids, rebase, registry fill
+  + SA.Server/Projects/UnderlayApi.cs    POST attach / paste / register, GET image (registered ids only)
+  ~ SA.Engine/Projects/ProjectFile.cs    Open normalises underlay ids; Validate; Rebase (Save as); Referenced
+  ~ SA.Engine/Projects/ProjectRegistry.cs  ProjectContext.Underlays (id -> full path)
+  ~ SA.Engine/Projects/ProjectPack.cs    IncludeUnderlays (default on), outside images -> underlay/, counts / bytes
+  ~ SA.Server/Projects/ProjectApi.cs     fs/list images=1; open / save fill the registry
+  ~ SA.Server/SaStudio.cs                SaFeatures(..., Underlay = true) both editions; endpoints mapped only when on;
+                                         features.underlay in /api/info and the edition meta
+  ~ SA.Server/wwwroot/js/edition.js      features.underlay
+  ~ SA.Server/wwwroot/js/i18n.js         25 ul.* keys (EN + TH)
+  + SA.Tests/js/underlay.test.js         13 tests; + SA.Tests/UnderlayTests.cs 13 tests; ~ SA.Tests/Program.cs
+  ~ docs/security.md                     section "Underlay (round 16)"
+Tests (test-all.bat): C# 361 passed (was 348); all 44 JS suites ok. PASSED: 844 passed, 0 failed.
+Problems found:
+  - "check Xn" by the error ratio alone never flags a single typo among 4 points (least squares spreads the
+    error); replaced by leave-one-out (needs 4+ points in keep-aspect, 5+ in free mode; else the ratio rule).
+  - SA.Engine/Projects/ProjectPack.cs was LF in the working copy before this round (git says it will become
+    CRLF); it is CRLF now.
+Assumptions / defaults:
+  - Attach of a file on another drive copies it at once (one-line notice on the page, no question).
+  - A read-only tab cannot attach / paste (same rule as Browser copy-in).
+  - With Pack "include images" off, the entries stay in the zipped project file (Locate... fixes them there).
+  - fs/list images=1 is answered even when the feature is off (only the page asks for it).
+
+======================================================================
+M2  Render layer, Attach / Paste / Locate, Underlays palette, history, save / load
+Start: 2026-11-28   End: 2026-11-28
+----------------------------------------------------------------------
+Changed files:
+  + SA.Server/wwwroot/js/underlaypal.js  page part: svg#underlay layer (blob URLs, transform only on pan / zoom), Make white
+                                         transparent, missing-file frame, Underlays palette (rows, details, opacity slider),
+                                         Attach / Paste (button + Ctrl+V paste event) / Locate / Remove / Rotate 90-180 /
+                                         Zoom to image / order, reset on project open
+  ~ index.html                           svg#underlay, palette + tab label, two scripts
+  ~ css/app.css                          #main isolation, underlay layer + palette styles
+  ~ js/history.js                        underlays in the undo snapshot (undefined when none)
+  ~ js/project.js                        content() writes underlays (only when there is one), loadOpened reads them,
+                                         toScratch drops them; web file dialog option images (fs/list images=1)
+  ~ js/workspace.js                      render() ends with Underlay.place(); welcome note hidden when there is an image
+  ~ js/dock.js                           palette "underlay" (home right, not in the default layout, needs underlay)
+  ~ js/commands.js                       pal.underlay (View > Palettes)
+  ~ js/main.js                           Ctrl+V with an empty drawing clipboard is left to the browser paste event
+  ~ js/i18n.js                           +50 keys (palette, messages) EN + TH
+  ~ SA.Tests/js/dock.test.js, commands.test.js   palette list / needs lists include underlay
+  ~ SA.Tests/js/underlay.test.js         + page project file round trip (14 tests)
+Tests (test-all.bat): C# 361 passed; all 44 JS suites ok. PASSED: 845 passed, 0 failed (844 before the last test was added).
+Browser check (headless Chrome over DevTools on a scratch server, port 5062, SA_STUDIO_MACHINE_DIR = scratch; the
+  in-app browser pane was hidden / not approved, and port 5060 is blocked by Chrome as unsafe):
+  - attach sketch (script-made 2000 x 1500 PNG in the scratchpad) -> provisional placement, palette opens, project *,
+    undo label "Attach image"; image under the grid and ground fill; elementFromPoint never returns the image
+  - undo / redo attach, opacity slider (one step on release), Hide / Show, Make white transparent: one step each
+  - white transparent on the dark workspace paper (invert + screen) and on a forced light paper (multiply): the
+    paper vanishes, lines stay; screenshots shots/m2b-white-dark.png, m2b-white-light.png
+  - save, reopen: underlays read back, not dirty; file deleted -> dashed frame + label + Locate... row; Locate keeps m
+  - paste event with an image -> underlay\pasted-yyyyMMdd-HHmmss.png; paste into a text field is left alone
+  - 20 MB PNG (2600 x 2600 noise): render() + place() 0.47 ms per frame (0.5-0.6 ms without it); requestAnimationFrame
+    while panning 16 ms per frame (= 60 fps)
+Problems found (fixed):
+  - Reopening the same project kept the old cached picture, so a deleted file did not show as missing:
+    Underlay.reset() on every project load.
+  - Off-white scanned paper stayed faintly visible with "Make white transparent": a small brightness / contrast lift
+    is applied before the blend.
+Problems found (not fixed, for the user):
+  - There is no "alt" theme in the code (prompt mentions light / dark / alt). The page theme follows Windows
+    (light / dark); the workspace paper is ALWAYS dark (#1e2227) in both, so the dark recipe is what the user sees.
+    The light recipe is used only if a light workspace paper appears later (tested by forcing --paper).
+  - SA.Server/wwwroot/js/project.js was LF in the working copy (repo normalises to CRLF); it is CRLF now.
+Check by hand: attach a real scan; Make white transparent on your own scans (paper colour, pencil lines).
+
+======================================================================
+M3  Calibrate, Move / Scale / Rotate, Rotate 90, Lock, Zoom to image
+Start: 2026-11-28   End: 2026-11-28 (session paused once at the usage limit, resumed)
+----------------------------------------------------------------------
+Changed files:
+  ~ js/underlaypal.js   Calibrate section in the Underlays palette (rows X1..Xn: picked pixel + Re-pick, real position
+                        Offset / Elev or Edit-origin x, y, "offset from X1" switch, Pick on drawing with OSNAP, add /
+                        remove point, Keep aspect / Allow different X / Y scale, live fit preview, per-point error,
+                        RMS, shear / mirror / "check Xn" notes, Apply = one undo step, Cancel / Esc = nothing changes);
+                        Move / Scale / Rotate tools (click base / reference / target, image corners + centre snap, then
+                        drawing OSNAP, Tab / digit = typed dx dy, factor, angle through Expr); overlay (outline,
+                        corners, X markers, rubber band) drawn in svg#view, never clickable; clicks taken in the capture
+                        phase only while a Reference command runs; a draw tool / Move / Copy ends it
+  ~ js/main.js          Underlay.key(e) before the drawing's keys (Esc, Tab, digits)
+  ~ css/app.css         overlay + Calibrate styles
+  ~ js/i18n.js          +45 keys EN + TH (120 round-16 keys now)
+Tests (test-all.bat): C# 361 passed; all 44 JS suites ok. PASSED: 845 passed, 0 failed.
+Browser check (headless, scratch server, script-made sketch with 4 known points, 100 px per m):
+  - 2 points by clicking on the image, X1 = Offset 0 / Elev 100, X2 = dx 12, dy 0 -> scale 0.01 m/px, rotation 0,
+    exact; Apply = "Calibrate image"; pixel (1000, 900) lands at Offset 6.000 / Elev 103.000 (status bar agrees);
+    top of the picture is higher in the world (Elev 112 vs 97)
+  - reopen: saved points shown (X2 as offset); 4 points with a typo in X4 (3.5 instead of 3): RMS 0.213 m and
+    "Check X4"; fixed -> RMS 0; free mode with 2x vertical: scale X 0.01, Y 0.02; Esc = no change
+  - Pick on drawing: X1 from the baseline origin (OSNAP) = Offset 0, Elev 100
+  - Move by clicks, Move typed (dx = -1+0.5, dy = 2), Scale typed 2 (base point fixed), Rotate typed 30, Rotate 90 CW:
+    one undo step each with its label; 5 x Undo returns exactly to the calibrated matrix; tools mark points stale
+  - Locked image: Move and Calibrate refused with a message
+Problems found:
+  - A click under the mode banner pill (top centre of the workspace) is ignored, as it is for drawing; with the
+    image right under it the user must pan / zoom a little. Not changed (same as drawing tools).
+Assumptions / defaults:
+  - Corner handles are click targets (snap), not drag handles (design doc 2.5).
+  - Typed scale in free mode asks factor X and Y; in keep-aspect mode one factor.
+Check by hand: calibrate a real scan with 2 and 4 points; draw a point at a known coordinate over it.
+
+======================================================================
+M4  Ribbon tab Reference, Pack tick box, docs, checklist, version
+Start: 2026-11-28   End: 2026-11-28
+----------------------------------------------------------------------
+Changed files:
+  ~ js/commands.js       15 ref.* commands (needs "underlay"; enable rules: image selected / not locked / not read-only),
+                         Drawer-style SVG icons (no new Tabler files), tab "reference" after Annotate with panels
+                         Add / Pin / Adjust / Display / Manage
+  ~ js/ribbon.js         ctxNow ulSel / ulLocked / ulVisible / ulWhite / ulTool / ulCal; widget "refopacity"
+  ~ js/project.js        Pack dialog: "Include reference images (n, size)" (on by default)
+  ~ js/i18n.js           +36 keys (commands, reasons, ribbon, pack) -> 156 round-16 keys, EN + TH
+  ~ Directory.Build.props  version 0.16.0 (+ SA.Tests/EditionTests.cs)
+  ~ SA.Tests/js/commands.test.js  tab list + new test for the Reference tab; SA.Tests/e2e/ui-smoke.js tab list
+  + docs/underlay.md; ~ docs/screen.md (tab row, tab order note, palette), projects.md, architecture.md (edition
+    table + public-web note), i18n.md (glossary), testing.md, README.md; CLAUDE.md status + round table
+  + tests-manual/round16-checklist.md
+  prompt-16.md moved to docs/prompts/ (design doc already there)
+Tests (test-all.bat): C# 361 passed; all 44 JS suites ok. PASSED: 846 passed, 0 failed.
+  ui-smoke.js against the scratch server: 11 passed, 0 failed.
+Browser check: tab order home,view,annotate,reference,output,browser,ai; without an image only Attach / Paste /
+  palette are on; after Attach all on; White transparent + Lock show as pressed; Move on a locked image says
+  "The image is locked"; Pack dialog shows "Include reference images (1, 1.7 MB)" and lists underlay/section-sketch.png
+  (outside image copied in, path fixed in the zip). Screenshots in the scratchpad (shots/m4-*.png).
+Problems found: none new.
+Not done / for the user:
+  - No commit, no push, no git add (as asked). The log file stays untracked.
+  - The desktop app needs no code change; run build-desktop.bat in ..\Subassembly-Drawer, then run-drawer.bat.
+  - .claude/launch.json (git-ignored) got a "viewer-16" scratch server entry on port 5062.
+Check by hand: tests-manual/round16-checklist.md (about 20 min). No Civil 3D checklist this round.

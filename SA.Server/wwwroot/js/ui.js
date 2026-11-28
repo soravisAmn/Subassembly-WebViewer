@@ -139,12 +139,12 @@ function treeItem(node, h, a, it, depth, editing){
   const dupP = dupOf(dp), dupL = dupOf(dl), dupS = dupOf(ds);
   grp(ik + ":pts", "Points", dp.length + cp.length, () => {
     dp.forEach(p => node({ depth: d2 + 1, cls:"leaf drawn" + (Spec.isAux(p) ? " aux" : ""), s:{type:"dpt", item:it.id, id:p.id}, sel: isSel("dpt", it.id, p.id), attrs: dragA,
-                           name: brTag(p) + dname(p, dupP), meta: errMeta(dr && dr.pts[p.id]) || (Spec.isAux(p) ? "aux · " : "") + (Spec.rotationOf(sp, p.id) ? tx("ui.rotated", { v1: Spec.rotationOf(sp, p.id).id }) : "") + Spec.POINT_TYPES[p.def.type], metaCls: dr && dr.pts[p.id] && dr.pts[p.id].err && !dr.pts[p.id].off ? "warn" : "" }));
+                           name: brTag(p) + dname(p, dupP), meta: errMeta(dr && dr.pts[p.id]) || (Spec.isAux(p) ? "aux · " : "") + osTag(sp, p.id) + (Spec.rotationOf(sp, p.id) ? tx("ui.rotated", { v1: Spec.rotationOf(sp, p.id).id }) : "") + Spec.POINT_TYPES[p.def.type], metaCls: dr && dr.pts[p.id] && dr.pts[p.id].err && !dr.pts[p.id].off ? "warn" : "" }));
     cp.forEach((p, i) => node({ depth: d2 + 1, cls:"leaf", s:{type:"pt", item:it.id, i}, sel: isSel("pt", it.id, i), name: `#${i} ${esc(p.codes.join(", ") || "—")}`, meta: tx("codelink.code") }));
   });
   grp(ik + ":links", "Links", dl.length + cl.length, () => {
     dl.forEach(l => node({ depth: d2 + 1, cls:"leaf drawn" + (Spec.isAux(l) ? " aux" : ""), s:{type:"dlink", item:it.id, id:l.id}, sel: isSel("dlink", it.id, l.id), attrs: dragA,
-                           name: brTag(l) + dname(l, dupL), meta: errMeta(dr && dr.links[l.id]) || (Spec.isAux(l) ? "aux · " : "") + Spec.linkEnds(l).join("→") + (l.type === "followSurface" ? tx("ui.followsTheSurface") : l.type === "followClipped" ? tx("ui.followsTheSurfaceNot") : Spec.isArc(l) ? " " + Spec.LINK_TYPES[l.type] : "") }));
+                           name: brTag(l) + dname(l, dupL), meta: errMeta(dr && dr.links[l.id]) || (Spec.isAux(l) ? "aux · " : "") + osTag(sp, l.id) + Spec.linkEnds(l).join("→") + (l.type === "followSurface" ? tx("ui.followsTheSurface") : l.type === "followClipped" ? tx("ui.followsTheSurfaceNot") : Spec.isArc(l) ? " " + Spec.LINK_TYPES[l.type] : "") }));
     cl.forEach((l, i) => node({ depth: d2 + 1, cls:"leaf", s:{type:"link", item:it.id, i}, sel: isSel("link", it.id, i), name: `L${i} ${esc(l.codes.join(", ") || "—")}`, meta: "#" + l.pts.join("→#") }));
   });
   grp(ik + ":shapes", "Shapes", ds.length + cs.length, () => {
@@ -196,6 +196,8 @@ $("tree").addEventListener("contextmenu", e => {
 // ---------------- คลิกขวา ----------------
 // entries that repeat a ribbon command take its label / shortcut from the registry (js/commands.js)
 const CL = id => Commands.get(id).label, CK = id => Commands.get(id).shortcut || "";
+// round 17: "O1 · " before the meta of a point / link made by an Offset Set
+const osTag = (sp, id) => { const os = Spec.offsetSetOf(sp, id); return os ? os.set.id + " · " : ""; };
 function ctxItems(kind, id, extra){
   if (kind === "lg") return condCtxItems(id, extra);                // ต้นไม้ Conditions (condtree.js)
   if (kind === "drawn"){
@@ -205,6 +207,7 @@ function ctxItems(kind, id, extra){
       { label: CL("mod.move"), cmd: () => startCmd("move"), disabled: state.editing !== id, note: CK("mod.move") },
       { label: CL("mod.copy"), cmd: () => startCmd("copy"), disabled: state.editing !== id, note: CK("mod.copy") },
       { label: CL("mod.rotate"), cmd: () => startCmd("rotate"), disabled: state.editing !== id, note: CK("mod.rotate") },
+      ...(k !== "shape" && Spec.offsetSetOf(it.spec || { points: [], links: [] }, extra.id) ? [{ label: tx("oe.edit"), cmd: () => openOffsetSet(it, Spec.offsetSetOf(it.spec, extra.id).set.id) }] : []),
       ...(k !== "shape" ? [auxMenuItem(it, extra, state.editing !== id)] : []),
       { label:tx("ui.delete", { id: extra.id }), cmd: () => deleteDrawn(it, k, extra.id), disabled: state.editing !== id, note: state.editing !== id ? tx("ui.enterEditFirst") : CK("sel.delete") }
     ];
@@ -744,13 +747,15 @@ function propsMulti(box, list){
 function propsDrawn(box, it, s){
   const sp = it.spec, r = drawRes[it.id];
   if (!canEdit(it)) div("hint", tx("ui.enterEditRightClick"), box);
-  if (s.type === "dpt") propsDrawnPoint(box, it, Spec.byId(sp.points, s.id), r);
+  if (s.type === "dpt" && Spec.offsetSetOf(sp, s.id)) propsDerivedPoint(box, it, Spec.byId(sp.points, s.id), r);   // round 17: read-only
+  else if (s.type === "dpt") propsDrawnPoint(box, it, Spec.byId(sp.points, s.id), r);
   else if (s.type === "dlink") propsDrawnLink(box, it, Spec.byId(sp.links, s.id), r);
   else propsDrawnShape(box, it, Spec.byId(sp.shapes, s.id), r);
   const pg = Spec.polygonOf(sp, DRAWN_KIND[s.type], s.id, true);
   if (pg) propsPolygon(box, it, pg);
   const ag = Spec.arrayOf(sp, DRAWN_KIND[s.type], s.id);
   if (ag) propsArray(box, it, ag, s);
+  propsOffsetSet(box, it, s);              // round 17: "Part of Offset Set O1" + Edit Offset Set…
   for (const rg of rotationsFor(sp, s)) propsRotation(box, it, rg);
   propsDisplay(box, it, s);                // round 10: ByCode / per-object override (js/stylepal.js)
   propsCode(box, it, s);
@@ -813,6 +818,12 @@ function propsPolygon(box, it, g){
   selectRow(gr, it, tx("ui.mode"), [["inscribed", tx("ui.toACornerInscribed")], ["circumscribed", tx("ui.toTheMiddleOf")]], g.mode, v => { g.mode = v; Spec.updatePolygon(sp, g); });
   div("hint", tx("ui.moveCopyTheWhole"), gr);
 }
+// a point made by an Offset Set (round 17): codes stay editable, the definition is the set's (read-only)
+function propsDerivedPoint(box, it, p, r){
+  const q = r && r.pts[p.id], g = group(box, `Point ${p.id}`);
+  codesRow(g, it, p);
+  kv(g, [[tx("annot.kind"), Spec.POINT_TYPES[p.def.type]], ...(q && !q.err ? [["x / y", `${f3(q.x)} / ${f3(q.y)}`]] : [])]);
+}
 function propsDrawnPoint(box, it, p, r){
   const sp = it.spec, d = p.def, q = r && r.pts[p.id], a = asmOfItem(it.id);
   const g = group(box, `Point ${p.id}`, canEdit(it) ? { label:tx("sc.delete"), title:tx("ui.deleteThisPointAnd"), cmd: () => deleteDrawn(it, "point", p.id) } : null);
@@ -837,6 +848,10 @@ function propsDrawnPoint(box, it, p, r){
     case "firstOf": firstOfRow(g, it, p, others); break;
     case "lastOf": div("hint", tx("ui.pointOfTheLast", { v1: esc(d.point), v2: esc(d.array), v3: esc((d.points || []).join(" → ")) }), g); break;
     case "intersect": refRow("a1", tx("ui.lineAFrom")); refRow("a2", tx("ui.lineATo")); refRow("b1", tx("ui.lineBFrom")); refRow("b2", tx("ui.lineBTo")); break;
+    case "alongLine":                      // round 17: + = beyond "from", away from "toward"
+      refRow("from", tx("oe.along.from")); refRow("toward", tx("oe.along.toward"));
+      ex("dist", tx("ui.distance"), tx("oe.along.sign"));
+      break;
     case "offset": {
       // คู่ที่สร้างพร้อมกัน (ปลายอีกข้างของเส้นขนาน): แก้ระยะ / ด้านที่ไหนก็แก้ทั้งคู่ ให้ยังขนานกัน
       const mate = sp.points.find(o => o !== p && o.def.type === "offset" && o.def.a === d.a && o.def.b === d.b && o.def.end !== d.end && o.def.dist === d.dist && o.def.side === d.side);

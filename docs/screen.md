@@ -26,7 +26,7 @@ Round 9 shell (AutoCAD / Civil 3D style): title row + ribbon on top, dockable pa
 | **Output** | Build · Code (Edit code `Ctrl+E`, View generated code) · Scenarios (Export, Import) |
 | **Browser** (round 15) | Palette (Open Browser = show / hide the Browser palette) · Folders (Add folder…, Remove folder = the folder selected in the palette, Refresh) · Library (Save to library…, Update from library…). See [browser.md](browser.md) |
 | **AI** | Chat (round 11: opens the Chat palette, [ai-chat.md](ai-chat.md); round 11b: 📎 attach button, paste an image, drop files on the palette, tray above the input, thumbnails under a message open a large view) · Proposals (opens the AI palette, count badge) · Claude (เชื่อม Claude = the steps of [connect-claude.md](connect-claude.md), connection status) |
-| **Draw** (Edit) | Draw (Point `P`, Link `L`, Shape `S`, Polygon, Regular Polygon, Arc) · Surface (Slope to Surface, Follow Surface, Extend to Surface, Clipped Surface Link, Daylight Cut/Fill) · Construct (Intersect `I`, Offset `O`, Fillet, Array, Auxiliary `X`) |
+| **Draw** (Edit) | Draw (Point `P`, Link `L`, Shape `S`, Polygon, Regular Polygon, Arc) · Surface (Slope to Surface, Follow Surface, Extend to Surface, Clipped Surface Link, Daylight Cut/Fill) · Construct (Intersect `I`, Offset `O`, Offset Edges (round 17: `M` / `K` while it runs), Fillet, Array, Auxiliary `X`) |
 | **Modify** (Edit) | Move `M`, Copy `C`, Rotate `R`, Delete |
 | **Logic** (Edit) | Parameters (table in Properties), Variables (node in the Workspace tree), Conditions (Logic palette), Draw into branch `B`, ถ้าตัด / ถม (= Daylight Cut/Fill) |
 | **Finish** (right end of Draw / Modify / Logic) | Save (.cs) `Ctrl+S`, ออกจาก Edit |

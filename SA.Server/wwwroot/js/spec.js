@@ -18,6 +18,8 @@
 //   intersect      a1, a2, b1, b2              จุดตัดของเส้น a1-a2 กับเส้น b1-b2 (ต่อเส้นออกไปได้)
 //   offset         a, b, end, dist, side       ปลาย end ("a" | "b") ของเส้น a-b เลื่อนตั้งฉากไป dist (side 1 = ซ้ายของทิศ a→b ในกรอบ Side = Right, -1 = ขวา)
 //                                              (2 จุด offset ของปลายทั้งสอง = เส้นขนาน แบบ OFFSET ของ AutoCAD)
+//   alongLine      from, toward, dist, clamp    (round 17) on line toward→from at signed distance dist from "from": + = beyond from (away from toward),
+//                                              - = back towards toward · clamp = a shortening longer than the line stops at toward + warning
 //   extendToGround from, along, target, maxDistance   Extend to Surface: ต่อเส้น along→from เลย from ออกไป (ทิศเดิม) จนชนดิน
 //                                              เฉพาะเมื่อปลาย from ลอยเหนือดิน · ไม่ลอย / ไม่มีดิน = ไม่เกิด (เงียบ แบบกิ่งที่ไม่เกิด: off = GROUND_OFF)
 //                                              · ไม่ชนดินภายใน maxDistance (ระยะราบ) = เตือน + หาไม่ได้
@@ -60,7 +62,7 @@ if (typeof tx !== "function" && typeof require === "function") ({ tx: globalThis
 const Spec = (() => {
   const POINT_TYPES = {
     origin: "Origin", delta: tx("spec.offsetFromAPoint"), polar: tx("spec.distanceAnglePolar"), slopeLength: tx("spec.slopeLength"), slopeToSurface: tx("spec.slopeToSurface"),
-    onSurface: tx("spec.onTheSurface"), between: tx("spec.onTheLineBetween"), intersect: tx("spec.intersectionOf2Lines"), offset: tx("spec.offsetParallelLine"),
+    onSurface: tx("spec.onTheSurface"), between: tx("spec.onTheLineBetween"), intersect: tx("spec.intersectionOf2Lines"), offset: tx("spec.offsetParallelLine"), alongLine: tx("spec.alongLine"),
     extendToGround: tx("spec.downToTheSurface"), external: tx("spec.pointFromTheOriginal"),
     tangent: tx("spec.tangentPointFillet"), firstOf: tx("spec.firstPointMadeAfter"), lastOf: tx("spec.pointOfTheLast")
   };
@@ -237,7 +239,7 @@ const Spec = (() => {
   }
   // ช่องนิพจน์ของ def แต่ละชนิด
   const EXPR_FIELDS = { delta: ["dx", "dy"], polar: ["length", "angle"], slopeLength: ["slope", "length"], slopeToSurface: ["slope", "maxDistance", "layoutLength"],
-                        onSurface: ["dx"], between: ["t"], tangent: ["radius"], offset: ["dist"], extendToGround: ["maxDistance"] };
+                        onSurface: ["dx"], between: ["t"], tangent: ["radius"], offset: ["dist"], alongLine: ["dist"], extendToGround: ["maxDistance"] };
   // ช่องนิพจน์ของ link (seg.value แยกต่างหาก)
   const LINK_EXPR_FIELDS = { arcR: ["radius"], fillet: ["radius"], followClipped: ["refLevel"] };
 
@@ -503,6 +505,14 @@ const Spec = (() => {
           const e = d.end === "b" ? b : a, k = F * (d.side === -1 ? -1 : 1) * dist / n;
           return { x: e.x - dy * k, y: e.y + dx * k };
         }
+        case "alongLine": {
+          // round 17: on line toward→from, signed distance dist from "from" (+ beyond from) — matches AlongLine in CodeGenerator.cs
+          const f = need(d.from), t = need(d.toward), dist = X(d.dist, "dist"), dx = f.x - t.x, dy = f.y - t.y, n = Math.hypot(dx, dy);
+          if (n < 1e-9) throw new Error(tx("spec.alongZeroLength", { from: d.from, toward: d.toward }));
+          let k = dist;
+          if (d.clamp && k < -n){ warn(p.id, tx("spec.alongClamped", { id: p.id, toward: d.toward })); k = -n; }
+          return { x: f.x + dx * k / n, y: f.y + dy * k / n };
+        }
         case "extendToGround": {
           // ต่อเส้น along→from เลย from จนชนดิน — ตรงกับ ExtendToGround ใน CodeGenerator.cs
           const f = need(d.from), a = need(d.along);
@@ -544,6 +554,7 @@ const Spec = (() => {
       const r = pt(p.id);
       if (r.err && !r.off) warn(p.id, `${p.id}: ${r.err}`);
     }
+    for (const g of spec.offsetSets || []) osetNotes(spec, g, pts, issues);     // round 17: web-only notes on Offset Edges sets
 
     const links = {};
     for (const l of spec.links){
@@ -1159,9 +1170,11 @@ const Spec = (() => {
       for (const g of spec.rotations) g.points = g.points.filter(p => !gone.points.has(p));
       spec.rotations = spec.rotations.filter(g => g.points.length && !gone.points.has(g.pivot));
     }
+    // Offset Edges sets (round 17): lost source edges are dropped and the set rebuilt; a lost derived object detaches the set
+    const osMore = spec.offsetSets && !osetBusy ? osetAfterRemove(spec, gone.links).removed : [];
     // display overrides of what is gone go too, and the annotations bound to removed points / links (round 10 M2)
     pruneDisplay(spec);
-    return [...gone.points, ...gone.links, ...gone.shapes];
+    return [...gone.points, ...gone.links, ...gone.shapes, ...osMore.filter(id => !gone.points.has(id) && !gone.links.has(id) && !gone.shapes.has(id))];
   }
   // display data bound to objects that no longer exist (removeCascade, rebuildArray): overrides of missing ids, dimensions / notes
   // whose point is gone, slope labels whose link is gone; a note whose leader point is gone keeps its text (leader off).
@@ -1608,6 +1621,331 @@ const Spec = (() => {
     }
   }
 
+  // ---------- Offset Edges sets (round 17 · docs/prompts/prompt-17-design.md) ----------
+  // spec.offsetSets = [{ id: "O1", side: 1 | -1 (left / right of each chain's travel direction, Side = Right frame), join: "miter" | "none",
+  //                      distance (expression), linkCode, pointCode, aux, chains: [{ closed, edges: [{ link, rev, distance?, extStart?, extEnd? }] }],
+  //                      made: { key: id } }]
+  // The set keeps the meaning; its lines are ordinary points / links (offset, intersect, alongLine) rebuilt by buildOffsetSet with one stable
+  // id per key: "L2.a" / "L2.b" offset ends of edge L2 (travel order), "L2>L3" miter corner, "L2.s" / "L2.e" extended ends, "L2.l" the line.
+  const OSET_SHARP = 10;
+  const OSET_CTX = { values: {}, codeParams: [], codePoints: [], surface: null, extendEnds: true, layout: true };
+  let osetBusy = false;                                   // removeCascade called by a rebuild: no set hook
+  const isStraightLink = l => !!(l && l.points && !l.type);
+  const zeroText = v => /^[+-]?(0+(\.0*)?|\.0+)$/.test(String(v).trim());
+  const extOn = v => v != null && String(v).trim() !== "" && !zeroText(v);
+  const edgeEnds = (spec, e) => { const l = byId(spec.links, e.link); return !l || !l.points ? null : e.rev ? [l.points[1], l.points[0]] : [l.points[0], l.points[1]]; };
+  const edgeDist = (g, e) => e.distance != null && String(e.distance).trim() !== "" ? String(e.distance).trim() : g.distance;
+  // the set and key of a derived object (or null)
+  function offsetSetOf(spec, id){
+    for (const g of spec.offsetSets || []) for (const k of Object.keys(g.made || {})) if (g.made[k] === id) return { set: g, key: k };
+    return null;
+  }
+  // the sets that use link id as a source edge
+  const offsetSetsOfSource = (spec, id) => (spec.offsetSets || []).filter(g => g.chains.some(c => c.edges.some(e => e.link === id)));
+  // chosen links -> chains joined end to end: { chains: [{ closed, edges: [{ link, rev }] }], skipped: [{ id, why }] } or { error }
+  //   a chain runs in the stored direction of its first chosen link · arcs / follow-surface / auxiliary links are skipped with a reason
+  function offsetChains(spec, ids){
+    const skipped = [], use = [];
+    for (const id of ids || []){
+      if (use.includes(id) || skipped.some(x => x.id === id)) continue;
+      const l = byId(spec.links, id);
+      if (!l) skipped.push({ id, why: tx("spec.oset.noLink") });
+      else if (!isStraightLink(l)) skipped.push({ id, why: tx("spec.oset.notStraight") });
+      else if (isAux(l)) skipped.push({ id, why: tx("spec.oset.auxLink") });
+      else use.push(id);
+    }
+    const at = {};
+    for (const id of use) for (const p of byId(spec.links, id).points) (at[p] ||= []).push(id);
+    const fork = Object.keys(at).find(p => at[p].length > 2);
+    if (fork) return { error: tx("spec.oset.branching", { p: fork, v1: at[fork].join(", ") }) };
+    const done = new Set(), chains = [];
+    for (const first of use){
+      if (done.has(first)) continue;
+      const l0 = byId(spec.links, first);
+      // walk back from the start of the first link to the start of the chain (or round a loop)
+      let cur = first, node = l0.points[0], closed = false;
+      const seen = new Set([first]);
+      for (;;){
+        const nx = (at[node] || []).find(x => x !== cur);
+        if (!nx) break;
+        if (nx === first){ closed = true; break; }
+        if (seen.has(nx)) break;
+        seen.add(nx);
+        const ln = byId(spec.links, nx);
+        node = ln.points[0] === node ? ln.points[1] : ln.points[0];
+        cur = nx;
+      }
+      const edges = [];
+      let lk = closed ? first : cur, nd = closed ? l0.points[0] : node;
+      while (lk && !done.has(lk)){
+        done.add(lk);
+        const l = byId(spec.links, lk), rev = l.points[0] !== nd;
+        edges.push({ link: lk, rev });
+        nd = rev ? l.points[0] : l.points[1];
+        lk = (at[nd] || []).find(x => x !== lk && !done.has(x));
+      }
+      chains.push({ closed: closed && edges.length > 1, edges });
+    }
+    return { chains, skipped };
+  }
+  // signed area of a closed chain (counter-clockwise +) from evaluated positions in the drawn frame
+  function chainArea(spec, ch, P){
+    let a = 0;
+    for (const e of ch.edges){
+      const se = edgeEnds(spec, e), A = se && P[se[0]], B = se && P[se[1]];
+      if (!A || !B || A.err || B.err) return 0;
+      a += A.x * B.y - B.x * A.y;
+    }
+    return a / 2;
+  }
+  function reverseChain(ch){
+    ch.edges = ch.edges.slice().reverse().map(e => {
+      const x = { ...e, rev: !e.rev };
+      delete x.extStart; delete x.extEnd;
+      if (e.extEnd != null) x.extStart = e.extEnd;
+      if (e.extStart != null) x.extEnd = e.extStart;
+      return x;
+    });
+  }
+  // offsetChains + closed chains turned counter-clockwise (Side = Right frame) so that side 1 = Inside · an open chain whose links are all
+  // edges of one shape (the two long sides of a pile) runs the way that shape's outline runs counter-clockwise, so side 1 = Inside too
+  //   chain.inside = true when "left" means Inside (closed or part of a shape)
+  function offsetChainsOriented(spec, ids, ctx){
+    const c = offsetChains(spec, ids);
+    if (c.error) return c;
+    let r = null;
+    const pos = () => r || (r = evaluate(spec, ctx || OSET_CTX));
+    for (const ch of c.chains){
+      if (ch.closed){
+        if (chainArea(spec, ch, pos().pts) * pos().flip < 0) reverseChain(ch);
+        ch.inside = true;
+        continue;
+      }
+      const L = ch.edges.map(e => e.link);
+      for (const s of spec.shapes){
+        if (!L.every(id => s.links.includes(id))) continue;
+        const loop = offsetChains(spec, s.links);
+        if (loop.error || loop.skipped.length || loop.chains.length !== 1 || !loop.chains[0].closed) continue;
+        const lc = loop.chains[0];
+        if (chainArea(spec, lc, pos().pts) * pos().flip < 0) reverseChain(lc);
+        const e0 = lc.edges.find(e => e.link === ch.edges[0].link);
+        if (e0 && e0.rev !== ch.edges[0].rev) reverseChain(ch);
+        ch.inside = true;
+        break;
+      }
+    }
+    return c;
+  }
+  // derived objects of a set: { points: [{ key, def }], links: [{ key, a, b }], nodes: Set(keys) } · "@key" in a def = the id of that key
+  function osetPlan(spec, g, off, skip){
+    const points = [], links = [], nodes = new Set();
+    for (const ch of g.chains){
+      const E = ch.edges, n = E.length;
+      const ck = (i, j) => `${E[i].link}>${E[j].link}`;
+      const joined = (i, j) => i >= 0 && j >= 0 && i !== j && g.join === "miter" && !skip.has(E[i].link) && !skip.has(E[j].link) && !off.has(ck(i, j));
+      E.forEach((e, i) => {
+        if (skip.has(e.link)) return;
+        const se = edgeEnds(spec, e);
+        if (!se) return;
+        const K = e.link, d = edgeDist(g, e), p = i > 0 ? i - 1 : ch.closed ? n - 1 : -1, q = i + 1 < n ? i + 1 : ch.closed ? 0 : -1;
+        points.push({ key: K + ".a", def: { type: "offset", a: se[0], b: se[1], end: "a", dist: d, side: g.side } });
+        points.push({ key: K + ".b", def: { type: "offset", a: se[0], b: se[1], end: "b", dist: d, side: g.side } });
+        let start = K + ".a", end = K + ".b";
+        if (joined(p, i)) start = ck(p, i);
+        else if (extOn(e.extStart)){ start = K + ".s"; points.push({ key: start, def: { type: "alongLine", from: `@${K}.a`, toward: `@${K}.b`, dist: String(e.extStart).trim(), clamp: true } }); }
+        if (joined(i, q)){ end = ck(i, q); points.push({ key: end, def: { type: "intersect", a1: `@${K}.a`, a2: `@${K}.b`, b1: `@${E[q].link}.a`, b2: `@${E[q].link}.b` } }); }
+        else if (extOn(e.extEnd)){ end = K + ".e"; points.push({ key: end, def: { type: "alongLine", from: `@${K}.b`, toward: `@${K}.a`, dist: String(e.extEnd).trim(), clamp: true } }); }
+        nodes.add(start); nodes.add(end);
+        links.push({ key: K + ".l", a: start, b: end });
+      });
+    }
+    return { points, links, nodes };
+  }
+  // the branch of the derived objects: the one branch shared by every source link (else always occurs)
+  function osetBranch(spec, g){
+    const bs = new Set(g.chains.flatMap(c => c.edges).map(e => (byId(spec.links, e.link) || {}).branch || null));
+    return bs.size === 1 ? [...bs][0] : null;
+  }
+  // write the plan into the spec: reuse the id of each key, new keys get new ids, keys no longer planned are removed -> removed ids
+  //   codes: the set's code when it has one; else the codes already on a reused object stay (set by hand)
+  function osetApply(spec, g, plan){
+    const old = g.made || {}, made = {}, br = osetBranch(spec, g);
+    const isP = id => !!byId(spec.points, id), isL = id => !!byId(spec.links, id);
+    for (const x of plan.points) made[x.key] = old[x.key] && isP(old[x.key]) ? old[x.key] : addPoint(spec, { type: "origin" }, [], false);
+    const res = v => typeof v === "string" && v[0] === "@" ? made[v.slice(1)] : v;
+    for (const x of plan.points){
+      const o = byId(spec.points, made[x.key]), node = plan.nodes.has(x.key), was = old[x.key] === made[x.key];
+      const def = {};
+      for (const k of Object.keys(x.def)) def[k] = res(x.def[k]);
+      o.def = def;
+      o.codes = node && !g.aux && g.pointCode ? [g.pointCode] : was ? o.codes || [] : [];
+      if (g.aux || !node) o.auxiliary = true; else delete o.auxiliary;
+      if (br) o.branch = br; else delete o.branch;
+    }
+    for (const x of plan.links){
+      const a = made[x.a], b = made[x.b];
+      let id = old[x.key] && isL(old[x.key]) ? old[x.key] : null;
+      if (!id) id = addLink(spec, a, b, { points: [a, b] });
+      made[x.key] = id;
+      const l = byId(spec.links, id), was = old[x.key] === id;
+      l.points = [a, b];
+      l.codes = g.linkCode ? [g.linkCode] : was ? l.codes || [] : [];
+      if (g.aux) l.auxiliary = true; else delete l.auxiliary;
+      if (br) l.branch = br; else delete l.branch;
+    }
+    g.made = made;
+    const keep = new Set(Object.values(made)), drop = Object.values(old).filter(id => !keep.has(id));
+    const removed = [];
+    osetBusy = true;
+    try{ for (const id of drop) if (isP(id) || isL(id)) removed.push(...removeCascade(spec, isP(id) ? "point" : "link", id)); }
+    finally{ osetBusy = false; }
+    return removed;
+  }
+  // (re)build the derived objects of set g (already in spec.offsetSets): Miter corners that are parallel or sharper than
+  // 10 × distance (current values in ctx, default = Layout with default values) become None · zero-length edges are skipped
+  //   -> { warnings, removed }
+  function buildOffsetSet(spec, g, ctx){
+    ctx = ctx || OSET_CTX;
+    const warnings = [], skip = new Set(), off = new Set();
+    const r0 = evaluate(spec, ctx);
+    for (const ch of g.chains) for (const e of ch.edges){
+      const se = edgeEnds(spec, e), A = se && r0.pts[se[0]], B = se && r0.pts[se[1]];
+      if (A && B && !A.err && !B.err && Math.hypot(B.x - A.x, B.y - A.y) < 1e-9){ skip.add(e.link); warnings.push(tx("spec.oset.zeroEdge", { id: g.id, link: e.link })); }
+    }
+    if (g.join === "miter"){
+      const test = JSON.parse(JSON.stringify(spec)), tg = test.offsetSets.find(x => x.id === g.id);
+      osetApply(test, tg, osetPlan(test, tg, off, skip));
+      const r = evaluate(test, ctx);
+      for (const key of Object.keys(tg.made)){
+        if (!key.includes(">")) continue;
+        const q = r.pts[tg.made[key]], ka = key.split(">")[0];
+        const e = tg.chains.flatMap(c => c.edges).find(x => x.link === ka), se = edgeEnds(test, e);
+        const C = r.pts[se[1]], A = r.pts[tg.made[ka + ".b"]];
+        if (!q || q.err){ off.add(key); warnings.push(tx("spec.oset.parallelCorner", { id: g.id, corner: key.replace(">", " / ") })); continue; }
+        if (C && A && !C.err && !A.err && Math.hypot(q.x - C.x, q.y - C.y) > OSET_SHARP * Math.hypot(A.x - C.x, A.y - C.y) + 1e-9){
+          off.add(key); warnings.push(tx("spec.oset.sharpCorner", { id: g.id, corner: key.replace(">", " / "), n: OSET_SHARP }));
+        }
+      }
+    }
+    const removed = osetApply(spec, g, osetPlan(spec, g, off, skip));
+    return { warnings, removed };
+  }
+  // new set from chosen links · o = { distance, side (1 | -1), inside?, join, linkCode, pointCode, aux } -> { set, skipped, warnings } or { error }
+  function addOffsetSet(spec, ids, o, ctx){
+    o = o || {};
+    const D = String(o.distance ?? "").trim();
+    if (!D) return { error: tx("spec.enterTheOffsetDistance") };
+    if (zeroText(D)) return { error: tx("spec.oset.zeroDistance") };
+    const c = offsetChainsOriented(spec, ids, ctx);
+    if (c.error) return { error: c.error };
+    if (!c.chains.length) return { error: tx("spec.oset.nothing", { v1: c.skipped.map(x => `${x.id} (${x.why})`).join(", ") || "-" }) };
+    spec.offsetSets = spec.offsetSets || [];
+    let k = 0; for (const x of spec.offsetSets){ const m = /^O(\d+)$/.exec(x.id); if (m) k = Math.max(k, +m[1]); }
+    const side = o.inside != null ? (o.inside ? 1 : -1) : o.side === -1 ? -1 : 1;
+    for (const ch of c.chains) delete ch.inside;
+    const g = { id: "O" + (k + 1), side, join: o.join === "none" ? "none" : "miter", distance: D,
+                linkCode: String(o.linkCode || "").trim(), pointCode: String(o.pointCode || "").trim(), aux: !!o.aux, chains: c.chains, made: {} };
+    spec.offsetSets.push(g);
+    const b = buildOffsetSet(spec, g, ctx);
+    return { set: g.id, skipped: c.skipped, warnings: c.skipped.map(x => tx("spec.oset.skipped", { link: x.id, why: x.why })).concat(b.warnings) };
+  }
+  // change a set: { distance, side, join, linkCode, pointCode, aux, edges: [{ link, distance?, extStart?, extEnd? }] } (edge fields: "" / null = clear)
+  function updateOffsetSet(spec, id, patch, ctx){
+    const g = (spec.offsetSets || []).find(x => x.id === id);
+    if (!g) return { error: tx("spec.oset.noSet", { id }) };
+    patch = patch || {};
+    if (patch.distance != null){
+      const D = String(patch.distance).trim();
+      if (!D) return { error: tx("spec.enterTheOffsetDistance") };
+      if (zeroText(D)) return { error: tx("spec.oset.zeroDistance") };
+      g.distance = D;
+    }
+    if (patch.side != null) g.side = patch.side === -1 ? -1 : 1;
+    if (patch.join != null) g.join = patch.join === "none" ? "none" : "miter";
+    for (const k of ["linkCode", "pointCode"]) if (patch[k] != null) g[k] = String(patch[k]).trim();
+    if (patch.aux != null) g.aux = !!patch.aux;
+    const all = g.chains.flatMap(c => c.edges);
+    for (const ep of patch.edges || []){
+      const e = all.find(x => x.link === ep.link);
+      if (!e) return { error: tx("spec.oset.noEdge", { id, link: ep.link }) };
+      for (const k of ["distance", "extStart", "extEnd"]) if (k in ep){
+        const v = ep[k] == null ? "" : String(ep[k]).trim();
+        if (v) e[k] = v; else delete e[k];
+      }
+    }
+    return buildOffsetSet(spec, g, ctx);
+  }
+  // Detach: the record goes, the points / links stay as ordinary objects
+  function detachOffsetSet(spec, id){
+    if (!(spec.offsetSets || []).some(x => x.id === id)) return { error: tx("spec.oset.noSet", { id }) };
+    spec.offsetSets = spec.offsetSets.filter(x => x.id !== id);
+    if (!spec.offsetSets.length) delete spec.offsetSets;
+    return { set: id };
+  }
+  // Delete set: the record and its derived objects -> removed ids
+  function removeOffsetSet(spec, id){
+    const g = (spec.offsetSets || []).find(x => x.id === id);
+    if (!g) return { error: tx("spec.oset.noSet", { id }) };
+    detachOffsetSet(spec, id);
+    const removed = [];
+    osetBusy = true;
+    try{
+      for (const oid of Object.values(g.made)){
+        const k = byId(spec.points, oid) ? "point" : byId(spec.links, oid) ? "link" : null;
+        if (k) removed.push(...removeCascade(spec, k, oid));
+      }
+    }finally{ osetBusy = false; }
+    return { set: id, removed };
+  }
+  // after removeCascade: a set that lost source links drops those edges (chains split there) and is rebuilt · a set that lost a
+  // derived object while its sources exist is detached · -> { removed (more ids), notes: [{ set, kind: "edges" | "detached" | "empty", links }] }
+  function osetAfterRemove(spec, goneLinks){
+    const removed = [], notes = [];
+    for (const g of (spec.offsetSets || []).slice()){
+      const lost = new Set(g.chains.flatMap(c => c.edges).map(e => e.link).filter(l => goneLinks.has(l) || !byId(spec.links, l)));
+      const explained = k => k.split(">").some(part => lost.has(part.split(".")[0]));
+      const madeGone = Object.keys(g.made).filter(k => !byId(spec.points, g.made[k]) && !byId(spec.links, g.made[k]));
+      if (madeGone.some(k => !explained(k))){ detachOffsetSet(spec, g.id); notes.push({ set: g.id, kind: "detached" }); continue; }
+      if (!lost.size) continue;
+      const chains = [];
+      for (const ch of g.chains){
+        if (!ch.edges.some(e => lost.has(e.link))){ chains.push(ch); continue; }
+        let E = ch.edges;
+        if (ch.closed){ const i = E.findIndex(e => lost.has(e.link)); E = E.slice(i + 1).concat(E.slice(0, i + 1)); }
+        let run = [];
+        for (const e of E){ if (lost.has(e.link)){ if (run.length) chains.push({ closed: false, edges: run }); run = []; } else run.push(e); }
+        if (run.length) chains.push({ closed: false, edges: run });
+      }
+      g.chains = chains;
+      if (!chains.length){ removed.push(...removeOffsetSet(spec, g.id).removed); notes.push({ set: g.id, kind: "empty", links: [...lost] }); continue; }
+      removed.push(...buildOffsetSet(spec, g, null).removed);
+      notes.push({ set: g.id, kind: "edges", links: [...lost] });
+    }
+    return { removed, notes };
+  }
+  // web-only notes (level "i", not in C#) on the evaluated sets: sharp miter, distance 0, offset passing the opposite edge
+  function osetNotes(spec, g, pts, issues){
+    const P = id => { const q = pts[id]; return q && !q.err ? q : null; };
+    const note = msg => issues.push({ level: "i", obj: g.id, msg });
+    const E = g.chains.flatMap(c => c.edges);
+    let zero = false, cross = false;
+    for (const e of E){
+      const se = edgeEnds(spec, e), A = P(g.made[e.link + ".a"]), S0 = se && P(se[0]), S1 = se && P(se[1]);
+      if (A && S0 && Math.hypot(A.x - S0.x, A.y - S0.y) < 1e-9) zero = true;
+      const l = byId(spec.links, g.made[e.link + ".l"]), N0 = l && P(l.points[0]), N1 = l && P(l.points[1]);
+      if (N0 && N1 && S0 && S1 && (N1.x - N0.x) * (S1.x - S0.x) + (N1.y - N0.y) * (S1.y - S0.y) < -1e-12) cross = true;
+    }
+    for (const key of Object.keys(g.made)){
+      if (!key.includes(">")) continue;
+      const q = P(g.made[key]), ka = key.split(">")[0], e = E.find(x => x.link === ka), se = e && edgeEnds(spec, e);
+      const C = se && P(se[1]), A = P(g.made[ka + ".b"]);
+      if (q && C && A && Math.hypot(q.x - C.x, q.y - C.y) > OSET_SHARP * Math.hypot(A.x - C.x, A.y - C.y) + 1e-9)
+        note(tx("spec.oset.sharpNow", { id: g.id, corner: key.replace(">", " / "), n: OSET_SHARP }));
+    }
+    if (zero) note(tx("spec.oset.zeroNow", { id: g.id }));
+    if (cross) note(tx("spec.oset.passes", { id: g.id }));
+  }
+
   // ---------- กลุ่มหมุน ----------
   const rotationOf = (spec, id) => (spec.rotations || []).find(g => g.points.includes(id)) || null;
   function addRotation(spec, opt){
@@ -1622,6 +1960,7 @@ const Spec = (() => {
            newSpec, specForImported, evaluate, makeGround, projectSeg, lineX, refs, linkEnds, linkRefs, byId,
            UNITS, unitOf, fmtUnit, fmtParam, parseUnitValue, setParamUnit, SIDE_OPTIONS, paramOptions, optionsText, parseOptions, slopeRead, slopeWrite, slopeMagnitude, LOOP_MAX, LOOP_DEFAULT, LOOP_ROUND, addLastOf, arraySetPoint, withI, isAux, isAuxPoint, isAlias, auxEnd, GROUND_OFF, addExtendToGround, addFollowClipped, clipPath, addArray, updateArray, rebuildArray, arrayOf, normalize, auxPlan, applyAux, nextId, names, addPoint, addLink, findLink, addShape, removeCascade, cleanDisplay, pruneDisplay, renameInNotes, cascadePreview, dependsOn,
            chainOrder, walkShape, polygonVertexDefs, addPolygon, updatePolygon, rebuildPolygon, polygonOf,
-           tangentPoint, arcGeom, segCount, arcPoints, addFillet, addIntersect, addOffset, exprSlots, rotatePt, rotationOf, addRotation };
+           tangentPoint, arcGeom, segCount, arcPoints, addFillet, addIntersect, addOffset, exprSlots, rotatePt, rotationOf, addRotation,
+           offsetChains, offsetChainsOriented, offsetSetOf, offsetSetsOfSource, addOffsetSet, updateOffsetSet, detachOffsetSet, removeOffsetSet, buildOffsetSet, osetAfterRemove, OSET_SHARP };
 })();
 if (typeof module !== "undefined") module.exports = Spec;

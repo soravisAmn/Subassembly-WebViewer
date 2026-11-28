@@ -38,7 +38,7 @@ public static class CodeGenerator
     {
         "cs", "F", "Deg", "Pt", "Measure", "Source", "surface",
         // ชื่อตัวช่วยในโค้ดที่สร้าง (ตัวแปรชื่อเดียวกันจะบังเมธอด / ชนิด)
-        "Seg", "Arc", "Delta", "Polar", "SlopeLength", "SlopeToSurface", "OnSurface", "Between", "Intersect", "Offset", "ExtendToGround", "Opt", "FollowClipped", "Tangent", "Rotate",
+        "Seg", "Arc", "Delta", "Polar", "SlopeLength", "SlopeToSurface", "OnSurface", "Between", "Intersect", "Offset", "AlongLine", "ExtendToGround", "Opt", "FollowClipped", "Tangent", "Rotate",
         "Arc3", "ArcR", "Fillet", "Join", "AddPoint", "AddLink", "AddShape", "FollowSurface", "Check", "Warn", "TargetSurface",
         "GetLong", "GetDouble", "Elevation", "Ground", "Exists", "PX", "PY", "Eq", "Try", "Cond", "Val", "V", "VN", "LoopN", "FirstOf", "Severe",
         // คำในนิพจน์ (and or not true false — ไม่สนตัวพิมพ์ ตรวจใน IsReservedName)
@@ -539,6 +539,8 @@ public static class CodeGenerator
                 "intersect" => ($"Intersect(cs, {Q}, {From(d.A1)}, {From(d.A2)}, {From(d.B1)}, {From(d.B2)})", $"{id} intersection of {d.A1}-{d.A2} and {d.B1}-{d.B2}"),
                 "offset" => ($"Offset(cs, {Q}, {From(d.A)}, {From(d.B)}, {(d.End == "b" ? From(d.B) : From(d.A))}, F * {(d.Side == -1 ? "-1.0" : "1.0")} * {Ex(d.Dist, "dist", 1)})",
                              $"{id} offset of end {(d.End == "b" ? d.B : d.A)} of line {d.A}-{d.B} to the {(d.Side == -1 ? "right" : "left")} of {d.A}→{d.B}"),
+                "alongLine" => ($"AlongLine(cs, {Q}, {From(d.From)}, {From(d.Toward)}, {Ex(d.Dist, "dist")}, {(d.Clamp ? "true" : "false")})",
+                                $"{id} on line {d.Toward}→{d.From} at distance {d.Dist} beyond {d.From}{(d.Clamp ? " (a shortening stops at " + d.Toward + ")" : "")}"),
                 "extendToGround" => ($"ExtendToGround(cs, {Q}, {SurfVar(d.Target)}, {From(d.From)}, {From(d.Along)}, {Ex(d.MaxDistance ?? "50", "maxDistance")})",
                                      $"{id} extends line {d.Along}→{d.From} down to the surface (not floating / no surface = not made)"),
                 "tangent" => ($"Tangent(cs, {Q}, {From(d.Corner)}, {From(d.Toward)}, {From(d.Other)}, {Ex(d.Radius, "radius")})", $"{id} Fillet tangent point at corner {d.Corner}"),
@@ -1578,6 +1580,22 @@ public static class CodeGenerator
             return 1;
         }
         return (int)r;
+    }
+
+""");
+            // Along a line (round 17): only when a point uses it (files without one do not change)
+            if (_s.Points.Any(p => p.Def.Type == "alongLine"))
+                _o.Append("""
+
+    // Along a line (round 17): the point at signed distance d from 'from' on line toward→from (+ = beyond from, away from toward)
+    //   clamp: a shortening longer than the line stops at 'toward' + warning · zero-length line = warning, not computed (same as spec.js)
+    private static Pt? AlongLine(CorridorState cs, string id, Pt? from, Pt? toward, double d, bool clamp)
+    {
+        if (from == null || toward == null) return null;
+        double dx = from.Value.X - toward.Value.X, dy = from.Value.Y - toward.Value.Y, n = Math.Sqrt(dx * dx + dy * dy);
+        if (n < 1e-9) { Warn(cs, CorridorError.Failure, id + ": the line has zero length: the direction cannot be found"); return null; }
+        if (clamp && d < -n) { Warn(cs, CorridorError.Failure, id + ": shortened past the other end: stopped at it (zero length)"); d = -n; }
+        return Check(cs, id, new Pt(from.Value.X + dx * d / n, from.Value.Y + dy * d / n));
     }
 
 """);

@@ -18,6 +18,9 @@ public class DrawingSpec
     public List<SpecShape> Shapes { get; set; } = new();
     public List<SpecRotation> Rotations { get; set; } = new();
     public List<SpecArray> Arrays { get; set; } = new();         // Array (รอบ 4c) — C# ใช้เฉพาะ Loop (รอบ 5b) · สมาชิกเป็นจุด / link / shape ธรรมดาอยู่แล้ว
+    // Offset Edges sets (round 17): web data only; the derived points / links are ordinary objects, so the generator never reads it.
+    // The raw spec JSON carries it into the .cs (SpecLine)
+    public JsonElement? OffsetSets { get; set; }
     public SpecLogic? Logic { get; set; }                 // เงื่อนไข / decision / กิ่ง (รอบ 4 — ดู docs/prompts/prompt-4-design.md)
     public SpecSide? Side { get; set; }
     public bool Imported { get; set; }
@@ -106,6 +109,7 @@ public class PointDef
     public string? Dist { get; set; }
     public double? Side { get; set; }
     public string? Along { get; set; }                // extendToGround: ต่อเส้น Along → From เลย From ลงถึงดิน
+    public bool Clamp { get; set; }                   // alongLine (round 17): a shortening longer than the line stops at Toward
 
     // จุดที่ต้องคำนวณก่อน: ช่องอ้างจุด + รายการของ firstOf + จุดในนิพจน์ (P3.x, ground(P3), exists(P3)) — ตรงกับ refs ใน spec.js
     public IEnumerable<string> Refs() => new[] { From, A, B, A1, A2, B1, B2, Corner, Toward, Other, Along }.Where(r => !string.IsNullOrEmpty(r))

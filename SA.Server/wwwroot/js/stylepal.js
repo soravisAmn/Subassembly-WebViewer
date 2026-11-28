@@ -188,6 +188,9 @@ function renderStylePal(force){
   if (StyleNow.missing) note.push(tx("stylepal.missing", { file }));
   if (StyleNow.error) note.push(StyleNow.error);
   if (!StyleNow.style && !StyleNow.missing) note.push(tx("stylepal.noStyle"));
+  // round 17: the rows are per code, so a link with no code has no row here (the reported "dashed cannot be set")
+  const noCode = allItems().reduce((n, it) => n + (it.spec ? it.spec.links.filter(l => !Spec.isAux(l) && !(l.codes || []).length).length : 0), 0);
+  if (noCode) note.push(tx("stylepal.noCodeLinks", { n: noCode }));
   for (const t of note) div("hint", esc(t), box);
   const used = projectCodes(), only = Object.keys((StyleNow.style && StyleNow.style.codes) || {}).filter(c => !used.includes(c)).sort();
   if (!used.length && !only.length){ div("empty", tx("stylepal.noCodes"), box); return; }

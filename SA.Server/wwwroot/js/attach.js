@@ -126,10 +126,13 @@ const ChatAttach = typeof window === "undefined" ? null : (() => {
   let tray = [];                // pending: { key, status: "busy" | "ok" | "error", id?, name, error? }
   let keys = 0, usedIds = () => [], changed = () => {}, rerender = () => {}, diskLeft = () => null;
   const gone = new Set(), loading = new Map();   // M3: ids not on disk either / being fetched from {name}.chat-files\
+  const waiting = new Set();    // ids messageHtml already waits for (one redraw callback each)
+  let redrawT = null;
+  const redrawSoon = () => { if (!redrawT) redrawT = setTimeout(() => { redrawT = null; rerender(); }); };
 
   function init(opts){ usedIds = opts.usedIds; changed = opts.changed; rerender = opts.rerender || rerender; diskLeft = opts.diskLeft || diskLeft; }
   // another project in the tab: ids are per project, so nothing of the old one may stay
-  function reset(){ store.clear(); tray = []; gone.clear(); loading.clear(); changed(); }
+  function reset(){ store.clear(); tray = []; gone.clear(); loading.clear(); waiting.clear(); changed(); }
   const ids = () => [...usedIds(), ...store.keys()];
   const busy = () => tray.some(x => x.status === "busy");
   const ready = () => tray.filter(x => x.status === "ok");
@@ -264,7 +267,9 @@ const ChatAttach = typeof window === "undefined" ? null : (() => {
     return `<div class="chat-atts">${list.map(m => {
       const a = store.get(m.id);
       if (!a && !gone.has(m.id)){                           // after a reload: fetched from disk, then drawn again
-        ensure(m.id).then(x => { if (x) rerender(); });
+        // one wait per id and one coalesced redraw: a callback per render per pending id doubled the renders with
+        // every image (20 images = ~2^20 renders, the page hung at start-up)
+        if (!waiting.has(m.id)){ waiting.add(m.id); ensure(m.id).then(x => { waiting.delete(m.id); if (x) redrawSoon(); }); }
         return `<span class="chat-file missing" title="${esc(m.name)}">${esc(m.id)} · ${esc(m.name)} · ${esc(t("chat.att.loading"))}</span>`;
       }
       if (!a) return `<span class="chat-file missing" title="${esc(m.name)}">${esc(m.id)} · ${esc(m.name)} · ${esc(t("chat.att.missing"))}</span>`;

@@ -176,6 +176,15 @@ public class SubassemblyRunner
             output.RunMs = sw.Elapsed.TotalMilliseconds;
             output.Issues = cs.Issues.ToList();
             output.Log.AddRange(log.ToString().Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0));
+            // Civil 3D 2027 (round 18 finding): a subassembly that calls RecordError in Layout mode (any level, even AsWarning)
+            // is not drawn in the assembly: Civil 3D shows a red line instead of its points, links and shapes.
+            // The simulator does the same (no geometry + a Severe message) so the web shows the problem before Civil 3D does.
+            if (world.LayoutMode && cs.Issues.Count > 0)
+            {
+                output.Issues.Insert(0, new SimIssue { Error = "RecordErrorInLayoutMode", Level = "Severe", Source = "SA Drawing Studio",
+                    Message = $"the code called RecordError in Layout mode ({cs.Issues.Count}×, first: \"{cs.Issues[0].Message}\"): Civil 3D does not draw this subassembly in the assembly, it shows a red line instead; record errors only when Mode is not Layout" });
+                return output;
+            }
             CollectGeometry(cs, output);
             return output;
         }

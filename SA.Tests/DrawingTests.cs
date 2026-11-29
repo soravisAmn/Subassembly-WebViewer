@@ -56,7 +56,7 @@ static class DrawingTests
                 };
                 var o = runner.Run(compiled.Classes[0], values, world);
                 if (o.Exception != null) throw new Exception("โค้ดที่สร้างโยน exception: " + JsonSerializer.Serialize(o.Exception));
-                Compare(js[k]!, o);
+                Compare(js[k]!, o, world.LayoutMode);
             });
         }
 
@@ -150,7 +150,7 @@ static class DrawingTests
             var compiled = compiler.Compile(CodeGenerator.GenerateFile(DrawingSpec.Parse(json), json, "ParamPositive.cs"), "ParamPositive.cs");
             if (!compiled.Success) throw new Exception("คอมไพล์ไม่ผ่าน");
             var values = new Dictionary<string, JsonElement> { ["Depth"] = JsonDocument.Parse("-1").RootElement };
-            var o = runner.Run(compiled.Classes[0], values, new WorldInput { LayoutMode = true, OriginElevation = 100 });
+            var o = runner.Run(compiled.Classes[0], values, new WorldInput { LayoutMode = false, SurfaceAssigned = false, OriginElevation = 100 });   // a corridor: Layout mode records no error (round 18)
             var e = o.Issues.FirstOrDefault(i => i.Error == "ValueShouldNotBeLessThanOrEqualToZero")
                 ?? throw new Exception("ไม่มี error: " + string.Join(" | ", o.Issues.Select(i => i.Error + " " + i.Message)));
             if (e.Level != "Severe") throw new Exception("ต้องเป็น Severe ได้ " + e.Level);
@@ -167,7 +167,7 @@ static class DrawingTests
     }
 
     // เทียบผล: จุดที่หาได้ตามลำดับใน spec, ตามด้วยจุดกลางของ link ที่วิ่งตามผิวดิน; link / shape ตามลำดับ
-    private static void Compare(JsonNode js, RunOutput o)
+    private static void Compare(JsonNode js, RunOutput o, bool layout = false)
     {
         const double tol = 1e-6;
         var exp = new List<(double X, double Y, string What)>();
@@ -224,6 +224,12 @@ static class DrawingTests
             if (!a.SequenceEqual(b)) throw new Exception($"{js_[i]!["id"]}: จุดของรูปไม่ตรง");
         }
 
+        // Layout mode (round 18 finding): the generated code records nothing, or Civil 3D draws a red line; the web still shows its notes
+        if (layout)
+        {
+            if (o.Issues.Count > 0) throw new Exception("Layout mode: the generated code must record no error, got: " + string.Join(" | ", o.Issues.Select(x => x.Message)));
+            return;
+        }
         // ข้อความเตือนของ parameter (ขอบเขต / ต้องมากกว่า 0) ต้องตรงตัวอักษร — ชนิดค่า 1:x / m / % (รอบ 4e)
         if (js["paramMsgs"] is JsonArray pm)
         {

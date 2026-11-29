@@ -1536,14 +1536,17 @@ public static class CodeGenerator
         catch { return defaultValue; }
     }
 
+    // Layout mode (the assembly): no RecordError, or Civil 3D draws the subassembly as a red line (round 18 finding)
     private static void Warn(CorridorState cs, CorridorError error, string message)
     {
+        if (cs.Mode == CorridorMode.Layout) return;
         cs.RecordError(error, CorridorErrorLevel.AsWarning, message, Source, true);
     }
 
     // Severe error (a parameter ≤ 0 that must be more than 0, as RecordError in base_rock-pitching.cs)
     private static void Severe(CorridorState cs, CorridorError error, string message)
     {
+        if (cs.Mode == CorridorMode.Layout) return;
         cs.RecordError(error, CorridorErrorLevel.Severe, message, Source, true);
     }
 
@@ -1710,12 +1713,25 @@ public static class CodeGenerator
         {
             var expected = GenerateBlock(DrawingSpec.Parse(block.SpecJson), block.SpecJson, block.Indent);
             if (Norm(expected) == Norm(block.Text)) return true;
+            // Round 18 fix: blocks written before it have no Layout guard in Warn / Severe (and the comment above Warn).
+            // They still count as untouched, so the next Save regenerates them with the guard.
+            if (block.Text.Contains("RecordError") && !block.Text.Contains(LayoutGuard))
+            {
+                var old = WithoutLayoutGuard(expected);
+                if (Norm(old) == Norm(block.Text)) return true;
+                expected = old;
+            }
             // Round 14: a block written before round 14 has Thai comments / messages (the generator now writes English).
             // It still counts as untouched when its code is the same once comments and string texts are left out.
             return HasThai(block.Text) && CodeOnly(expected) == CodeOnly(block.Text);
         }
         catch { return false; }
     }
+    const string LayoutGuard = "if (cs.Mode == CorridorMode.Layout) return;";
+    const string LayoutGuardNote = "// Layout mode (the assembly): no RecordError";
+    // the block as the generator wrote it before the round 18 fix (no guard lines in Warn / Severe)
+    private static string WithoutLayoutGuard(string s) =>
+        string.Join("\n", s.Replace("\r\n", "\n").Split('\n').Where(l => l.Trim() != LayoutGuard && !l.Trim().StartsWith(LayoutGuardNote)));
     private static bool HasThai(string s) => s.Any(c => c >= (char)0x0E00 && c <= (char)0x0E7F);
     // the code of a block without comments and with every string literal emptied, one trimmed line per code line
     public static string CodeOnly(string s)

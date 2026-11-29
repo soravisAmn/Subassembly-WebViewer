@@ -878,14 +878,17 @@ namespace TestSubassembly
             catch { return defaultValue; }
         }
 
+        // Layout mode (the assembly): no RecordError, or Civil 3D draws the subassembly as a red line (round 18 finding)
         private static void Warn(CorridorState cs, CorridorError error, string message)
         {
+            if (cs.Mode == CorridorMode.Layout) return;
             cs.RecordError(error, CorridorErrorLevel.AsWarning, message, Source, true);
         }
 
         // Severe error (a parameter ≤ 0 that must be more than 0, as RecordError in base_rock-pitching.cs)
         private static void Severe(CorridorState cs, CorridorError error, string message)
         {
+            if (cs.Mode == CorridorMode.Layout) return;
             cs.RecordError(error, CorridorErrorLevel.Severe, message, Source, true);
         }
     }

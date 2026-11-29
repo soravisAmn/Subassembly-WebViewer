@@ -148,6 +148,15 @@ static class RockPitchingTests
     // เทียบผลแบบไม่สนลำดับ: พิกัดปัด 5 ตำแหน่ง (−0 = 0)
     static void Same(RunOutput real, RunOutput drawn, string where)
     {
+        // round 18 finding: the hand-written file warns in Layout mode (e.g. Depth 1.5), so Civil 3D draws it as a red line
+        // in the assembly; a file drawn after the fix records nothing in Layout mode and draws, one generated before it
+        // (tests-civil3d/round4c-*.cs) is a red line too. Nothing to compare in that case.
+        if (real.Issues.Any(i => i.Error == "RecordErrorInLayoutMode"))
+        {
+            if (drawn.Shapes.Count == 0 && !drawn.Issues.Any(i => i.Error == "RecordErrorInLayoutMode"))
+                throw new Exception($"{where}: the drawn file neither draws nor shows the Layout mode message");
+            return;
+        }
         static string N(double v) { double r = Math.Round(v, 5); return (r == 0 ? 0 : r).ToString("0.00000", System.Globalization.CultureInfo.InvariantCulture); }
         static string C(IEnumerable<string> c) => string.Join(",", c.Distinct().OrderBy(x => x, StringComparer.Ordinal));
         static string P(OutPt p) => $"({N(p.X)}, {N(p.Y)})";

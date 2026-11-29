@@ -124,6 +124,7 @@ AiTests.Run(Test);
 ChatHistoryTests.Run(Test);
 ChatFilesTests.Run(Test);
 ShapeChainTests.Run(Test);
+LayoutModeTests.Run(Test);
 BuildTests.Run(Test);
 ProjectTests.Run(Test);
 DisplayTests.Run(Test);

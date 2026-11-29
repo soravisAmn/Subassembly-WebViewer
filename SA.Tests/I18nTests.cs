@@ -44,7 +44,9 @@ static class I18nTests
                 Is(CodeGenerator.BlockMatchesSpec(b), "an old generated block must not count as edited by hand");
                 var bn = CodeGenerator.FindBlock(now)!;
                 Is(b.SpecJson == bn.SpecJson, "same drawing (sa-spec)");
-                Is(CodeGenerator.CodeOnly(b.Text) == CodeGenerator.CodeOnly(bn.Text), "same code once comments / texts are left out");
+                // (the English fixture has the round 18 Layout guard in Warn / Severe, the old Thai block does not)
+                static string NoGuard(string s) => string.Join("\n", CodeGenerator.CodeOnly(s).Split('\n').Where(l => l != "if (cs.Mode == CorridorMode.Layout) return;"));
+                Is(CodeGenerator.CodeOnly(b.Text) == NoGuard(bn.Text), "same code once comments / texts are left out");
                 // Save: the block is written again in English; the hand-written code outside it does not change
                 var saved = CodeGenerator.ReplaceBlock(old, b, CodeGenerator.GenerateBlock(DrawingSpec.Parse(b.SpecJson!), b.SpecJson!, b.Indent));
                 var bs = CodeGenerator.FindBlock(saved)!;

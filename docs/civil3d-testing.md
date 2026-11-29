@@ -17,6 +17,16 @@ Test sets live in `tests-civil3d/`. Thai labels in quotes are the text shown in 
 - Needs a target surface where the corridor passes through both cut and fill; then follow `tests-civil3d/round4-checklist.md` (10 items + coordinates on flat ground).
 - The same spec is in `drawing-cases.json` (JS vs C# in 5 cases: cut, normal fill, high fill + no curb, Left, Layout).
 
+## Round 18: red line in the assembly (RecordError in Layout mode)
+
+**Found 2026-11-30** (`test_corridor.dwg`, project `RockPitchingRevetment`): `RockPitchingBaseWeb` was drawn in the assembly as one red diagonal line instead of its trapezoid; `PavementRockPitching` from the same DLL drew normally and the base ran in the corridor (its own warnings in Panorama). Not a build problem.
+
+- Cause: in Layout mode the condition `ExtHit` refers to `P11`, which exists only in a branch that needs the ground, so the generated `Cond` called `Warn` → `RecordError` (`AsWarning`). Every other warning was already skipped in Layout mode. On the simulator this base was the only one of the two that called `RecordError` in Layout mode. Rule taken: **a subassembly that calls `RecordError` in Layout mode (any level) is shown by Civil 3D 2027 as a red line in the assembly**.
+- Simulator (`SubassemblyRunner`): Layout mode + any `RecordError` = no points / links / shapes and a Severe `RecordErrorInLayoutMode` message quoting the first one.
+- Generator: `Warn` / `Severe` return at once in Layout mode (see [code-generation.md](code-generation.md)). Blocks generated before still count as untouched; open the file in the web and Save, then build again.
+- The hand-written `base_rock-pitching.cs` / `body_rock-pitching.cs` and `tests-civil3d/round4c-*.cs` also warn in Layout mode with some values (e.g. Depth 1.5), so they would be red lines too.
+- Tests: `SA.Tests/LayoutModeTests.cs` (locked copy `SA.Tests/fixtures/round18/base-layout-warning.cs`). Still to confirm in Civil 3D: the saved + rebuilt base draws its trapezoid in the assembly.
+
 ## Round 10: web display data (style, dimensions, notes)
 
 A drawn `.cs` with web display data (style overrides, dimensions, slope labels, notes) must build and draw in Civil 3D exactly as the same file without it: only the `// sa-spec:` line differs. Follow `tests-civil3d/round10-checklist.md` (a copy of `SA.Tests/fixtures/body_rock-pitching-web.cs` in a scratch folder, built before and after adding display data).

@@ -4,6 +4,9 @@
 //   spec.display.slopes = [{ id: "G1", link, format: "auto" | "ratio" | "ratioHV" | "percent" | "degrees", decimals?, size?, at? }]
 //   spec.display.notes  = [{ id: "N1", text, at: { point, dx, dy } | { x, y }, leader: null | <point id> | { x, y }, size?, arrow? }]
 //                          (text may hold {expression}; round 18: a floating text / free leader tip = { x, y } in the Side = Right frame)
+//   round 18b: spec.display.angles = [{ id: "A1", a, v, b, r?, decimals?, size? }]    (angle at v between v->a and v->b, 0-180)
+//              spec.display.radii  = [{ id: "R1", link, decimals?, prefix?, size?, at? }] (an arc link: arc3 / arcR / fillet)
+//              spec.display.levels = [{ id: "E1", point, dx, dy, decimals?, prefix?, size? }] (the point's Y)
 // Missing optional fields take the Format defaults of the style file (annDefaults: dim.decimals / arrow / prefix / suffix,
 // slope.format, text.size), else the built-in ones (round 18, docs/prompts/prompt-18-design.md §3).
 // Project-level (cross-item, round 10 M3): the project file's display.dims with refs { item, point } (see "project-level" below).
@@ -22,8 +25,10 @@ const Display = (() => {
   const SLOPE_DECIMALS = { ratio: 2, ratioHV: 2, percent: 1, degrees: 1 };
   const AUTO_SLOPE = 0.05;            // auto: steeper than 5 % -> 1:x, else % (user answer 6)
   const DECIMALS = 2;                 // user answer 3
-  const LISTS = { dim: "dims", slope: "slopes", note: "notes" };
-  const PREFIX = { dim: "D", slope: "G", note: "N" };
+  const LISTS = { dim: "dims", slope: "slopes", note: "notes", angle: "angles", radius: "radii", level: "levels" };
+  const PREFIX = { dim: "D", slope: "G", note: "N", angle: "A", radius: "R", level: "E" };
+  // round 18b: built-in defaults of the new kinds (docs/prompts/prompt-18-design.md section 10)
+  const ANGLE_R = 24, ANGLE_DECIMALS = 1, RADIUS_PREFIX = "R ", LEVEL_PREFIX = "EL ";
 
   const list = (spec, kind) => (spec && spec.display && Array.isArray(spec.display[LISTS[kind]]) ? spec.display[LISTS[kind]] : []);
   // every annotation of a spec: [{ kind: "dim" | "slope" | "note", ann }]
@@ -41,6 +46,9 @@ const Display = (() => {
   function refs(kind, a){
     if (kind === "dim") return { points: [a.a, a.b], links: [] };
     if (kind === "slope") return { points: [], links: [a.link] };
+    if (kind === "angle") return { points: [a && a.a, a && a.v, a && a.b].filter(x => typeof x === "string" && x), links: [] };
+    if (kind === "radius") return { points: [], links: [a && a.link].filter(x => typeof x === "string" && x) };
+    if (kind === "level") return { points: [a && a.point].filter(x => typeof x === "string" && x), links: [] };
     // note: only point ids (a floating text / a free leader tip { x, y } is bound to nothing); never throws on odd shapes
     const at = a && a.at && typeof a.at === "object" ? a.at : {};
     return { points: [at.point, a && a.leader].filter(x => typeof x === "string" && x), links: [] };
@@ -231,6 +239,63 @@ const Display = (() => {
     return { ...noteGeom(note, A, F), tip };
   }
 
+  // ---------- round 18b: Angle, Radius, Level ----------
+  const nz = t => /^-0(\.0*)?$/.test(t) ? t.slice(1) : t;          // "-0.00" -> "0.00"
+  const prefixOf = (a, def) => typeof (a && a.prefix) === "string" ? a.prefix : def;
+  // angle at V between V->A and V->B in degrees (0-180) or null (a point missing / zero length)
+  function angleValue(res, an){
+    const A = pt(res, an.a), V = pt(res, an.v), B = pt(res, an.b);
+    if (!A || !V || !B) return null;
+    const ux = A.x - V.x, uy = A.y - V.y, vx = B.x - V.x, vy = B.y - V.y;
+    if (Math.hypot(ux, uy) < 1e-12 || Math.hypot(vx, vy) < 1e-12) return null;
+    return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) * 180 / Math.PI;
+  }
+  const angleDec = an => Number.isInteger(an && an.decimals) && an.decimals >= 0 && an.decimals <= 6 ? an.decimals : ANGLE_DECIMALS;
+  function angleText(res, an){ const v = angleValue(res, an); return v == null ? null : nz(v.toFixed(angleDec(an))) + "°"; }
+  // arc radius of an angle in px (whole 8-200, default 24)
+  const angleR = an => Number.isInteger(an && an.r) && an.r >= 8 && an.r <= 200 ? an.r : ANGLE_R;
+  // the arc of an angle in any frame with y up: a1 = direction of V->A (rad), sw = signed sweep to V->B (|sw| <= pi), mid = bisector
+  function angleGeom(A, V, B){
+    const a1 = Math.atan2(A.y - V.y, A.x - V.x), a2 = Math.atan2(B.y - V.y, B.x - V.x);
+    let sw = a2 - a1;
+    while (sw > Math.PI) sw -= 2 * Math.PI;
+    while (sw < -Math.PI) sw += 2 * Math.PI;
+    return { a1, sw, mid: a1 + sw / 2 };
+  }
+  // the arc of a radius label's link now: { cx, cy, r, a1, sw } or null (not an arc now: missing, error, fell back to straight)
+  function radiusArc(res, rd){
+    const q = res && res.links && rd && res.links[rd.link];
+    const g = q && !q.err && q.arc;
+    return g && isFinite(g.r) && g.r > 0 && isFinite(g.cx) && isFinite(g.cy) ? g : null;
+  }
+  function radiusText(res, rd, defs){
+    const g = radiusArc(res, rd);
+    return g ? prefixOf(rd, RADIUS_PREFIX) + nz(g.r.toFixed(decOf(rd, defs))) : null;
+  }
+  // the point at fraction t (0-1) of an arc's sweep
+  const arcPointAt = (g, t) => { const a = g.a1 + g.sw * fracOf(t); return { x: g.cx + g.r * Math.cos(a), y: g.cy + g.r * Math.sin(a), ang: a }; };
+  // fraction of the sweep nearest to the direction of M from the centre (dragging the text along the arc), 3 decimals
+  function arcFracAt(g, M){
+    const TAU = 2 * Math.PI, s = Math.abs(g.sw);
+    if (s < 1e-12) return 0.5;
+    const ang = Math.atan2(M.y - g.cy, M.x - g.cx);
+    let d = g.sw >= 0 ? ang - g.a1 : g.a1 - ang;
+    d = ((d % TAU) + TAU) % TAU;
+    const t = d <= s ? d / s : (d - s < TAU - d ? 1 : 0);
+    return +t.toFixed(3);
+  }
+  // level: the point's Y (subassembly frame, the same for both sides)
+  function levelValue(res, lv){ const q = pt(res, lv && lv.point); return q ? q.y : null; }
+  function levelText(res, lv, defs){
+    const v = levelValue(res, lv);
+    return v == null ? null : prefixOf(lv, LEVEL_PREFIX) + nz(v.toFixed(decOf(lv, defs)));
+  }
+  // where a level text is drawn (evaluated frame): the point + (F*dx, dy) like an anchored Text · { P, T, anchor } | null
+  function levelPlace(res, lv, F){
+    const P = pt(res, lv && lv.point);
+    return P ? { P, ...noteGeom({ at: { dx: lv.dx, dy: lv.dy } }, P, F) } : null;
+  }
+
   // ---------- show flags ----------
   // which display groups are drawn now: Civil 3D preview hides all four and keeps their values (decision 11)
   // bar = state.bar, showCodes = state.showCodes (codes are not a bar value)
@@ -296,6 +361,9 @@ const Display = (() => {
     if (opts.c3d || opts.annot === false) return false;
     if (kind === "dim") return !!(pt(res, a.a) && pt(res, a.b));
     if (kind === "slope"){ const q = res && res.links && res.links[a.link]; return !!(q && !q.err && q.path && q.path.length >= 2); }
+    if (kind === "angle") return angleValue(res, a || {}) != null;
+    if (kind === "radius") return !!radiusArc(res, a);
+    if (kind === "level") return levelValue(res, a) != null;
     if (!a || !a.at || typeof a.at !== "object") return false;
     if (isFloating(a)) return true;                // round 18: a floating text is always there (it is bound to nothing)
     return !!pt(res, a.at.point);                  // note: its anchor point (a leader point that does not occur only hides the leader)
@@ -312,6 +380,8 @@ const Display = (() => {
   return { KINDS, SLOPE_FORMATS, ARROWS, DEFAULTS, SLOPE_DECIMALS, AUTO_SLOPE, DECIMALS, PREFIX, list, all, find, nextId, refs, isStraight, paramName,
            autoLabel, labelOf, dimValue, dimText, fmtDim, dimGeom, offsetAt, slopeText, slopeFormatOf, visible, upright, decOf,
            annDefaults, arrowOf, sizeOf, fracOf, dimKindFor, isXY, isFloating, fromStored, toStored, leaderTip, notePlace,
-           noteText, noteGeom, noteOffsetAt, showFlags, projDoc, isRef, refText, projPoints, projDimText, projPrune, pt };
+           noteText, noteGeom, noteOffsetAt, showFlags,
+           ANGLE_R, ANGLE_DECIMALS, RADIUS_PREFIX, LEVEL_PREFIX, prefixOf, angleValue, angleText, angleDec, angleR, angleGeom, radiusArc,
+           radiusText, arcPointAt, arcFracAt, levelValue, levelText, levelPlace, projDoc, isRef, refText, projPoints, projDimText, projPrune, pt };
 })();
 if (typeof module !== "undefined") module.exports = Display;

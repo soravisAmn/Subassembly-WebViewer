@@ -164,10 +164,10 @@ test("Annotate tab (round 18): Annotation / Format / Show panels; Dimension, Tex
   const tab = Commands.RIBBON.find(t => t.id === "annotate");
   eq("Annotation,Format,Show", tab.panels.map(p => p.title).join(","), "panels");
   const ids = p => tab.panels.find(x => x.title === p).items.map(x => x.widget ? "w:" + x.widget : Array.isArray(x) ? x[0] : x).join(",");
-  eq("sel.tool,annot.dim,annot.text,annot.leader,annot.slope", ids("Annotation"), "Annotation panel");
+  eq("sel.tool,annot.dim,annot.text,annot.leader,annot.slope,annot.angle,annot.radius,annot.level", ids("Annotation"), "Annotation panel (round 18b: Angle, Radius, Level small)");
   eq("w:annfmt", ids("Format"), "Format panel");
   eq("view.annot,annot.deleteAll,pal.style,style.fromColours,style.open", ids("Show"), "Show panel");
-  for (const id of ["annot.dim", "annot.text", "annot.leader", "annot.slope", "annot.deleteAll", "annot.note", "annot.noteL", "annot.dimH", "annot.dimV", "annot.dimA"]){
+  for (const id of ["annot.dim", "annot.text", "annot.leader", "annot.slope", "annot.angle", "annot.radius", "annot.level", "annot.deleteAll", "annot.note", "annot.noteL", "annot.dimH", "annot.dimV", "annot.dimA"]){
     const c = Commands.get(id);
     ok(c, id + " exists");
     eq(true, Commands.enabled(id, ctx()), id + " outside Edit");

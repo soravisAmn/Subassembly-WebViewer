@@ -522,6 +522,8 @@ const Logic = (() => {
   // evalResult = ผลของ Spec.evaluate (ไม่ส่ง = โครงอย่างเดียว)
   function describe(spec, evalResult){
     const lg = spec.logic || {}, L = evalResult && evalResult.logic;
+    // round 18b: the evaluated result for the value of angle / radius / level annotations (Display is not loaded in every test context)
+    const R = evalResult && evalResult.pts && typeof Display !== "undefined" ? evalResult : null;
     const objs = b => [...spec.points, ...spec.links, ...spec.shapes].filter(o => o.branch === b).map(o => o.id);
     const decs = (lg.decisions || []).map(d => ({
       id: d.id, kind: d.kind || "if", test: d.test, label: d.label, parent: d.parent || null,
@@ -540,11 +542,15 @@ const Logic = (() => {
         ...(g.loop ? { loop: { n: g.loop.n, nMax: g.loop.nMax, nRound: g.loop.nRound || "floor" }, ...(L && L.loops ? { value: L.loops[g.id] } : {}) } : {}) })),
       always: { points: spec.points.filter(always).map(o => o.id), links: spec.links.filter(always).map(o => o.id), shapes: spec.shapes.filter(always).map(o => o.id) },
       // web-only annotations (round 10): ids and what they are bound to; edit with addDim / addSlopeLabel / addNote / updateAnnotation / removeAnnotation
-      ...(spec.display && (spec.display.dims || spec.display.slopes || spec.display.notes) ? { annotations: [
+      ...(spec.display && Object.values(ANN).some(k => spec.display[k]) ? { annotations: [
         ...(spec.display.dims || []).map(d => ({ id: d.id, dim: d.kind, a: d.a, b: d.b, label: d.label, ...annOpt(d, ["decimals", ...DIM_OPT]) })),
         ...(spec.display.slopes || []).map(g => ({ id: g.id, slope: g.link, format: g.format, ...annOpt(g, SLOPE_OPT) })),
         // round 18: at = the anchor point id, or { x, y } for a floating text; leader = a point id, a free tip { x, y } or null
-        ...(spec.display.notes || []).map(n => ({ id: n.id, note: n.text, at: n.at && (typeof n.at.point === "string" ? n.at.point : n.at), leader: n.leader ?? null, ...annOpt(n, NOTE_OPT) })) ] } : {}),
+        ...(spec.display.notes || []).map(n => ({ id: n.id, note: n.text, at: n.at && (typeof n.at.point === "string" ? n.at.point : n.at), leader: n.leader ?? null, ...annOpt(n, NOTE_OPT) })),
+        // round 18b: angle [a, vertex, b], radius label on an arc link, level of a point (+ the value shown now when evaluated)
+        ...(spec.display.angles || []).map(g => ({ id: g.id, angle: [g.a, g.v, g.b], ...annOpt(g, ANGLE_OPT), ...(R ? { value: Display.angleText(R, g) } : {}) })),
+        ...(spec.display.radii || []).map(g => ({ id: g.id, radius: g.link, ...annOpt(g, RADIUS_OPT), ...(R ? { value: Display.radiusText(R, g, null) } : {}) })),
+        ...(spec.display.levels || []).map(g => ({ id: g.id, level: g.point, dx: g.dx, dy: g.dy, ...annOpt(g, LEVEL_OPT), ...(R ? { value: Display.levelText(R, g, null) } : {}) })) ] } : {}),
       risks: Spec.branchRisks(spec)
     };
   }
@@ -1119,7 +1125,9 @@ const Logic = (() => {
   // Bound to point / link ids (never coordinates). Web only. Ids D1… / G1… / N1… (never reused). Pure helpers: js/display.js (Display).
   // The same functions also work on a project doc (project-level, cross-item dimensions, M3): { display, items: { <item id>: { points } } }
   // built by Display.projDoc; there a point is { item, point } and the two points must be in different subassemblies.
-  const ANN = { dim: "dims", slope: "slopes", note: "notes" }, ANN_PRE = { dim: "D", slope: "G", note: "N" };
+  // round 18b: angle / radius / level (docs/prompts/prompt-18-design.md section 10)
+  const ANN = { dim: "dims", slope: "slopes", note: "notes", angle: "angles", radius: "radii", level: "levels" };
+  const ANN_PRE = { dim: "D", slope: "G", note: "N", angle: "A", radius: "R", level: "E" };
   const DIM_KINDS = ["h", "v", "aligned"], SLOPE_FMT = ["auto", "ratio", "ratioHV", "percent", "degrees"], ARROWS = ["tick", "arrow", "dot"];
   // round 18: optional fields (missing = the Format default of the style file); checked only when present
   const optCheck = {
@@ -1129,12 +1137,14 @@ const Logic = (() => {
     arrow: v => ARROWS.includes(v) || "tick, arrow or dot",
     size: v => Number.isInteger(v) && v >= 6 && v <= 48 || "a whole number of px 6-48",
     textAt: v => typeof v === "number" && isFinite(v) && v >= 0 && v <= 1 || "a fraction 0-1 along the dimension line",
-    at: v => typeof v === "number" && isFinite(v) && v >= 0 && v <= 1 || "a fraction 0-1 along the link"
+    at: v => typeof v === "number" && isFinite(v) && v >= 0 && v <= 1 || "a fraction 0-1 along the link",
+    r: v => Number.isInteger(v) && v >= 8 && v <= 200 || "a whole number of px 8-200"
   };
   function checkOpt(o, keys, what){
     for (const k of keys) if (k in o){ const r = optCheck[k](o[k]); if (r !== true) fail(`${what} ${k} must be ${r}, got ${JSON.stringify(o[k])}.`); }
   }
   const DIM_OPT = ["prefix", "suffix", "arrow", "size", "textAt"], SLOPE_OPT = ["decimals", "size", "at"], NOTE_OPT = ["size", "arrow"];
+  const ANGLE_OPT = ["r", "decimals", "size"], RADIUS_OPT = ["decimals", "prefix", "size", "at"], LEVEL_OPT = ["decimals", "prefix", "size"];
   const isXY = v => !!v && typeof v === "object" && !Array.isArray(v) && typeof v.x === "number" && typeof v.y === "number" && isFinite(v.x) && isFinite(v.y);
   // the optional fields given in o (undefined / null = not stored)
   const optOf = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined && o[k] !== null).map(k => [k, o[k]]));
@@ -1247,10 +1257,64 @@ const Logic = (() => {
       return { result: n.id };
     });
   }
-  const ANN_FIELDS = { dim: ["kind", "a", "b", "offset", "label", "decimals", ...DIM_OPT], slope: ["link", "format", ...SLOPE_OPT], note: ["text", "at", "leader", ...NOTE_OPT] };
+  // ---------- round 18b: Angle, Radius, Level (item only; ids A1… / R1… / E1…) ----------
+  const needAnnPoint = (s, id, what) => { if (typeof id !== "string" || !byId(s.points, id)) fail(`${what} ${JSON.stringify(id)} is not a point of this subassembly.`); };
+  // angle: three different real points, the angle at v (0-180)
+  function checkAngle(s, g){
+    needAnnPoint(s, g.a, "Angle point a ="); needAnnPoint(s, g.v, "Angle vertex v ="); needAnnPoint(s, g.b, "Angle point b =");
+    if (g.a === g.v || g.b === g.v || g.a === g.b) fail("An angle needs three different points (a, vertex v, b).");
+    checkOpt(g, ANGLE_OPT, "Angle");
+  }
+  // radius: an arc link (arc3 / arcR / fillet)
+  function checkRadius(s, g){
+    const l = typeof g.link === "string" ? byId(s.links, g.link) : null;
+    if (!l) fail(`Radius label link ${JSON.stringify(g.link)} is not a link of this subassembly.`);
+    if (!["arc3", "arcR", "fillet"].includes(l.type)) fail(`${g.link} is not an arc; radius labels go on arc links only (arc3, arcR, fillet).`);
+    checkOpt(g, RADIUS_OPT, "Radius label");
+  }
+  // level: a point + text offset dx / dy (Side = Right frame)
+  function checkLevel(s, g){
+    needAnnPoint(s, g.point, "Level point");
+    for (const k of ["dx", "dy"]) if (typeof g[k] !== "number" || !isFinite(g[k])) fail(`Level ${k} must be a number (drawing units), got ${JSON.stringify(g[k])}.`);
+    checkOpt(g, LEVEL_OPT, "Level");
+  }
+  const itemOnly = (s, what) => { if (isProjDoc(s)) fail(`${what} belong to one subassembly; only dimensions can span two.`); };
+  function addAngle(spec, o){
+    return txn(spec, s => {
+      o = o || {};
+      itemOnly(s, "Angles");
+      const g = { id: annNext(s, "angle"), a: o.a, v: o.v, b: o.b, ...optOf(o, ANGLE_OPT) };
+      checkAngle(s, g);
+      annList(s, "angle").push(g);
+      return { result: g.id };
+    });
+  }
+  function addRadius(spec, o){
+    return txn(spec, s => {
+      o = o || {};
+      itemOnly(s, "Radius labels");
+      const g = { id: annNext(s, "radius"), link: o.link, ...optOf(o, RADIUS_OPT) };
+      checkRadius(s, g);
+      annList(s, "radius").push(g);
+      return { result: g.id };
+    });
+  }
+  function addLevel(spec, o){
+    return txn(spec, s => {
+      o = o || {};
+      itemOnly(s, "Levels");
+      const g = { id: annNext(s, "level"), point: o.point, dx: o.dx ?? 0, dy: o.dy ?? 0, ...optOf(o, LEVEL_OPT) };
+      checkLevel(s, g);
+      annList(s, "level").push(g);
+      return { result: g.id };
+    });
+  }
+  const ANN_FIELDS = { dim: ["kind", "a", "b", "offset", "label", "decimals", ...DIM_OPT], slope: ["link", "format", ...SLOPE_OPT], note: ["text", "at", "leader", ...NOTE_OPT],
+                       angle: ["a", "v", "b", ...ANGLE_OPT], radius: ["link", ...RADIUS_OPT], level: ["point", "dx", "dy", ...LEVEL_OPT] };
   // fields that null removes (back to the Format default); label / leader null keep their meaning (none)
-  const ANN_CLEAR = { dim: ["decimals", ...DIM_OPT], slope: SLOPE_OPT, note: NOTE_OPT };
-  const ANN_NAME = { dim: "dimension", slope: "slope label", note: "note" };
+  const ANN_CLEAR = { dim: ["decimals", ...DIM_OPT], slope: SLOPE_OPT, note: NOTE_OPT, angle: ANGLE_OPT, radius: RADIUS_OPT, level: LEVEL_OPT };
+  const ANN_NAME = { dim: "dimension", slope: "slope label", note: "note", angle: "angle", radius: "radius label", level: "level" };
+  const ANN_CHECK = { dim: checkDim, slope: checkSlope, note: checkNote, angle: checkAngle, radius: checkRadius, level: checkLevel };
   function updateAnnotation(spec, id, patch){
     return txn(spec, s => {
       const [kind, a] = annFind(s, id) || fail(`No annotation ${id}.`);
@@ -1271,7 +1335,7 @@ const Logic = (() => {
         }
         if ("leader" in patch) next.leader = leaderOf(patch, next.at && next.at.point);
       }
-      if (kind === "dim") checkDim(s, next); else if (kind === "slope") checkSlope(s, next); else checkNote(s, next);
+      ANN_CHECK[kind](s, next);
       for (const k of Object.keys(a)) if (!(k in next)) delete a[k];        // a field cleared with null
       Object.assign(a, next);
       return { result: id };
@@ -1390,8 +1454,11 @@ const Logic = (() => {
     M("Display", "addDim", "{ kind, a, b, offset?, label?, decimals?, prefix?, suffix?, arrow?, size?, textAt? }", 1, "Web-only dimension between two points (ids, never coordinates). kind: h | v | aligned. offset = distance of the dimension line from the middle of the two points (Side = Right frame: h up +, v outward +, aligned left of a -> b). The value is always measured from the two points. label: \"auto\" (default: shows the parameter when one delta / slopeLength / polar definition joins the two points with exactly that name) | a parameter name | null (number only). Optional (missing = the Format default of the style file): decimals 0-6, prefix / suffix (text before / after the value, at most 20 characters), arrow tick | arrow | dot, size (text px 6-48), textAt (text position along the line, 0-1, default 0.5). Returns the id (D1 …, never reused: display.seq). Never reaches the generated C#.", "Bad kind, missing point, same point twice, bad offset / label / decimals / prefix / suffix / arrow / size / textAt"),
     M("Display", "addSlopeLabel", "{ link, format?, decimals?, size?, at? }", 1, "Web-only slope label on a straight link, computed from the link. format: ratio (default, 1:2.00 = V:H) | ratioHV (0.50:1 = H:V) | percent (5.0%) | degrees (26.6°) | auto (1:x when steeper than 5 %, else %). Optional: decimals 0-6 (default ratio 2, percent 1, degrees 1), size (text px 6-48), at (position along the link 0-1, default 0.5). Returns the id (G1 …, never reused).", "Missing / not straight link, bad format / decimals / size / at"),
     M("Display", "addNote", "{ text, at: { point, dx?, dy? } | { x, y }, leader?, size?, arrow? }", 1, "Web-only Text / Leader: anchored at point + (dx, dy), or floating at { x, y } (drawing units from the origin; both in the Side = Right frame; Side Left mirrors the position, never the text; a floating text follows nothing). Text may hold {expression} (same as number fields: {Hcrest}, {Wcrest*2}), shown with its current value; an unknown name or bad expression shows {?}; a line break in text = a new line. leader: true = an arrow to the anchor point (anchored only), a point id = to that point (follows it), { x, y } = a free tip that stays, false / null (default) = none. Optional: size (text px 6-48), arrow tick | arrow | dot (missing = Format default). Returns the id (N1 …, never reused). Never reaches the generated C#.", "Empty text, missing point, bad at / dx / dy / leader / size / arrow"),
-    M("Display", "updateAnnotation", "id, { … }", 2, "Change fields of a dimension (kind, a, b, offset, label, decimals, prefix, suffix, arrow, size, textAt), a slope label (link, format, decimals, size, at) or a note (text, at, leader, size, arrow). null for an optional field removes it (back to the Format default). Note at: { x, y } = floating, { point, … } = anchored, { dx } / { dy } / { x } / { y } alone are merged (moves the text only). Dragging a dimension line changes offset only.", "Missing id, field of another kind, bad value"),
-    M("Display", "removeAnnotation", "ids", 1, "Delete dimensions / slope labels / notes. Deleting a point / link (removeObjects) also deletes the annotations bound to it (listed in warnings); a note whose leader point goes keeps its text without the leader.", "Missing id"),
+    M("Display", "addAngle", "{ a, v, b, r?, decimals?, size? }", 1, "Web-only angle at the vertex v between v -> a and v -> b (three different point ids), 0-180 degrees (the smaller side), shown as an arc with the text 33.7°. Optional: r (arc radius, screen px 8-200, default 24), decimals 0-6 (default 1), size (text px 6-48). Returns the id (A1 …, never reused). Never reaches the generated C#.", "Missing point, same point twice, bad r / decimals / size"),
+    M("Display", "addRadius", "{ link, decimals?, prefix?, size?, at? }", 1, "Web-only radius label on an arc link (arc3, arcR, fillet): text prefix + radius, e.g. R 1.25. Optional: decimals 0-6 (missing = the Format default), prefix (default \"R \", \"\" = none, at most 20 characters), size (text px 6-48), at (position along the arc 0-1, default 0.5). Hidden while the link is not an arc (bad radius). Returns the id (R1 …, never reused).", "Missing / not an arc link, bad decimals / prefix / size / at"),
+    M("Display", "addLevel", "{ point, dx?, dy?, decimals?, prefix?, size? }", 1, "Web-only level label of a point: its Y (subassembly frame, the same for both sides) with a level triangle, e.g. EL -1.25. Text at point + (dx, dy) (drawing units, Side = Right frame, default 0, 0). Optional: decimals 0-6 (missing = the Format default), prefix (default \"EL \", \"\" = none, at most 20 characters), size (text px 6-48). Returns the id (E1 …, never reused).", "Missing point, bad dx / dy / decimals / prefix / size"),
+    M("Display", "updateAnnotation", "id, { … }", 2, "Change fields of a dimension (kind, a, b, offset, label, decimals, prefix, suffix, arrow, size, textAt), a slope label (link, format, decimals, size, at), a note (text, at, leader, size, arrow), an angle (a, v, b, r, decimals, size), a radius label (link, decimals, prefix, size, at) or a level (point, dx, dy, decimals, prefix, size). null for an optional field removes it (back to the Format default). Note at: { x, y } = floating, { point, … } = anchored, { dx } / { dy } / { x } / { y } alone are merged (moves the text only). Dragging a dimension line changes offset only.", "Missing id, field of another kind, bad value"),
+    M("Display", "removeAnnotation", "ids", 1, "Delete dimensions / slope labels / notes / angles / radius labels / levels. Deleting a point / link (removeObjects) also deletes the annotations bound to it (listed in warnings); a note whose leader point goes keeps its text without the leader.", "Missing id"),
     M("Tools", "addCutFill", "{ hinge, cut, fill, params, dir, … }", 1, "Daylight Cut/Fill. cut / fill = number x of 1:x, or text like a slope field: 1:1.5, 0.667, 2%, parameter name, expression.", "As the tool"),
     M("Tools", "addIntersect", "link1, link2, { trim, keep1, keep2, aux }", 3, "Intersect two straight links.", "Parallel, not straight"),
     M("Tools", "addOffset", "linkId, dist, side, { aux }", 4, "Parallel line: 2 points + link.", "Not straight, bad expression"),
@@ -1431,9 +1498,9 @@ const Logic = (() => {
   const API = { setClassName, setParamInfo, addCondition, editCondition, renameCondition, removeCondition, addDecision, editDecision, removeDecision, moveDecision,
                 addCase, editCase, removeCase, moveCase, renameBranch, setBranch, addVariable, editVariable, renameVariable, removeVariable, moveVariable,
                 addCutFill, addIntersect, addOffset, addOffsetSet, updateOffsetSet, setOffsetCorner, detachOffsetSet, removeOffsetSet, addExtendToGround, addFollowClipped, addArray, updateArray, rebuildArray, setArrayLoop, removeArray, addLastOf, setParamBounds, setParamUnit,
-                addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, updateAnnotation, removeAnnotation };
+                addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, addAngle, addRadius, addLevel, updateAnnotation, removeAnnotation };
 
-  return { META, catalog, applyBatch, newSubassembly, setClassName, setParamInfo, addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, updateAnnotation, removeAnnotation,
+  return { META, catalog, applyBatch, newSubassembly, setClassName, setParamInfo, addParam, editParam, removeParam, addPoint: addPointOp, editPoint, setCodes, setAuxiliary, removeObjects, addLink: addLinkOp, editLink, addFillet, addShape: addShapeOp, addPolygon, addRegularPolygon, addRotateGroup, moveObjects, copyObjects, setOverride, clearOverride, addDim, addSlopeLabel, addNote, addAngle, addRadius, addLevel, updateAnnotation, removeAnnotation,
            RESERVED, nameError, freeCondName, toText, diffText,
            addCondition, editCondition, renameCondition, removeCondition,
            addDecision, editDecision, removeDecision, moveDecision,

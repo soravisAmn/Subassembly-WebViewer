@@ -376,6 +376,9 @@ svg#view{width:100%;height:100%;display:block;touch-action:none;user-select:none
 .ann.ghost{opacity:.45}
 .ann.ghost:not(.ann-txt){stroke-dasharray:3 3}
 .ann-txt.ann-note{cursor:move}
+/* round 18b: level triangle (filled, clickable) */
+.ann-level{fill:var(--ann);fill-opacity:.25;cursor:pointer}
+.ann-level.sel{fill:var(--hot)}
 
 /* ส่วนที่วาด (DrawingSpec) */
 .dlink{stroke-width:3}

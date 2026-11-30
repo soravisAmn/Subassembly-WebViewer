@@ -43,6 +43,10 @@ const Commands = (() => {
     // round 10 M3: note (text lines), note with leader (arrow to a point), point names (P1 beside a point)
     note: "<path d=\"M6 6H22M6 11H22M6 16H16\"/>",
     noteL: "<path d=\"M12 6H25M12 11H22\"/><path d=\"M11 9L4 18\"/><path d=\"M4 18L5 13.8L7.6 15.8Z\" class=\"fill\"/>",
+    // round 18b: Angle (two arms + arc), Radius (arc + radius line), Level (triangle on a line + text bar)
+    angle: "<path d=\"M4 18H24M4 18L18 5\"/><path d=\"M13 18A9 9 0 0 0 10.6 11.8\" class=\"warm\"/>",
+    radius: "<path d=\"M4 19A15 15 0 0 1 19 4\"/><path d=\"M19 19L8.4 8.4\" class=\"warm\"/><path d=\"M8.4 8.4L12.5 9.6L9.6 12.5Z\" class=\"fill\"/><path d=\"M17 19H21M19 17V21\"/>",
+    level: "<path d=\"M3 17H25\"/><path d=\"M9 17L5 11H13Z\" class=\"fill\"/><path d=\"M14 8H24\" class=\"warm\"/>",
     ptnames: "<path d=\"M3 13H8V18H3Z\" class=\"fill\"/><text x=\"10\" y=\"11\">P1</text>",
     // Reference tab (round 16): image underlays
     refAttach: "<path d=\"M4 4H20V18H4Z\" class=\"tint\"/><path d=\"M4 15L9 10L13 14L16 11L20 15\"/><circle cx=\"15\" cy=\"7.5\" r=\"1.5\" class=\"fill\"/><path d=\"M23 8V16M19 12H27\" class=\"warm\"/>",
@@ -168,6 +172,9 @@ const Commands = (() => {
         ["text", "text", "note"],
         ["leader", "leader", "noteL"],
         ["slope", "slope", "slope"],
+        ["angle", "angle", "angle"],
+        ["radius", "radius", "radius"],
+        ["level", "level", "level"],
         ["text", "note", "note"],
         ["leader", "noteL", "noteL"],
         ["h", "dimH", "dimH"],
@@ -340,7 +347,8 @@ const Commands = (() => {
                                    ["pal.pts", "s"], ["pal.logic", "s"], ["pal.ai", "s"], ["pal.chat", "s"], ["pal.browser", "s"], ["pal.underlay", "s"], ["pal.reset", "s"]] }] },
     // round 18: one Annotation panel + Format (defaults in the style file) + Show (docs/prompts/prompt-18-design.md §4)
     { id: "annotate", label: "Annotate", panels: [
-      { title: "Annotation", items: ["sel.tool", "annot.dim", "annot.text", "annot.leader", "annot.slope"] },
+      { title: "Annotation", items: ["sel.tool", "annot.dim", "annot.text", "annot.leader", "annot.slope",
+                                       ["annot.angle", "s"], ["annot.radius", "s"], ["annot.level", "s"]] },
       { title: "Format", items: [{ widget: "annfmt" }] },
       { title: "Show", items: [["view.annot", "s"], ["annot.deleteAll", "s"], ["pal.style", "s", tr("cmd.pal.style.short")], ["style.fromColours", "s"], ["style.open", "s"]] }] },
     // round 16: Reference tab (image underlays; ids ref.* so a command can move to another tab by editing this table)

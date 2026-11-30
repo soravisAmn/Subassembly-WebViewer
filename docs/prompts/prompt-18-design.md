@@ -88,3 +88,42 @@ JS: `SA.Tests/js/annot18.test.js` (new suite: pure rules + Logic API of M1; comm
 - M3: the offset grips sit at the two ends of the dimension line (not in the middle), so they never sit on the text grip; the size grip uses 2 × the vertical screen distance from the text's middle line; a double press within 450 ms on a Text / Leader (or its move grip) opens the edit box, because the first click redraws the annotation with grips and the browser's dblclick can miss it.
 - M4 (Angle, Radius, Level) moved to round 18b: about the size of M2 + M3 together. Section 6 stays the plan for it.
 - Slope labels store their format when created, so Format › Slope changes new labels only; dimensions store no decimals, so Format › Decimals changes every dimension without its own value (old round 10 dimensions keep their stored 2).
+
+## 10. Round 18b: Angle, Radius, Level (M0 note, 30 Nov)
+
+Prompt: the user's round 18b message (do §6 with the proposed defaults, all milestones unattended). Log: `report-prompt-18b.log`.
+
+### Inventory
+
+| Item | Found |
+|---|---|
+| Lists | `Display.LISTS` / `PREFIX` drive `all`, `find`, `nextId`, `projPrune`; `logicops.js` has its own `ANN` / `ANN_PRE` (same shape). Adding a kind there covers selection (`dann`), Properties lookup, Delete, Delete all, History repair. |
+| Cascades | `Spec.pruneDisplay` filters each list by its refs; `cleanDisplay` deletes empty known lists (unknown keys stay, so a round 18 build keeps the new lists untouched but neither draws nor prunes them). |
+| Arc geometry | `Spec.evaluate` gives an arc link `res.links[id].arc = { cx, cy, r, a1, sw }` (arc3, arcR, fillet; evaluated frame, Side Left already mirrored). A link that falls back to straight (bad radius) has no `arc`. |
+| Page | `annot.js`: tools, `renderAnnots`, `annGripList` / `annGripPatch`, `propsAnnot`; `grips.js` `annGrips` pure. |
+| Ids | `A` is also used by Arrays and `R` by Rotate groups, like `G` (slope labels / polygons): annotation ids live in their own lists (`removeAnnotation`, `dann` selection), so there is no clash in code. |
+
+### Data shapes (final)
+
+```
+angles: { id: "A1", a, v, b, r?, decimals?, size? }
+radii:  { id: "R1", link, decimals?, prefix?, size?, at? }
+levels: { id: "E1", point, dx, dy, decimals?, prefix?, size? }
+```
+
+- Angle: the angle at `v` between `v→a` and `v→b`, 0-180° (the smaller side), drawn as an arc of `r` px (screen-constant, whole px 8-200, default 24) with the Format arrow at both ends; text `33.7°` outside the arc on its bisector. `decimals` default 1 (as slope degrees). Three different real points; the value does not depend on Side (mirroring keeps angles).
+- Radius: `link` is an arc link (`arc3`, `arcR`, `fillet`). Text = `prefix + r` with `prefix` default `"R "` (`""` = none, ≤ 20 characters), decimals = Format default (`dim.decimals`, else 2). Drawn as a line from the centre to the arc at fraction `at` of the sweep (default 0.5), Format arrow at the arc, text just outside the arc; a small centre mark. A link that is not an arc now (bad radius, type changed) hides the label.
+- Level: the point's Y in the subassembly frame (`res.pts[p].y`, the same for Side Left and Right): text `prefix + y` with `prefix` default `"EL "`, decimals = Format default. A level triangle (tip on the point) and the text at point + (F·dx, dy) like an anchored Text (default 10 px right and up when placed); a thin line joins them when the text is moved away.
+- `updateAnnotation` fields: angle `a, v, b, r, decimals, size`; radius `link, decimals, prefix, size, at`; level `point, dx, dy, decimals, prefix, size`; `null` clears the optional ones (back to the default). `prefix: ""` stores "no prefix".
+- Project file: only dimensions span items; `addAngle / addRadius / addLevel` on a project doc fail.
+- Cascades: deleting one of the three angle points, the radius link or the level point deletes the annotation (warning, Undo restores both).
+
+### Tools, grips, Properties
+
+- Annotation panel: small buttons Angle (`annot.angle`), Radius (`annot.radius`), Level (`annot.level`); no keys. Angle: point 1 → vertex → point 2 (done). Radius: click an arc link (done). Level: click a point (done). One annotation per run, then it is selected.
+- Grips (Select state): Angle `ann:…:arc` on the bisector (drag = radius px, whole, 8-200) + three end markers (not draggable, hint); Radius `ann:…:text` on the arc (drag = `at` along the sweep, clamped 0-1); Level `ann:…:move` on the text (drag = dx / dy) + the point marker (hint).
+- Properties: every field above, the shown value, Delete.
+
+### Outcome (round 18b)
+
+- Done as above in M0-M4 (M2 and M3 together: tools, drawing, grips and Properties share the round 18 code). A radius line whose centre is more than 200 px away is drawn 60 px long without a centre mark; the three kinds use the Format arrow (no per-object arrow); the level text is placed 10 px right and up at the zoom of placing (drawing units, like Text).

@@ -118,6 +118,22 @@ Stored in the `.cs` (sa-spec `display.dims` / `display.slopes`), bound to **poin
 - Stored `leader` = a point id or `null`; the Logic API also takes `true` (= the anchor point) and `false` (= none).
 - Removing the anchor point removes the note (named in the warning / confirmation); removing the leader point only removes the leader.
 
+## Angle, Radius, Level (round 18b)
+
+```json
+"angles": [ { "id": "A1", "a": "P1", "v": "P2", "b": "P3", "r": 40 } ],
+"radii":  [ { "id": "R1", "link": "L2", "at": 0.25 } ],
+"levels": [ { "id": "E1", "point": "P3", "dx": 0.5, "dy": 0.5, "prefix": "EL " } ]
+```
+
+- **Annotate › Annotation › Angle** (small button): click point 1 → the vertex → point 2 (three different points of one subassembly). Shows the angle at the vertex between the two arms, the smaller side 0-180°, as an arc of `r` px (screen-constant, whole px 8-200, default 24) with the Format arrow at both ends and the text `90.0°` outside the arc on its bisector. Decimals: own `decimals`, else 1. Side Left gives the same value.
+- **Radius**: click an arc link (arc through 3 points, arc by radius or fillet). Text `prefix + radius`: prefix default `R ` (`""` = none), decimals = own, else the Format default. A line from the centre to the arc at `at` (fraction of the sweep, default the middle) with the Format arrow on the arc and a small centre mark; a centre more than 200 px away gets a 60 px line only. Hidden while the link is not an arc (a radius too small falls back to straight; a link changed to straight keeps the label, hidden).
+- **Level**: click a point. Text `prefix + Y` (the point's Y in the subassembly frame from the origin, the same for both sides; prefix default `EL `, `""` = none; decimals = own, else the Format default) with a level triangle whose tip is on the point. The text sits at point + (F·dx, dy) like an anchored Text (placed 10 px right and up at the zoom of placing), joined to the triangle by a thin line when moved away. Dragging the text = `dx` / `dy`.
+- **Select state**: Angle = three grey markers on the points (hint) + the arc grip on the bisector (drag = arc radius, whole px from the vertex, 8-200); Radius = the text grip on the arc (drag = `at` along the sweep, clamped 0-1); Level = a grey marker on the point + the move grip on the text (`dx` / `dy`, Grid snap). One `updateAnnotation` per drag, Esc cancels. Double-click opens Properties.
+- **Properties › Display**: Angle (Point 1, Vertex, Point 2, Arc radius, Decimals, Text size), Radius (Link among the arc links, Prefix, Decimals, Text size, Text position), Level (Point, Prefix, Decimals, dx, dy, Text size); the value shown now; Delete. The Prefix box shows the prefix in use: typing the default keeps the default, an empty box = no prefix.
+- **Cascades**: removing one of the angle's points, the radius link or the level point removes the annotation (warning "Annotations removed with them: …"); Undo restores both. Ids `A1…`, `R1…`, `E1…` in their own lists (not the Array `A1` / Rotate group `R1` of the same name), never reused (`display.seq`). One subassembly only (the project file holds dimensions only).
+- Older builds (round 18) keep the three lists untouched in the file but do not draw or prune them.
+
 ## Cross-item dimensions (M3)
 
 A dimension whose two points are in **different subassemblies** (e.g. total width of body + base) is stored in the **project file**, not in a `.cs` (decision 4):
@@ -152,21 +168,24 @@ Every change to display data goes through `js/logicops.js` (one Undo step each; 
 | `addDim({ kind, a, b, offset?, label?, decimals?, prefix?, suffix?, arrow?, size?, textAt? })` | dimension h / v / aligned between two point ids (round 18 optional fields) |
 | `addSlopeLabel({ link, format?, decimals?, size?, at? })` | slope label on a straight link; format ratio (default) / ratioHV / percent / degrees / auto |
 | `addNote({ text, at: { point, dx?, dy? } \| { x, y }, leader?, size?, arrow? })` | Text / Leader: anchored or floating, leader to a point or a free tip `{ x, y }`, `{expression}` text |
+| `addAngle({ a, v, b, r?, decimals?, size? })` | angle at the vertex `v` (round 18b) |
+| `addRadius({ link, decimals?, prefix?, size?, at? })` | radius label on an arc link (round 18b) |
+| `addLevel({ point, dx?, dy?, decimals?, prefix?, size? })` | level (Y) of a point (round 18b) |
 | `updateAnnotation(id, patch)` / `removeAnnotation(ids)` | change / delete any annotation (`null` clears an optional field) |
 
 Cross-item dimensions use `addDim` / `updateAnnotation` / `removeAnnotation` on a project doc (`Display.projDoc`, `projEdit` in `js/annot.js`); `addNote` and `addSlopeLabel` refuse it. The style file is not a spec: it is edited by the Style palette only (`js/stylepal.js`), not through the Logic API.
 
 ## MCP
 
-The spec read by `sa_get_spec` carries `display`; `sa_describe` lists `annotations` (ids and what they are bound to). Proposals may add or change annotations with `addNote`, `addDim`, `addSlopeLabel`, `updateAnnotation`, `removeAnnotation` (still a proposal the user accepts); see `SA.Server/Mcp/sa_guide.md`. Cross-item dimensions (project file) and the style file are not editable through MCP.
+The spec read by `sa_get_spec` carries `display`; `sa_describe` lists `annotations` (ids and what they are bound to). Proposals may add or change annotations with `addNote`, `addDim`, `addSlopeLabel`, `addAngle`, `addRadius`, `addLevel` (round 18b; `sa_describe` shows their values), `updateAnnotation`, `removeAnnotation` (still a proposal the user accepts); see `SA.Server/Mcp/sa_guide.md`. Cross-item dimensions (project file) and the style file are not editable through MCP.
 
 ## Code
 
-`js/style.js` (pure: resolve, parse / serialize, fromColours, setField, hatches, weights) · `js/display.js` (pure: dimension values, auto label, slope text, note text / geometry, show flags, project helpers `projDoc` / `projPoints` / `projPrune`, visibility) · `js/annot.js` (page: Annotate commands, drawing, drag, Properties of an annotation, `projEdit` / `projCascade`) · `js/stylepal.js` (page: style file state, rendering helpers, Style palette, Properties › Display) · `js/logicops.js` (`setOverride`, `clearOverride`, `addDim`, `addSlopeLabel`, `addNote`, `updateAnnotation`, `removeAnnotation`) · `SA.Server/Projects/ProjectApi.cs` (endpoints), `SA.Engine/Projects/ProjectFile.cs` (`styleFile`, missing), `SA.Engine/Projects/ProjectPack.cs` · tests `SA.Tests/js/style.test.js`, `SA.Tests/js/display.test.js`, `SA.Tests/js/notes.test.js`, `SA.Tests/DisplayTests.cs`, fixture `SA.Tests/fixtures/round10/demo.style.json`.
+`js/style.js` (pure: resolve, parse / serialize, fromColours, setField, hatches, weights) · `js/display.js` (pure: dimension values, auto label, slope text, note text / geometry, show flags, project helpers `projDoc` / `projPoints` / `projPrune`, visibility) · `js/annot.js` (page: Annotate commands, drawing, drag, Properties of an annotation, `projEdit` / `projCascade`) · `js/stylepal.js` (page: style file state, rendering helpers, Style palette, Properties › Display) · `js/logicops.js` (`setOverride`, `clearOverride`, `addDim`, `addSlopeLabel`, `addNote`, `updateAnnotation`, `removeAnnotation`) · `SA.Server/Projects/ProjectApi.cs` (endpoints), `SA.Engine/Projects/ProjectFile.cs` (`styleFile`, missing), `SA.Engine/Projects/ProjectPack.cs` · tests `SA.Tests/js/style.test.js`, `SA.Tests/js/display.test.js`, `SA.Tests/js/notes.test.js`, `SA.Tests/js/annot18.test.js`, `SA.Tests/js/annot18b.test.js`, `SA.Tests/DisplayTests.cs`, fixture `SA.Tests/fixtures/round10/demo.style.json`.
 
 ## Limits (not in this round)
 
-- No `.pat` import (only the built-in hatches above, drawn as approximations); no radius / angle dimensions.
+- No `.pat` import (only the built-in hatches above, drawn as approximations). Radius / angle / level labels came in round 18b (above).
 - No export of the code → style table to a Civil 3D Code Set Style, and no sync with it: in Civil 3D the user styles codes there.
 - No print / PDF / image export; no light theme.
 - The style file cannot be edited through MCP; cross-item dimensions are not editable through MCP.

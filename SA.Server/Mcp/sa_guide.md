@@ -60,12 +60,15 @@ Bottom boundary task: `sa_check` with `code: "Datum"` lists missing stretches as
 
 ## Annotations (web only)
 
-Texts, leaders, dimensions and slope labels are web-only display data in the spec's `display` (`sa_get_spec`; `sa_describe` lists `annotations`). They never change the generated C# or what Civil 3D draws. Add them only when the user asks, one at a time.
+Texts, leaders, dimensions, slope labels, angles, radius labels and levels are web-only display data in the spec's `display` (`sa_get_spec`; `sa_describe` lists `annotations`). They never change the generated C# or what Civil 3D draws. Add them only when the user asks, one at a time.
 
 - `addNote({ text, at, leader })` = Text / Leader. `at: { point, dx, dy }` = attached to a point (+ dx, dy in drawing units, Side = Right frame) and follows it; `at: { x, y }` = floating, from the origin, follows nothing (use it only when no point fits). `{Hcrest}` or `{Wcrest*2}` in the text shows the current value; a line break makes a new line. `leader`: `true` = arrow to the attached point, a point id = to that point, `{ x, y }` = a free tip, `null` = none.
 - `addDim({ kind: "h" | "v" | "aligned", a, b, offset })`: between two point ids; the value is always measured. The label shows the parameter automatically when one definition joins the two points with exactly that parameter. Optional `prefix`, `suffix` (≤ 20 characters), `decimals`, `arrow` (tick / arrow / dot), `size` (px), `textAt` (0-1).
 - `addSlopeLabel({ link, format })`: straight links only. `format`: `ratio` (default, 1:2.00 = V:H), `ratioHV` (0.50:1), `percent`, `degrees`, `auto`. Optional `decimals`, `size`, `at` (0-1 along the link).
-- `updateAnnotation(id, { … })` (`null` removes an optional field = back to the user's Format default), `removeAnnotation(ids)`. Ids: N1… texts / leaders, D1… dimensions, G1… slope labels.
+- `addAngle({ a, v, b })`: the angle at the vertex `v` between `v → a` and `v → b` (three point ids), 0-180° (the smaller side). Optional `r` (arc radius in screen px 8-200), `decimals` (default 1), `size`.
+- `addRadius({ link })`: radius of an arc link (arc3, arcR, fillet), text `R 1.25`. Optional `prefix` (default `"R "`, `""` = none), `decimals`, `size`, `at` (0-1 along the arc).
+- `addLevel({ point, dx, dy })`: the point's Y with a level triangle, text `EL -1.25` at point + (dx, dy). Optional `prefix` (default `"EL "`, `""` = none), `decimals`, `size`.
+- `updateAnnotation(id, { … })` (`null` removes an optional field = back to the user's Format default), `removeAnnotation(ids)`. Ids: N1… texts / leaders, D1… dimensions, G1… slope labels, A1… angles, R1… radius labels, E1… levels (their own lists: A1 / R1 are not the Array / Rotate group of the same name).
 - Missing optional fields follow the user's Format defaults (style file); do not set them unless the user asks.
 
 They are bound to point / link ids, so define the points first. A dimension between two subassemblies lives in the project file and is made by the user, not through `sa_apply`. The style file (`.style.json`) is not editable through MCP.

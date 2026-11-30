@@ -152,8 +152,9 @@ const Grips = (() => {
   const worldTransform = (m, m2) => { const inv = UMx().inverse(m); return inv ? UMx().compose(m2, inv) : null; };
 
   // ---------- round 18: annotation grips (docs/prompts/prompt-18-design.md §7) ----------
-  // o = { kind: "dim" | "slope" | "note", ann, owner (item id, or "" for a project dimension), F (flip of the frame),
-  //       dim: { A, B } · slope: { a, b } (link ends) · note: { T, tip, corner } (corner = top-right of the text box) }
+  // o = { kind: "dim" | "slope" | "note" | "angle" | "radius" | "level", ann, owner (item id, or "" for a project dimension), F (flip of the frame),
+  //       dim: { A, B } · slope: { a, b } (link ends) · note: { T, tip, corner } (corner = top-right of the text box)
+  //       · angle: { A, V, B, arcAt } · radius: { arc } (world { cx, cy, r, a1, sw }) · level: { P, T } (round 18b) }
   // all positions in world coordinates (the page adds the item's origin). Keys: "ann:<owner>:<id>:<role>".
   // -> [{ key, kind: "annOff" | "annText" | "annEnd" | "annSlope" | "annMove" | "annSize" | "annTip", at, drag, hint?, … }]
   function annGrips(o){
@@ -171,6 +172,19 @@ const Grips = (() => {
     } else if (o.kind === "slope" && o.slope && ok(o.slope.a) && ok(o.slope.b) && typeof Display !== "undefined"){
       const { a: P, b: Q } = o.slope, t = Display.fracOf(a.at);
       out.push({ key: k("text"), kind: "annSlope", at: { x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t }, drag: true, p1: P, p2: Q, ...base });
+    } else if (o.kind === "angle" && o.angle && ok(o.angle.A) && ok(o.angle.V) && ok(o.angle.B)){
+      // round 18b: the three points (not draggable: they are the bound points) + the arc grip on the bisector (drag = radius px)
+      for (const [role, P, id] of [["end:a", o.angle.A, a.a], ["end:v", o.angle.V, a.v], ["end:b", o.angle.B, a.b]])
+        out.push({ key: k(role), kind: "annEnd", at: P, drag: false, hint: tr("grip.hint.annEnd", { id: a.id, pt: id }), ...base });
+      if (ok(o.angle.arcAt)) out.push({ key: k("arc"), kind: "annArc", at: o.angle.arcAt, drag: true, V: o.angle.V, ...base });
+    } else if (o.kind === "radius" && o.radius && o.radius.arc && typeof Display !== "undefined"){
+      // the text grip on the arc (drag = position along the sweep)
+      const g = o.radius.arc, P = Display.arcPointAt(g, a.at);
+      if (ok(P)) out.push({ key: k("text"), kind: "annRad", at: { x: P.x, y: P.y }, drag: true, arc: g, ...base });
+    } else if (o.kind === "level" && o.level && ok(o.level.P) && ok(o.level.T)){
+      // the point (hint) + the text grip (drag = dx / dy)
+      out.push({ key: k("end:p"), kind: "annEnd", at: o.level.P, drag: false, hint: tr("grip.hint.annEnd", { id: a.id, pt: a.point }), ...base });
+      out.push({ key: k("move"), kind: "annLevel", at: o.level.T, drag: true, P: o.level.P, ...base });
     } else if (o.kind === "note" && o.note && ok(o.note.T)){
       out.push({ key: k("move"), kind: "annMove", at: o.note.T, drag: true, ...base });
       if (ok(o.note.corner)) out.push({ key: k("size"), kind: "annSize", at: o.note.corner, drag: true, T: o.note.T, ...base });
@@ -189,8 +203,10 @@ const Grips = (() => {
   // text size from the size grip: the grip sits half a text height above the text's middle line, so the new size is twice the
   // vertical screen distance from that line to the cursor, whole px, 6-48 (the style file rule)
   const sizeFromDrag = dyPx => Math.max(6, Math.min(48, Math.round(2 * Math.abs(+dyPx || 0))));
+  // round 18b: angle arc radius from the arc grip: the screen distance from the vertex, whole px, 8-200
+  const angleRFromDrag = distPx => Math.max(8, Math.min(200, Math.round(Math.abs(+distPx || 0))));
 
   return { MAX, CLICK_PX, isSelectState, escStep, gripsFor, pointInfo, isClick, roundStep, dragPointVector, extFromDrag, fmtExt,
-           underlayGripMatrix, worldTransform, underlayAt, annGrips, isAnnGrip, fracOnLine, sizeFromDrag };
+           underlayGripMatrix, worldTransform, underlayAt, annGrips, isAnnGrip, fracOnLine, sizeFromDrag, angleRFromDrag };
 })();
 if (typeof module !== "undefined") module.exports = Grips;

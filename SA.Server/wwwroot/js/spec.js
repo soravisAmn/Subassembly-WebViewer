@@ -135,7 +135,7 @@ const Spec = (() => {
       }
       if (!Object.keys(ov).length) delete d.overrides;
     } else if ("overrides" in d) delete d.overrides;
-    for (const k of ["notes", "dims", "slopes"]) if (k in d && (!Array.isArray(d[k]) || !d[k].length)) delete d[k];
+    for (const k of ["notes", "dims", "slopes", "angles", "radii", "levels"]) if (k in d && (!Array.isArray(d[k]) || !d[k].length)) delete d[k];
     // seq (annotation id high-water mark) is kept once written, so a removed id is never handed out again; a bad one is dropped
     if ("seq" in d && (!d.seq || typeof d.seq !== "object" || Array.isArray(d.seq) || !Object.keys(d.seq).length)) delete d.seq;
     if (!Object.keys(d).length) delete spec.display;
@@ -1198,6 +1198,10 @@ const Spec = (() => {
     const floating = at => !!at && typeof at === "object" && typeof at.point !== "string" && typeof at.x === "number" && typeof at.y === "number";
     keep("notes", x => !!x.at && (floating(x.at) || P.has(x.at.point)));
     for (const x of Array.isArray(d.notes) ? d.notes : []) if (typeof x.leader === "string" && !P.has(x.leader)) x.leader = null;
+    // round 18b: an angle goes with any of its three points, a radius label with its link, a level with its point
+    keep("angles", x => P.has(x.a) && P.has(x.v) && P.has(x.b));
+    keep("radii", x => L.has(x.link));
+    keep("levels", x => P.has(x.point));
     cleanDisplay(spec);
     return lost;
   }

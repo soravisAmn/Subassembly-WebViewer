@@ -9,15 +9,18 @@
 "use strict";
 
 // tool: null | "dim" (free, round 18) | "h" | "v" | "aligned" (locked kinds: the round 10 aliases) | "text" | "leader" | "slope"
+//   | "angle" | "radius" | "level" (round 18b)
 //   (the round 10 tool names "note" / "noteL" are mapped to "text" / "leader" by annStart)
-// stage: a (first point / text position / leader tip) | b (second point) | place (dimension line / leader text) | text (typing) | link (slope)
+// stage: a (first point / text position / leader tip / level point) | b (second point / angle vertex) | c (angle: third point)
+//   | place (dimension line / leader text) | text (typing) | link (slope) | arc (radius: an arc link)
 // a / b = { item, id } (a real point) · ann.free = { item, x, y } (round 18: a free position in that item's evaluated frame)
 // ann.shift = Shift held (Dimension: h / v)
 const ann = { tool: null, stage: null, a: null, b: null, free: null, mouse: null, hover: null, shift: false };
 // while dragging: { item, id, offset } (dimension line) | { item, id, at } (note text) | { proj: true, id, offset }
 let annDrag = null;
 const projMsgs = [];                 // project-level messages for the Messages palette (cross-item annotations removed)
-const ANN_TOOL_NAME = { dim: "Dimension", text: "Text", leader: "Leader", h: tx("annot.dimH"), v: tx("annot.dimV"), aligned: tx("annot.dimA"), slope: "Slope label" };
+const ANN_TOOL_NAME = { dim: "Dimension", text: "Text", leader: "Leader", h: tx("annot.dimH"), v: tx("annot.dimV"), aligned: tx("annot.dimA"), slope: "Slope label",
+                        angle: "Angle", radius: "Radius", level: "Level" };
 const ANN_KIND_TH = { h: tx("annot.horizontal"), v: tx("annot.vertical"), aligned: tx("annot.aligned") };
 const isNoteTool = t => t === "text" || t === "leader";
 const isDimTool = t => t === "dim" || t === "h" || t === "v" || t === "aligned";
@@ -32,7 +35,7 @@ function annStart(tool){
   const items = annItems();
   if (!items.length) return flashBanner(tx("annot.noDrawn"));
   tool = tool === "note" ? "text" : tool === "noteL" ? "leader" : tool;       // round 10 names (scripts / AI)
-  Object.assign(ann, { tool, stage: tool === "slope" ? "link" : "a", a: null, b: null, free: null, mouse: null, hover: null, shift: false });
+  Object.assign(ann, { tool, stage: tool === "slope" ? "link" : tool === "radius" ? "arc" : "a", a: null, b: null, free: null, mouse: null, hover: null, shift: false });
   if (!showNow().annot) flashBanner(state.bar.c3d ? tx("annot.c3dHidden") : tx("annot.offHidden"));
   annBanner(); render();
   if (typeof updateRibbon === "function") updateRibbon();
@@ -56,6 +59,13 @@ function annBanner(){
     showBanner(st === "a" ? tx("annot.p.leaderTip", { N }) : st === "place" ? tx("annot.p.leaderText", { N }) : tx("annot.p.textType", { N }));
     return;
   }
+  // round 18b
+  if (ann.tool === "angle"){
+    showBanner(st === "a" ? tx("annot.p.angle1", { N }) : st === "b" ? tx("annot.p.angle2", { N, id: ann.a.id }) : tx("annot.p.angle3", { N, id: ann.a.id, v3: ann.b.id }));
+    return;
+  }
+  if (ann.tool === "radius"){ showBanner(tx("annot.p.radius", { N })); return; }
+  if (ann.tool === "level"){ showBanner(tx("annot.p.level", { N })); return; }
   if (ann.tool === "dim" && st === "place"){
     showBanner(tx("annot.p.dimFree", { N, id: ann.a.id, v3: ann.b.id, kind: ANN_KIND_TH[annKindNow()] }));
     return;
@@ -119,6 +129,23 @@ function annPickLink(px, py){
   }
   return best;
 }
+// round 18b: nearest arc link (drawn as an arc now: res.links[id].arc) within 7 px of its drawn path
+function annPickArc(px, py){
+  let best = null, bestD = 7;
+  for (const it of annItems()){
+    const r = drawRes[it.id];
+    for (const l of it.spec.links){
+      const q = r.links[l.id];
+      if (!q || q.err || !q.arc || !q.path || Spec.isAux(l) && !auxShown()) continue;
+      for (let j = 1; j < q.path.length; j++){
+        const a = q.path[j - 1], b = q.path[j];
+        const d = segDistPx(px, py, sx(r.ox + a.x), sy(r.oy + a.y), sx(r.ox + b.x), sy(r.oy + b.y));
+        if (d < bestD){ bestD = d; best = { item: it.id, id: l.id }; }
+      }
+    }
+  }
+  return best;
+}
 function segDistPx(px, py, ax, ay, bx, by){
   const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
   const t = L ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
@@ -128,7 +155,7 @@ function annMove(px, py, shift){
   if (ann.stage === "text") return;
   ann.mouse = { px, py };
   if (shift !== undefined) ann.shift = !!shift;
-  ann.hover = ann.stage === "link" ? annPickLink(px, py) : ann.stage === "place" ? null : annPickPoint(px, py);
+  ann.hover = ann.stage === "link" ? annPickLink(px, py) : ann.stage === "arc" ? annPickArc(px, py) : ann.stage === "place" ? null : annPickPoint(px, py);
   if (ann.tool === "dim" && ann.stage === "place") annBanner();
   render();
 }
@@ -166,6 +193,37 @@ function annClick(px, py, shift){
     if (annCantSave(it)) return flashBanner(annCantSave(it));
     const r = specEdit(sp => Logic.addSlopeLabel(sp, { link: h.id, format: annFmt().slopeFormat }), it, `Slope label ${h.id}`);
     return annDone(it, r);
+  }
+  // round 18b: Radius = a click on an arc link
+  if (ann.stage === "arc"){
+    const h = annPickArc(px, py);
+    if (!h) return flashBanner(tx("annot.needArc"));
+    const it = itemById(h.item);
+    if (annCantSave(it)) return flashBanner(annCantSave(it));
+    return annDone(it, specEdit(sp => Logic.addRadius(sp, { link: h.id }), it, `Radius ${h.id}`));
+  }
+  // Level = a click on a point (text 10 px right and up from it, Side = Right frame)
+  if (ann.tool === "level"){
+    const h = annPickPoint(px, py);
+    if (!h) return flashBanner(tx("annot.needPoint"));
+    const it = itemById(h.item);
+    if (annCantSave(it)) return flashBanner(annCantSave(it));
+    const o = { point: h.id, dx: +Math.abs(wx(10) - wx(0)).toFixed(3), dy: +Math.abs(wy(0) - wy(10)).toFixed(3) };
+    return annDone(it, specEdit(sp => Logic.addLevel(sp, o), it, `Level ${h.id}`));
+  }
+  // Angle = point 1 -> vertex -> point 2 (three different points of one subassembly)
+  if (ann.tool === "angle"){
+    const h = annPickPoint(px, py);
+    if (!h) return flashBanner(tx("annot.needPoint"));
+    if (ann.stage === "a"){
+      if (annCantSave(itemById(h.item))) return flashBanner(annCantSave(itemById(h.item)));
+      ann.a = h; ann.stage = "b"; annBanner(); render(); return;
+    }
+    if (h.item !== ann.a.item) return flashBanner(tx("annot.sameItem"));
+    if (h.id === ann.a.id || (ann.b && h.id === ann.b.id)) return flashBanner(tx("annot.otherPoint"));
+    if (ann.stage === "b"){ ann.b = h; ann.stage = "c"; annBanner(); render(); return; }
+    const it = itemById(h.item), o = { a: ann.a.id, v: ann.b.id, b: h.id };
+    return annDone(it, specEdit(sp => Logic.addAngle(sp, o), it, `Angle ${o.a}–${o.v}–${o.b}`));
   }
   // round 18: Text = one click (a point = anchored, elsewhere = floating) then type
   if (ann.tool === "text" && ann.stage === "a"){
@@ -419,6 +477,67 @@ function renderAnnots(it, r, grp){
     noteDraw(g, Display.noteText(spec, v.res, n), { x: X(pl.T), y: Y(pl.T) }, pl.anchor, pl.tip && { x: X(pl.tip), y: Y(pl.tip) }, Display.sizeOf(n, fs), cls,
              { "data-kind": "dann", "data-id": it.id, "data-sid": n.id }, Display.arrowOf(n, F));
   }
+  // round 18b: angles, radius labels, levels (the arrow is the Format default: no per-object arrow for these kinds)
+  const S = q => ({ x: X(q), y: Y(q) }), cl = (a, v) => "ann" + (selHas("dann", it.id, a.id) ? " sel" : "") + (v.ghost ? " ghost" : "");
+  const hit = a => ({ "data-kind": "dann", "data-id": it.id, "data-sid": a.id });
+  for (const a0 of Display.list(spec, "angle")){
+    const a = live(a0), v = annRes(it, r, "angle", a);
+    if (!v) continue;
+    const P = v.res.pts;
+    drawAngle(g, S(P[a.a]), S(P[a.v]), S(P[a.b]), Display.angleR(a), Display.angleText(v.res, a), Display.sizeOf(a, fs), cl(a, v), hit(a), Display.arrowOf({}, F));
+  }
+  for (const a0 of Display.list(spec, "radius")){
+    const a = live(a0), v = annRes(it, r, "radius", a);
+    if (!v) continue;
+    const arc = Display.radiusArc(v.res, a), P = Display.arcPointAt(arc, a.at);
+    drawRadius(g, S({ x: arc.cx, y: arc.cy }), S(P), Display.radiusText(v.res, a, F), Display.sizeOf(a, fs), cl(a, v), hit(a), Display.arrowOf({}, F));
+  }
+  for (const a0 of Display.list(spec, "level")){
+    const a = live(a0), v = annRes(it, r, "level", a);
+    if (!v) continue;
+    const pl = Display.levelPlace(v.res, a, r.flip);
+    drawLevel(g, S(pl.P), S(pl.T), pl.anchor, Display.levelText(v.res, a, F), Display.sizeOf(a, fs), cl(a, v), hit(a));
+  }
+}
+// round 18b: an angle (screen points A, V, B): the arc of r px at V from V->A to V->B (the smaller side, Format arrow at both ends),
+//   the text outside the arc on its bisector (horizontal); a wide invisible arc is the hit target
+function drawAngle(g, A, V, B, rPx, txt, fs, cls, attrs, arrow){
+  annDefs();
+  const k = Display.angleGeom(A, V, B);
+  const e1 = { x: V.x + rPx * Math.cos(k.a1), y: V.y + rPx * Math.sin(k.a1) }, e2 = { x: V.x + rPx * Math.cos(k.a1 + k.sw), y: V.y + rPx * Math.sin(k.a1 + k.sw) };
+  const d = `M${e1.x} ${e1.y}A${rPx} ${rPx} 0 0 ${k.sw >= 0 ? 1 : 0} ${e2.x} ${e2.y}`, m = annMark(arrow);
+  el("path", { d, class: cls + " ann-line", fill: "none", "marker-start": m, "marker-end": m }, g);
+  if (attrs) el("path", { d, class: "ann-hit", fill: "none", ...attrs }, g);
+  if (!txt) return;
+  const tr = rPx + 4 + fs * 0.7, T = { x: V.x + tr * Math.cos(k.mid), y: V.y + tr * Math.sin(k.mid) };
+  const t = el("text", { x: T.x, y: T.y, dy: "0.35em", class: cls + " ann-txt", "text-anchor": "middle", "font-size": fs, ...(attrs || {}) }, g);
+  t.textContent = txt;
+}
+// round 18b: a radius label: a line from the centre C to the arc point P (Format arrow at P), a small centre mark, the text just
+//   outside the arc (horizontal, growing away from the centre). A centre far off (> 200 px) gets a 60 px line only.
+function drawRadius(g, C, P, txt, fs, cls, attrs, arrow){
+  annDefs();
+  const L = Math.hypot(P.x - C.x, P.y - C.y), u = L > 1e-9 ? { x: (P.x - C.x) / L, y: (P.y - C.y) / L } : { x: 1, y: 0 };
+  const far = L > 200, S0 = far ? { x: P.x - u.x * 60, y: P.y - u.y * 60 } : C;
+  const d = `M${S0.x} ${S0.y}L${P.x} ${P.y}`;
+  el("path", { d, class: cls + " ann-line", "marker-end": annMark(arrow) }, g);
+  if (!far) el("path", { d: `M${C.x - 4} ${C.y}L${C.x + 4} ${C.y}M${C.x} ${C.y - 4}L${C.x} ${C.y + 4}`, class: cls + " ann-ext" }, g);
+  if (attrs) el("path", { d, class: "ann-hit", ...attrs }, g);
+  if (!txt) return;
+  const T = { x: P.x + u.x * 6, y: P.y + u.y * 6 };
+  const t = el("text", { x: T.x, y: T.y, dy: u.y > 0.5 ? "0.9em" : u.y < -0.5 ? "-0.2em" : "0.35em", class: cls + " ann-txt",
+                         "text-anchor": u.x >= 0 ? "start" : "end", "font-size": fs, ...(attrs || {}) }, g);
+  t.textContent = txt;
+}
+// round 18b: a level: a triangle with its tip on the point P, the text at T (anchor start / end as an anchored Text), a thin line
+//   from the triangle to the text when the text was moved away
+function drawLevel(g, P, T, anchor, txt, fs, cls, attrs){
+  el("path", { d: `M${P.x} ${P.y}L${P.x - 4.5} ${P.y - 7}L${P.x + 4.5} ${P.y - 7}Z`, class: cls + " ann-level", ...(attrs || {}) }, g);
+  const sx0 = T.x + (anchor === "end" ? 3 : -3);
+  if (Math.hypot(sx0 - P.x, T.y - P.y) > 12) el("path", { d: `M${P.x} ${P.y - 7}L${sx0} ${T.y}`, class: cls + " ann-ext" }, g);
+  if (!txt) return;
+  const t = el("text", { x: T.x, y: T.y, dy: "0.35em", class: cls + " ann-txt", "text-anchor": anchor, "font-size": fs, ...(attrs || {}) }, g);
+  t.textContent = txt;
 }
 // the annotation as drawn now: while a drag / grip drag runs on it, its fields with the dragged values (annDrag: offset | at |
 // patch) · owner = item id, or null for a project dimension
@@ -475,10 +594,10 @@ function annText(txt, s1, s2, fs, g, cls, attrs, t){
 function renderAnnOverlay(){
   if (!ann.tool) return;
   const mark = (h, cls) => {
-    const w = h && ann.stage !== "link" ? annWorld(h) : null;
+    const w = h && ann.stage !== "link" && ann.stage !== "arc" ? annWorld(h) : null;
     if (w) el("circle", { cx: sx(w.x), cy: sy(w.y), r: 7, class: "snap" + (cls ? " " + cls : "") }, svg);
   };
-  if (ann.stage === "link" && ann.hover){
+  if ((ann.stage === "link" || ann.stage === "arc") && ann.hover){
     const it = itemById(ann.hover.item), r = drawRes[it.id], q = r.links[ann.hover.id];
     if (q && q.path) el("path", { d: q.path.map((p, j) => (j ? "L" : "M") + sx(r.ox + p.x) + " " + sy(r.oy + p.y)).join(" "), class: "sel-link" }, svg);
     return;
@@ -486,6 +605,17 @@ function renderAnnOverlay(){
   mark(ann.a, "hot"); mark(ann.b, "hot"); mark(ann.hover, "");
   if (!ann.mouse) return;
   const fs = annTextPx(), F = annFmt();
+  // round 18b: Angle preview (vertex picked): the arms and the arc to the hovered point / the mouse
+  if (ann.tool === "angle"){
+    const A = annWorld(ann.a), V = ann.b && annWorld(ann.b);
+    if (!A || !V) return;
+    const B = ann.hover && ann.hover.item === ann.a.item ? annWorld(ann.hover) : { x: wx(ann.mouse.px), y: wy(ann.mouse.py) };
+    const g = el("g", { class: "annots preview" }, svg), S = p => ({ x: sx(p.x), y: sy(p.y) });
+    el("path", { d: `M${S(A).x} ${S(A).y}L${S(V).x} ${S(V).y}L${S(B).x} ${S(B).y}`, class: "ann ann-ext" }, g);
+    const v = Display.angleValue({ pts: { a: A, v: V, b: B } }, { a: "a", v: "v", b: "b" });
+    drawAngle(g, S(A), S(V), S(B), Display.ANGLE_R, v == null ? "" : v.toFixed(Display.ANGLE_DECIMALS) + "°", fs, "ann", null, F.arrow);
+    return;
+  }
   if (isNoteTool(ann.tool)){
     const g = el("g", { class: "annots preview" }, svg);
     if (ann.stage === "a"){
@@ -533,6 +663,13 @@ function annPointerDown(t, px, py){
     const T = pl.T, M = annLocal(it, px, py);
     drag.grab = { x: M.x - T.x, y: M.y - T.y };
   }
+  if (f.kind === "level"){
+    // round 18b: dragging a level moves its text (dx / dy), like an anchored Text
+    const r = drawRes[id], pl = r && (Display.levelPlace(r, f.ann, r.flip) || (r.ghost && Display.levelPlace(r.ghost, f.ann, r.flip)));
+    if (!pl) return false;
+    const M = annLocal(it, px, py);
+    drag.grab = { x: M.x - pl.T.x, y: M.y - pl.T.y };
+  }
   return true;
 }
 function annDragMove(px, py){
@@ -542,9 +679,16 @@ function annDragMove(px, py){
     annDrag = { proj: true, id: drag.id, offset: Display.offsetAt(f.ann.kind, P.A, P.B, P.F, { x: wx(px), y: wy(py) }) };
     return render();
   }
-  if (drag.kind === "slope") return;
+  if (drag.kind === "slope" || drag.kind === "angle" || drag.kind === "radius") return;     // grips move these (Select state)
   const it = itemById(drag.item), r = drawRes[it.id], a = Display.find(it.spec, drag.id).ann;
   const pt = id => Display.pt(r, id) || (r.ghost && Display.pt(r.ghost, id));
+  if (drag.kind === "level"){
+    const P = pt(a.point);
+    if (!P) return;
+    const M = annLocal(it, px, py), o = Display.noteOffsetAt(P, r.flip, { x: M.x - drag.grab.x, y: M.y - drag.grab.y });
+    annDrag = { item: it.id, id: a.id, patch: { dx: +o.dx.toFixed(3), dy: +o.dy.toFixed(3) } };
+    return render();
+  }
   if (drag.kind === "note"){
     const M = annLocal(it, px, py);
     if (Display.isFloating(a)){          // round 18: a floating text moves its { x, y }
@@ -570,7 +714,9 @@ function annDragEnd(d){
     return setSel({ type: "pann", id: d.id });
   }
   const it = itemById(d.item);
-  if (cur && it){
+  if (cur && it && cur.patch){       // round 18b: a level text
+    specEdit(sp => Logic.updateAnnotation(sp, d.id, cur.patch), it, tx("annot.moveNote", { id: d.id }));
+  } else if (cur && it){
     const patch = cur.at ? { at: "point" in cur.at ? { dx: cur.at.dx, dy: cur.at.dy } : { x: cur.at.x, y: cur.at.y } } : { offset: +cur.offset.toFixed(3) };
     specEdit(sp => Logic.updateAnnotation(sp, d.id, patch), it, cur.at ? tx("annot.moveNote", { id: d.id }) : tx("annot.moveDim", { id: d.id }));
   }
@@ -644,6 +790,14 @@ function annOptText(val, maxLen, on){
   x.onchange = () => on(x.value === "" ? null : x.value);
   return x;
 }
+// round 18b: the prefix of a radius / level label: the box shows the prefix in use; typing the built-in default (or leaving it as
+//   it is) keeps the default, an empty box = no prefix, anything else = this label's own
+function annPrefixRow(g, a, def, edit){
+  const x = document.createElement("input"); x.type = "text"; x.maxLength = 20;
+  x.value = typeof a.prefix === "string" ? a.prefix : def;
+  x.onchange = () => edit({ prefix: x.value === def ? null : x.value }, tx("annot.prefixUndo", { id: a.id }));
+  annField(g, tx("annot.prefix"), tx("annot.prefixDefHint", { v: def.trim() }), x);
+}
 function annHidden(g){
   if (!showNow().annot) div("hint", state.bar.c3d ? tx("annot.c3dNoShow") : tx("annot.offNoShow"), g);
 }
@@ -671,6 +825,38 @@ function propsAnnot(box, it, s){
     annField(g, tx("annot.decimals"), tx("annot.optHint", { v: dd }), annOptNum(a.decimals, 1, dd, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
     annOptCommon(g, a, edit, false);
     annField(g, tx("annot.textAt"), tx("annot.slopeAtHint"), annOptNum(a.at, 0.05, 0.5, 0, 1, false, v => edit({ at: v }, tx("annot.textAtUndo", { id: a.id }))));
+  } else if (f.kind === "angle"){
+    // round 18b: the three points (vertex in the middle), arc radius px, decimals, size
+    const shown = r && Display.angleText(r, a);
+    kv(g, [[tx("annot.kind"), "Angle"], [tx("annot.value"), shown || tx("annot.pointOffHidden")]]);
+    const pts = it.spec.points.filter(p => !Spec.isAux(p)).map(p => [p.id, p.id]);
+    for (const [k, lb] of [["a", tx("annot.angleA")], ["v", tx("annot.angleV")], ["b", tx("annot.angleB")]])
+      annField(g, lb, "", annSelect(pts, a[k], v => edit({ [k]: v }, tx("annot.pointsUndo", { id: a.id }))));
+    annField(g, tx("annot.arcR"), tx("annot.optHint", { v: Display.ANGLE_R + " px" }), annOptNum(a.r, 1, Display.ANGLE_R, 8, 200, true, v => edit({ r: v }, tx("annot.arcRUndo", { id: a.id }))));
+    annField(g, tx("annot.decimals"), tx("annot.optHint", { v: Display.ANGLE_DECIMALS }), annOptNum(a.decimals, 1, Display.ANGLE_DECIMALS, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
+    annOptCommon(g, a, edit, false);
+  } else if (f.kind === "radius"){
+    const shown = r && Display.radiusText(r, a, annFmt());
+    kv(g, [[tx("annot.kind"), "Radius"], ["Link", a.link], [tx("annot.value"), shown || tx("annot.arcOffHidden")]]);
+    const arcs = it.spec.links.filter(l => ["arc3", "arcR", "fillet"].includes(l.type)).map(l => [l.id, l.id]);
+    annField(g, "Link", "", annSelect(arcs, a.link, v => edit({ link: v }, tx("annot.linkUndo", { id: a.id }))));
+    annPrefixRow(g, a, Display.RADIUS_PREFIX, edit);
+    const F = annFmt();
+    annField(g, tx("annot.decimals"), tx("annot.optHint", { v: F.decimals }), annOptNum(a.decimals, 1, F.decimals, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
+    annOptCommon(g, a, edit, false);
+    annField(g, tx("annot.textAt"), tx("annot.arcAtHint"), annOptNum(a.at, 0.05, 0.5, 0, 1, false, v => edit({ at: v }, tx("annot.textAtUndo", { id: a.id }))));
+  } else if (f.kind === "level"){
+    const shown = r && Display.levelText(r, a, annFmt());
+    kv(g, [[tx("annot.kind"), "Level"], [tx("annot.value"), shown || tx("annot.pointOffHidden")]]);
+    const pts = it.spec.points.filter(p => !Spec.isAux(p)).map(p => [p.id, p.id]);
+    annField(g, tx("annot.levelPoint"), "", annSelect(pts, a.point, v => edit({ point: v }, tx("annot.attachUndo", { id: a.id, v }))));
+    annPrefixRow(g, a, Display.LEVEL_PREFIX, edit);
+    const F = annFmt();
+    annField(g, tx("annot.decimals"), tx("annot.optHint", { v: F.decimals }), annOptNum(a.decimals, 1, F.decimals, 0, 6, true, v => edit({ decimals: v }, tx("annot.decimalsUndo", { id: a.id }))));
+    annField(g, "dx", tx("annot.dxHint"), annNumber(a.dx, 0.1, v => edit({ dx: v }, `${a.id}: dx`)));
+    annField(g, "dy", tx("annot.dyHint"), annNumber(a.dy, 0.1, v => edit({ dy: v }, `${a.id}: dy`)));
+    annOptCommon(g, a, edit, false);
+    div("hint", tx("annot.levelHint"), g);
   } else {
     const shown = r && Display.visible(it.spec, r, "note", a, {}) ? Display.noteText(it.spec, r, a) : tx("annot.pointOffHidden");
     kv(g, [[tx("annot.kind"), a.leader ? "Leader" : "Text"], [tx("annot.shownNow"), shown]]);
@@ -806,7 +992,18 @@ function annGripList(){
       const o = { kind: f.kind, ann: a, owner: it.id, F: r.flip };
       if (f.kind === "dim") o.dim = { A: W(Display.pt(r, a.a)), B: W(Display.pt(r, a.b)) };
       else if (f.kind === "slope"){ const q = r.links[a.link]; o.slope = { a: W(q.path[0]), b: W(q.path[q.path.length - 1]) }; }
-      else {
+      else if (f.kind === "angle"){
+        // round 18b: the arc grip sits on the bisector at the arc radius (px), worked out on screen like the drawing
+        const A = W(Display.pt(r, a.a)), V = W(Display.pt(r, a.v)), B = W(Display.pt(r, a.b)), S = p => ({ x: sx(p.x), y: sy(p.y) });
+        const k = Display.angleGeom(S(A), S(V), S(B)), rp = Display.angleR(a), sv = S(V);
+        o.angle = { A, V, B, arcAt: { x: wx(sv.x + rp * Math.cos(k.mid)), y: wy(sv.y + rp * Math.sin(k.mid)) } };
+      } else if (f.kind === "radius"){
+        const g = Display.radiusArc(r, a);
+        o.radius = { arc: { ...g, cx: r.ox + g.cx, cy: r.oy + g.cy } };
+      } else if (f.kind === "level"){
+        const pl = Display.levelPlace(r, a, r.flip);
+        o.level = { P: W(pl.P), T: W(pl.T) };
+      } else {
         const pl = Display.notePlace(r, a, r.flip);
         if (!pl) continue;
         o.note = { T: W(pl.T), tip: W(pl.tip), corner: annTextCorner(it.id, a.id, W(pl.T), Display.sizeOf(a, annTextPx())) };
@@ -840,9 +1037,24 @@ function annGripPatch(g, M, px, py){
     const t = Grips.fracOnLine(g.p1, g.p2, M);
     return { patch: g.kind === "annText" ? { textAt: t } : { at: t }, tip: tx("grip.tip.annAt", { t: t.toFixed(3) }) };
   }
+  // round 18b: angle arc radius (px from the vertex), radius text along the arc
+  if (g.kind === "annArc"){
+    const rp = Grips.angleRFromDrag(Math.hypot(px - sx(g.V.x), py - sy(g.V.y)));
+    return { patch: { r: rp }, tip: tx("grip.tip.annArc", { n: rp }) };
+  }
+  if (g.kind === "annRad"){
+    const t = Display.arcFracAt(g.arc, M);
+    return { patch: { at: t }, tip: tx("grip.tip.annAt", { t: t.toFixed(3) }) };
+  }
   const it = itemById(g.owner), r = it && drawRes[it.id];
   if (!r) return null;
   const a = Display.find(it.spec, g.id).ann, L = { x: snapV(M.x) - r.ox, y: snapV(M.y) - r.oy };
+  if (g.kind === "annLevel"){
+    const P = Display.pt(r, a.point);
+    if (!P) return null;
+    const o = Display.noteOffsetAt(P, r.flip, L), patch = { dx: +o.dx.toFixed(3), dy: +o.dy.toFixed(3) };
+    return { patch, tip: `dx ${f3(patch.dx)} · dy ${f3(patch.dy)}` };
+  }
   if (g.kind === "annSize"){
     const size = Grips.sizeFromDrag(py - sy(g.T.y));
     return { patch: { size }, tip: tx("grip.tip.annSize", { n: size }) };

@@ -1,0 +1,43 @@
+NEXT: done (waiting for the user: checklist, commit permission)
+Round 18b log (Angle, Radius, Level annotations). Unattended run, choices and every test run recorded here.
+
+M0 (30 Nov)
+- git status clean, origin/main = HEAD (6b7c7bf).
+- Inventory + data shapes appended to docs/prompts/prompt-18-design.md section 10.
+- Choice: ids A / R / E as design section 6, although Arrays use A1 and Rotate groups R1: annotation ids live in their own lists (as slope G vs polygon G), no code path mixes them.
+- Choice: level / radius decimals = Format default (dim.decimals); angle decimals default 1 (as slope degrees).
+- Choice: prefix defaults "R " / "EL " are built in (not style keys); prefix "" = no prefix.
+- Choice: angle = the smaller angle (0-180) as design section 6.
+
+M1 (30 Nov)
+- display.js: LISTS / PREFIX + angle / radius / level rules (angleValue / Text / Geom, radiusArc / Text, arcPointAt / arcFracAt, levelValue / Text / Place), visible / refs safe on odd shapes.
+- logicops.js: addAngle / addRadius / addLevel, ANN_FIELDS / ANN_CLEAR / ANN_CHECK, describe (with the shown value), catalog (META).
+- spec.js: pruneDisplay (cascades) + cleanDisplay (empty lists).
+- Tests: SA.Tests/js/annot18b.test.js 13/13 first run; DisplayTests.cs round 18b identity test.
+- test-all: 1 failure, logicbatch "docs/logic-api.md is out of date" (generated from the catalog) -> ran node SA.Tests/gen-logic-doc.js, suite green.
+
+M2 + M3 (30 Nov): page part (tools, drawing, grips, Properties, ribbon, EN + TH)
+- annot.js: tools angle (point 1 -> vertex -> point 2), radius (click an arc link, annPickArc on the drawn path), level (click a point,
+  text 10 px right / up); drawAngle / drawRadius / drawLevel; plain drag of a level moves its text; Properties rows for every field;
+  annPrefixRow (box shows the prefix in use; typing the default = default, empty = none).
+- grips.js: annGrips angle (three hint markers + annArc), radius (annRad on the arc), level (hint marker + annLevel); angleRFromDrag.
+- commands.js: annot.angle / radius / level (small buttons in the Annotation panel, no keys), icons. css: .ann-level.
+- i18n.js: 6 cmd keys + 20 annot / grip keys in EN and TH; Delete all tip names the new kinds.
+- Problem: a long python heredoc failed in the Bash tool (quote parsing); switched to the Edit tool / script files.
+- Problem: `sed -i` (Git Bash) turned logicops.js into LF; restored with unix2dos and checked every changed file is CRLF.
+- Choice: a radius line whose centre is more than 200 px away is drawn as a 60 px line (no centre mark), so a large R does not cross the drawing.
+- Choice: angle / radius / level use the Format arrow; no per-object arrow field (not in the design shapes).
+- Choice: level text default offset 10 px right and up at the zoom of placing (like Text), stored in drawing units.
+- Tests: commands.test.js Annotation panel updated (+ new ids outside Edit, no keys); annot18b.test.js +2 grip tests (15/15).
+- Browser check (viewer-18b, port 5068, scratch machine dir, new scratch .cs): the three tools place A1 / R1 / E1 and select them;
+  texts 90.0° / R 2.50 / EL -1.50; grips: arc radius 57 px, radius at 0.2, level dx / dy; Properties shows every row; Delete + Undo;
+  removing P3 removes A1 + E1, Undo restores; Side = Left mirrors (level text grows outward, texts upright); no console errors.
+
+M4 (30 Nov): MCP + docs + version
+- sa_guide.md: addAngle / addRadius / addLevel and the ids (A1 / R1 / E1 are not the Array / Rotate group of that name).
+  sa_catalog comes from Logic.META (added in M1); sa_describe lists angle / radius / level with the value shown now.
+- docs/display.md "Angle, Radius, Level (round 18b)" + Logic API / MCP / Code / Limits lines; docs/screen.md Annotate row;
+  docs/logic-api.md regenerated (M1); design doc section 10 + outcome.
+- tests-manual/round18b-checklist.md; CLAUDE.md status + plan; version 0.18.1 (Directory.Build.props, EditionTests.cs).
+- Full test-all after stopping the preview server: PASSED 1021 passed, 0 failed (C# 384, annot18b 15).
+- Not committed (needs the user's permission). Restart: run-viewer.bat (C# version, sa_guide.md); desktop: build-desktop.bat.

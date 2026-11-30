@@ -85,6 +85,20 @@ static class DisplayTests
             True(JsonNode.DeepEquals(JsonNode.Parse(Display18), back["display"]), "display unchanged: " + back["display"]?.ToJsonString());
         });
 
+        // round 18b: angles, radius labels, levels (box.spec.json has no arc link: the C# side never checks the link type, only the web does)
+        const string Display18b = """{"angles":[{"id":"A1","a":"P1","v":"P2","b":"P3","r":40,"decimals":2,"size":12}],"radii":[{"id":"R1","link":"L1","prefix":"","decimals":3,"at":0.25}],"levels":[{"id":"E1","point":"P2","dx":0.5,"dy":0.4,"prefix":"EL ","decimals":3,"size":14},{"id":"E2","point":"P1","dx":0,"dy":0}],"seq":{"A":1,"R":1,"E":2}}""";
+        test("round 18b display (angles, radius labels, levels): body byte-identical, sa-spec keeps every field", () =>
+        {
+            var (plain, _) = Raws();
+            var b = JsonNode.Parse(plain)!.AsObject(); b["display"] = JsonNode.Parse(Display18b);
+            string raw = b.ToJsonString();
+            var g1 = Gen(plain); var g2 = Gen(raw);
+            True(g1 != g2, "the sa-spec line differs");
+            Eq(Body(g1), Body(g2), "body");
+            var back = JsonNode.Parse(CodeGenerator.FindBlock(g2)!.SpecJson!)!;
+            True(JsonNode.DeepEquals(JsonNode.Parse(Display18b), back["display"]), "display unchanged: " + back["display"]?.ToJsonString());
+        });
+
         test("Build manifest: a display-only change is no parameter change; a default change is", () =>
         {
             BuildManifest Manifest(string raw)
